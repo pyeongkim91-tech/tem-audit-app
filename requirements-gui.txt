@@ -1,0 +1,15 @@
+# TEM Object Audit — GUI + analyzer runtime requirements.
+# Resolved versions in the project venv (.venv, Python 3.12) on 2026-10-22.
+# The scientific stack matches vendor/requirements.txt; PySide6 is the GUI.
+
+PySide6==6.12.0
+PySide6_Addons==6.12.0
+PySide6_Essentials==6.12.0
+
+# --- vendor/requirements.txt (analyzer runtime) ---
+numpy==2.5.4
+pandas==3.0.6
+scipy==1.18.1
+scikit-image==0.26.0
+matplotlib==3.11.2
+pillow==13.0.0

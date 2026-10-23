@@ -1,0 +1,14 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:24963) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+[warn] failed to set effort 'high': model 'gpt-5.6-terra' offers no effort levels
+FEATURE_SPEC_i18n_grain_v39.md:112: HIGH: Batch calibration accepts any finite entered bar value and any in-bounds endpoints; it never verifies that the selected segment is the published scale bar or that its entered length matches the figure, allowing a hash-bound but silently incorrect nm/px calibration. Require recorded scale-bar-label evidence/overlay review and validate the entered value against the registered figure annotation before batch acceptance.  
+FEATURE_SPEC_i18n_grain_v39.md:117: CRITICAL: `batch finalize` verifies manifest and identity-field consistency but never recomputes the registered analyses or verifies that summary metrics were produced by the frozen core, so fabricated/edited summaries with matching self-authored manifests can receive a confirmatory PASS. Re-run the frozen analysis from registered inputs during finalization and require byte-identical/reproducible result artifacts before issuing a verdict.  
+FEATURE_SPEC_i18n_grain_v39.md:83: MEDIUM: The fixture site count sets expected **mean area** to \(\pi target\_px^2/4\), not the claimed target ECD median, so the advertised 150/300/600-nm median coverage is systematically not what the fixture generates. Calibrate site density against the GT median or describe the targets as mean-area-derived nominal diameters.

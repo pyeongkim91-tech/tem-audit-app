@@ -1,0 +1,15 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:79530) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":0}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+FEATURE_SPEC_i18n_grain_v15.md:141: CRITICAL: Remote reachability and commit ancestry can both be established after measurements have been inspected, so this does not enforce preregistration and permits post-hoc selection or tuning to pass G2. Fix: require and verify a trusted immutable timestamped attestation of the registration-package hashes created before any analysis run.  
+FEATURE_SPEC_i18n_grain_v15.md:87: HIGH: The GUI workflow does not require conversion of scale-bar/ROI clicks from scaled view coordinates to original-image coordinates, so zoom, fit-to-window, or high-DPI rendering can silently produce wrong calibration and crops. Fix: require inverse view-transform conversion, persist original-pixel coordinates only, and test at multiple zoom/DPI settings.  
+FEATURE_SPEC_i18n_grain_v15.md:105: HIGH: Image-specific calibration and ROI sidecars contain no bound image hash or dimensions, so a stale sidecar can be silently applied after its image is replaced at the same path, yielding wrong sizes or ROI. Fix: store and validate the source image SHA-256 and dimensions in image-specific sidecars; reject mismatches.  
+FEATURE_SPEC_i18n_grain_v15.md:33: MEDIUM: The AST literal check cannot detect untranslated strings reaching UI sinks through variables, configuration/data values, or helpers omitted from the manually maintained manifest, so an untranslated display string can pass every stated i18n gate. Fix: enforce localization at display sinks with provenance/type checks and derive the checked module/surface set automatically.  
+FEATURE_SPEC_i18n_grain_v15.md:77: MEDIUM: Recording fixture and ground-truth hashes without pinning expected hashes lets a changed generator or regenerated fixture rewrite its recorded hashes and still pass G1, masking a retuned or weakened validation fixture. Fix: gate G1 against versioned canonical fixture, ground-truth, and generator hashes that require an explicit validation-baseline update to change.

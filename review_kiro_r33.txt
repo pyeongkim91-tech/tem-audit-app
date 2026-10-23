@@ -1,0 +1,14 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:56368) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":4}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":6}
+[warn] failed to set effort 'high': model 'gpt-5.6-terra' offers no effort levels
+FEATURE_SPEC_i18n_grain_v32.md:37: CRITICAL: The closed translation-sink registry omits `QComboBox`, although §1.2 requires a locale-selection combo; its localized items necessarily use an unlisted display API and therefore fail the mandated fail-closed lint. Add `QComboBox` item/text APIs (and their `TranslatedText` flow) to the registry.
+FEATURE_SPEC_i18n_grain_v32.md:173: HIGH: Runtime environment validation checks only NumPy, scikit-image, and SciPy, despite freezing image-I/O/codec dependencies such as Pillow, tifffile, and imageio; changed decoding behavior can therefore produce different measurements while retaining confirmatory status. Verify the installed full lockfile resolution/hash, including every declared dependency, before every batch execution.
+FEATURE_SPEC_i18n_grain_v32.md:141: HIGH: ECD conditions above the declared 2 µm operating prior are not excluded or capped, so they can count toward a G2 PASS despite §7 prohibiting validation claims outside that range. Exclude `reported_value > 2 µm` ECD conditions from primary counting unless a pre-registered prior expansion and revalidation are completed.

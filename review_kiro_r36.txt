@@ -1,0 +1,16 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:84035) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":4}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":7}
+[warn] failed to set effort 'high': model 'gpt-5.6-terra' offers no effort levels
+FEATURE_SPEC_i18n_grain_v35.md:148: CRITICAL: Final registration need only descend from the preliminary-registration commit; it is never required to preserve its rows, roles, images, ROIs, calibrations, or candidate set, so diagnostic results can drive post-diagnostic selection while `finalize` still issues a confirmatory verdict. Require final registration inputs and classification fields to exactly match the preliminary registration, allowing only append-only diagnostic artifacts.
+FEATURE_SPEC_i18n_grain_v35.md:159: HIGH: A reported SD suppresses the `aggregation_unmatched` cap even when the publication’s multi-field aggregate is compared with only the registered figure panels; SD neither makes those panels the aggregate’s estimand nor enters interval `I`, allowing a selectively nonrepresentative subset to PASS. Cap every unreproduced multi-field aggregate unless all contributing fields are analysed with the documented aggregation, or incorporate the field-level uncertainty into the acceptance interval.
+FEATURE_SPEC_i18n_grain_v35.md:113: HIGH: ROI validation checks only bounds and eligibility, not that the ROI excludes `annotation_strip_bbox` or equals the required rectangle remaining after an edge-attached expanded annotation strip is removed; scale-bar/caption pixels or a favourable arbitrary crop can therefore enter a primary analysis and survive all hash checks. Enforce the §4.2 strip geometry and reject overlapping or otherwise nonconforming primary ROIs.
+FEATURE_SPEC_i18n_grain_v35.md:173: HIGH: Runtime package “integrity” trusts each installed package’s mutable `RECORD`; an altered analysis dependency can have both its files and RECORD hashes changed and pass the stated check, silently producing different measurements under the locked manifest. Verify installed files against a trusted immutable manifest or recreate the environment from hash-verified artifacts before each validation run.
+FEATURE_SPEC_i18n_grain_v35.md:115: MEDIUM: The batch contract both rejects every direct-input calibration record and later says direct-input sidecars are validated and used, leaving an implementation able to admit direct calibration into a batch that requires bar-click uncertainty. State that direct-input handling applies only to `analyze` and make batch rejection unconditional.

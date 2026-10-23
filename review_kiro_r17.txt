@@ -1,0 +1,16 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:82017) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+[warn] failed to set effort 'high': model 'gpt-5.6-terra' offers no effort levels
+FEATURE_SPEC_i18n_grain_v16.md:141: CRITICAL: Mandatory remote GitHub commit/push anchoring contradicts SPEC.md:83’s prohibition on committing or pushing anywhere, so the baseline and G2 cannot both be satisfied. Explicitly supersede the baseline restriction for v1.1 or use a non-push preregistration mechanism.
+FEATURE_SPEC_i18n_grain_v16.md:165: HIGH: The frozen config set omits the §4.1 diagnostic config (0.3→0.15 gate), although §4.4 requires hash enforcement before every diagnostic execution; the diagnostic can therefore be unverified or rejected despite being required for G2. Add that config and its hash to the manifest’s frozen config set and enforce it before execution.
+FEATURE_SPEC_i18n_grain_v16.md:108: HIGH: The registration schema has no uniqueness constraint tying a source image SHA/panel to exactly one paper condition, so duplicated rows can inflate the three-image denominator or fabricate a multi-condition trend from one image. Reject duplicate image/panel identities and reject an image SHA assigned to different conditions unless an explicit, validated exception applies.
+FEATURE_SPEC_i18n_grain_v16.md:152: HIGH: `reported_precision` affects only trend ties, not the numeric PASS/FAIL comparison, so a correctly measured value can silently FAIL when the published value was coarsely rounded. Compare against a reported-value interval derived from `reported_precision`, or explicitly reject values whose rounding uncertainty makes the ±20% decision indeterminate.
+FEATURE_SPEC_i18n_grain_v16.md:183: MEDIUM: The AST lint checks only literal placement, not whether every value supplied to a visible Qt sink was produced by `tr()`, allowing dynamically generated/core exception strings to bypass translation while all stated gates pass. Enforce translated-text provenance at display sinks and test every mapped error code.

@@ -1,0 +1,32 @@
+{
+  "dataset_root": "/home/hatch/workspace/tem-audit-app/tests/fixture_dataset",
+  "output_root": "/home/hatch/workspace/tem-audit-app/tests/fixture_out",
+  "raw_data_height_px": 512,
+  "scale_bar_nm": 20.0,
+  "primary_magnification": 1200000,
+  "excluded_from_primary_pool": [],
+  "field_exclusion_reasons": {},
+  "uniform_segmentation": {
+    "background_sigma_px": 28.0,
+    "smoothing_sigma_px": 1.0,
+    "hysteresis_low_otsu_scale": 0.84,
+    "hysteresis_high_otsu_scale": 1.05,
+    "min_center_distance_nm": 2.7,
+    "min_center_radius_nm": 1.2
+  },
+  "uniform_acceptance": {
+    "min_area_px": 42,
+    "ecd_nm": [
+      3.0,
+      14.0
+    ],
+    "min_circularity": 0.58,
+    "min_solidity": 0.84,
+    "min_local_contrast": 0.045,
+    "min_local_snr": 1.15,
+    "exclude_border": true
+  },
+  "review_actions_file": "/home/hatch/workspace/tem-audit-app/tests/fixture_out/01_OBJECT_AUDIT/review_actions.csv",
+  "bootstrap_iterations": 200,
+  "seed": 42
+}

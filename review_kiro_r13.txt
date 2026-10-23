@@ -1,0 +1,13 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:69598) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":4}
+FEATURE_SPEC_i18n_grain_v12.md:72: HIGH: `run_id` has no derivation or binding to image/ROI/calibration/config/core/labels hashes, so a reused ID can apply stale `grain_label` exclusions to a changed segmentation and silently alter ECD statistics. Define it as an immutable content identity (including labels hash) and reject ledger actions unless every bound hash matches.
+FEATURE_SPEC_i18n_grain_v12.md:139: CRITICAL: Hashing a registration CSV in a mutable local work log does not establish that it predates measurement, so result-tuned ROI/config/condition registration can still be presented as confirmatory. Require a trusted pre-execution timestamp or immutable published/committed registration-and-input manifest, and verify its ordering before G2.
+FEATURE_SPEC_i18n_grain_v12.md:182: HIGH: Catalog “100% completeness” and six sentinel checks do not require regenerating catalogs or verifying every inventory source/context key exists in each catalog, so newly added `tr()` strings can silently fall back to English while all i18n gates pass. Regenerate catalogs in the gate and assert every inventoried translation key is present and finished for each target locale.

@@ -1,0 +1,15 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:9006) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+FEATURE_SPEC_i18n_grain_v24.md:37: CRITICAL: The universal `TranslatedText`-only sink rule forbids displaying §1.4’s explicitly raw subprocess output, CSV cells, paths, and core-error originals in GUI log/table sinks, making the required UI impossible to implement without failing its own lint/assert gate. Define a separate, narrowly permitted RawText/raw-sink path for §1.4 raw surfaces.
+FEATURE_SPEC_i18n_grain_v24.md:112: HIGH: `reported_value` is never mechanically parsed and checked against `reported_verbatim`, so a transcription mismatch can pass precision validation yet compare measurements against a silently incorrect literature value. Parse the printed value/unit from `reported_verbatim` and reject rows unless the normalized parsed value equals `reported_value`.
+FEATURE_SPEC_i18n_grain_v24.md:110: HIGH: The sole ROI representation is one rectangle, but §4.2 requires retaining an entire panel while removing a scale-bar/caption strip; an internal or edge strip generally yields a non-rectangular/disconnected usable region, forcing an unspecified crop or inclusion of annotations that changes segmentation. Support ROI masks/disjoint regions, or prescribe a deterministic retained-side rectangle rule.
+FEATURE_SPEC_i18n_grain_v24.md:145: HIGH: Confirmatory batch verdicts require verifying that a results commit is descended from the registration commit before deciding the verdict, but the only specified `batch` command must itself generate the results that need committing; no two-phase output/finalization protocol exists. Specify a raw-results stage followed by a post-commit `finalize` verification command, and bind the final verdict/token to that committed result manifest.
+FEATURE_SPEC_i18n_grain_v24.md:181: HIGH: Reusing `v1.0.0` for a pre-feature baseline directly contradicts PAPER2_ATTACHMENT.md:33, which requires `v1.0.0` to be the exact code that produced Paper 2 numbers; later “document coherence” work cannot make the existing tag identify both revisions. Use a distinct baseline tag and preserve or create the Paper-2-results tag required by the release plan.

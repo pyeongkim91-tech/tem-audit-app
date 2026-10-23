@@ -1,0 +1,13 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:92721) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":0}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":4}
+FEATURE_SPEC_i18n_grain_v19.md:145: CRITICAL: Batch requires a committed result-output descendant before measurement, but that artifact cannot exist until batch execution completes, so a confirmatory G2 batch cannot start. Require only the registration commit/TSA before execution; validate the descendant results commit as a post-run acceptance gate.
+FEATURE_SPEC_i18n_grain_v19.md:140: HIGH: The population-mismatch gate cannot observe grains below 45 nm yet permits ECD PASS when their prevalence and the paper’s lower-size policy are unknown, allowing an incompatible 90-nm-truncated mean to pass. Require documented compatible lower-size selection/distribution for ECD primary status or cap such comparisons as INCONCLUSIVE.
+FEATURE_SPEC_i18n_grain_v19.md:157: HIGH: An eligibility/ROI/calibration protocol deviation discovered after analysis can still yield FAIL because Stage C preserves a Stage-B failure, turning an invalid registered input into evidence against the algorithm. Make every such deviation terminate the affected comparison as INCONCLUSIVE, including when the numerical result is outside the band.

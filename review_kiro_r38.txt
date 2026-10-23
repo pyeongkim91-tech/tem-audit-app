@@ -1,0 +1,14 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:5997) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+[warn] failed to set effort 'high': model 'gpt-5.6-terra' offers no effort levels
+FEATURE_SPEC_i18n_grain_v37.md:148: CRITICAL: The TSA timestamps prove only registration digest precedes results-manifest digest, not that analysis first ran after registration; §7.206 admits prior private results are undetectable, so result-informed selection can still be labelled confirmatory. Require independently attested post-registration execution or classify G2 as exploratory.
+FEATURE_SPEC_i18n_grain_v37.md:173: HIGH: The experimental-identity manifest includes a single runtime ABI identity, while §6 requires the same manifest on macOS and Windows; their ABI/platform identities necessarily differ, so the cross-PC gate cannot satisfy its own execution-time lock. Separate platform-neutral experiment identity from per-platform runtime manifests.
+FEATURE_SPEC_i18n_grain_v37.md:59: MEDIUM: Transparent paletted PNGs are declared supported but are converted to RGB rather than RGBA-composited over black, unlike RGBA inputs, so palette transparency can become visible pixel intensity and silently change segmentation. Preserve palette alpha and use the specified black compositing path.

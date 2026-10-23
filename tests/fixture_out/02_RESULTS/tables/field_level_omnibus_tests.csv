@@ -1,0 +1,3 @@
+test,statistic,p_value,scope
+one-way ANOVA on field means (exploratory),1.2335228589896927,0.3823596885918763,fields nested within one synthesis/grid per condition; not batch-level replication
+Kruskal-Wallis on field means (exploratory),1.4999999999999976,0.22067136191984363,fields nested within one synthesis/grid per condition; not batch-level replication

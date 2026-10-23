@@ -1,0 +1,13 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:5687) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":0}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+FEATURE_SPEC_i18n_grain_v23.md:82: HIGH: Fixture validity permits ground-truth ECD populations with 10–29 grains, but §2.3 suppresses ECD statistics below 30, so a “valid” fixture can have no mean to evaluate against the mandatory G1 recovery criterion. Require ≥30 ground-truth grains for every ECD population under test and treat a predicted sub-30 population as a measurable G1 failure.
+FEATURE_SPEC_i18n_grain_v23.md:174: HIGH: A batch contains per-image `nm_per_px` and `u`, but the specified single `--nm-per-px-override` cannot represent the required per-row perturbations `nm_per_px_i/(1±u_i)`; the mandatory calibration sensitivity run can therefore apply incorrect scales and produce a false G2 result. Define and hash a per-row override manifest or a per-sidecar multiplicative override applied by `batch`.
+FEATURE_SPEC_i18n_grain_v23.md:188: HIGH: The lint’s manually justified literal-exception list can exempt a user-visible string, while the smoke only constructs registered factories and need not trigger the corresponding event path; an untranslated release-only dialog/message can pass all i18n gates silently. Prohibit exceptions for values reaching display sinks and require event-path coverage for every registered display surface.

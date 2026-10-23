@@ -1,0 +1,14 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:75868) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":0}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":4}
+[warn] failed to set effort 'high': model 'gpt-5.6-terra' offers no effort levels
+FEATURE_SPEC_i18n_grain_v34.md:173: CRITICAL: The environment check compares individual installed-file hashes from `RECORD` with wheel/sdist artifact hashes, which cannot match; every batch environment will fail validation. Verify the downloaded/installed wheel artifact hash, or define and compare a canonical aggregate hash of the installed `RECORD` file set.
+FEATURE_SPEC_i18n_grain_v34.md:24: HIGH: Exact matching of the system locale against `en/ko/zh_CN/ja` silently selects English for normal locale identifiers such as `ko_KR`, `ja_JP`, and `en_US`. Normalize `QLocale` language/script/country identifiers through an explicit supported-locale mapping before applying the fallback.
+FEATURE_SPEC_i18n_grain_v34.md:37: HIGH: Declaring every `QAbstractItemModel.headerData` result a `TranslatedText` sink conflicts with the raw-data exemption for CSV/table content, so externally supplied CSV column headers either fail the lint or are incorrectly treated as translatable UI text. Split application-owned headers (TranslatedText) from file-derived headers (RawText) in the sink contract.

@@ -1,0 +1,14 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:89487) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+[warn] failed to set effort 'high': model 'gpt-5.6-terra' offers no effort levels
+FEATURE_SPEC_i18n_grain_v18.md:134: HIGH: Numeric-primary intercept compatibility checks only endpoint-counting details, not the publication’s test-line orientations, placement, or sampling; the fixed horizontal/vertical estimator can therefore be declared comparable to an anisotropic paper’s different intercept protocol and silently yield a false validation result. Require those sampling details to match, or downgrade the comparison to secondary.
+FEATURE_SPEC_i18n_grain_v18.md:188: MEDIUM: The unrestricted “intentional identical” translation exemption list is a fail-open path: any untranslated user-visible English key can be exempted with a stated reason and still pass the 100% i18n gate. Restrict exemptions to a machine-checked allowlist of non-linguistic tokens and reject all other source-identical translations.
+FEATURE_SPEC_i18n_grain_v18.md:36: MEDIUM: Enumerating QWidget/QDialog subclasses does not define how classes requiring constructor arguments, services, or loaded run state are instantiated; the runtime smoke can omit or skip such dialogs while claiming automatic full-surface coverage. Require per-dialog smoke factories and fail the gate when any discovered dialog lacks one.

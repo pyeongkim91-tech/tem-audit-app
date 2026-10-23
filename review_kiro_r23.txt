@@ -1,0 +1,14 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:2429) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":4}
+FEATURE_SPEC_i18n_grain_v22.md:137: HIGH: The open-ended candidate-pool expansion permits paper shopping until an acceptable primary set is found, so the claimed preregistration does not fix the validation sample. Fix: preregister a finite search protocol, cutoff, and inclusion order, then include every eligible result rather than adding candidates until the quota is met.
+FEATURE_SPEC_i18n_grain_v22.md:145: HIGH: Ordered registration/result timestamp tokens prove only when manifests were timestamped, not that analysis was first run after registration; precomputed results can silently guide ROI, eligibility, or candidate choices and still receive confirmatory status. Fix: require an independently attested execution (for example, a remote CI run triggered from the immutable registration commit) and bind its logs and outputs to the result manifest.
+FEATURE_SPEC_i18n_grain_v22.md:110: HIGH: The required ROI input records only groove continuity and coverage, not the mandated top-view SE-SEM acquisition modality, so CLI analysis can silently accept STEM, BF-TEM, BSE, or other out-of-scope images marked eligible. Fix: require and validate a top-view-SE-SEM attestation/acquisition field for every analysis input, and reject other or unknown modalities.
+FEATURE_SPEC_i18n_grain_v22.md:112: MEDIUM: Inferring uncertainty from trailing zeroes in an unqualified printed integer (for example, treating `500` as precision 100) is intrinsically ambiguous and can silently widen the acceptance interval enough to turn a mismatch into PASS. Fix: require an unambiguous source precision convention or explicit author/table precision metadata; otherwise reject the row from numeric primary comparison.

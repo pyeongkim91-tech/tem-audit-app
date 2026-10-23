@@ -1,0 +1,13 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:31772) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":0}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":4}
+FEATURE_SPEC_i18n_grain_v29.md:60: MEDIUM: A constant final boundary map `B` is not handled unless both input maps are constant; Otsu can then yield an empty groove mask and watershed can report a spurious full-ROI grain. Add a zero-span check on `B` itself and terminate `no_grains_detected` before Otsu/marker extraction.
+FEATURE_SPEC_i18n_grain_v29.md:110: HIGH: Sidecar endpoint coordinates have no finite-value or image-bounds validation, so an out-of-image pair whose distance matches `px` passes the stated checks and silently applies a calibration for a nonexistent scale bar. Require each endpoint to be finite and within the bound image’s pixel domain before recomputing its distance.
+FEATURE_SPEC_i18n_grain_v29.md:141: HIGH: The population-mismatch cap depends on the area fraction of failed “foreground components,” but neither “foreground” nor its components are defined in a pipeline whose watershed labels the entire ROI. Define the exact pixel mask, component-labeling operation, groove treatment, and denominator so this PASS-blocking cap is deterministic.

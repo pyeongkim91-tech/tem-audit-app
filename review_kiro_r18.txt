@@ -1,0 +1,14 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:86221) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+FEATURE_SPEC_i18n_grain_v17.md:119: CRITICAL: G1 is required before G2, but its mandatory GUI coordinate-transform test (§6) cannot run until `grain_view.py` is implemented in step 3, after G2, so the prescribed sequence deadlocks. Move the GUI coordinate implementation and its test before G1, or defer that test to a post-G2 gate.
+FEATURE_SPEC_i18n_grain_v17.md:111: CRITICAL: `reported_precision`, which directly widens the acceptance interval in §4.3, is a free registration field with no deterministic derivation or validation against the paper’s printed value, allowing arbitrary per-paper inflation to turn mismatches into PASS candidates. Derive it mechanically from the preserved verbatim reported numeral (or require a separately evidenced digitization uncertainty) and reject inconsistent values.
+FEATURE_SPEC_i18n_grain_v17.md:170: HIGH: Batch confirmation verifies frozen inputs and versions but has no required, verifiable G1-passing artifact, so `batch` can produce a purported confirmatory G2 result without the fixture gate that §4.1 and §4.4 require first. Require the registration manifest to reference a hash-verified G1 report tied to the frozen core/config and reject batch execution without it.
+FEATURE_SPEC_i18n_grain_v17.md:34: HIGH: The AST lint only constrains literals and the smoke test only renders predeclared inventory entries, so a newly added dialog/sink supplied by a variable or external string can bypass both checks; §7 explicitly accepts that untranslated data can reach a translated surface. Enforce inventory coverage at display sinks and reject non-template dynamic values at those sinks.

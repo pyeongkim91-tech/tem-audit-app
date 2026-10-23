@@ -1,0 +1,15 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:54137) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":0}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":4}
+[warn] failed to set effort 'high': model 'gpt-5.6-terra' offers no effort levels
+LITERATURE_CANDIDATES.md:132: CRITICAL: The fixed ten-paper pool documents only SCPA as estimator-compatible primary evidence; every other potential anchor leaves the ImageJ/measurement estimator unspecified, so §4.1’s requirement for ≥2 primary papers can never satisfy G2. Add a second documented estimator-compatible paper or revise the gate before freezing the protocol.  
+FEATURE_SPEC_i18n_grain_v8.md:107: HIGH: `condition_rank` is defined as reporting order, but §4.3 fails any measured decrease rather than comparing its direction with the reported values; a perfect reproduction of SCPA’s reported 635→510 nm decrease fails. Record the expected pairwise direction from reported values and test agreement with it.  
+FEATURE_SPEC_i18n_grain_v8.md:134: HIGH: The protocol excludes ECD conditions based on a segmentation-derived 45–90 nm fraction, allowing the frozen algorithm to discard images where its own over-segmentation or false small grains would expose an error before G2 is scored. Make this a separately reported failure/inconclusive outcome without removing registered conditions from the primary denominator.  
+FEATURE_SPEC_i18n_grain_v8.md:56: MEDIUM: `peak_local_max` coordinates are called “markers” without specifying conversion to a marker-label image, plateau/tie handling, or marker-label connectivity, so conforming implementations can produce different watershed labels and validation outcomes. Specify the exact boolean/label-marker construction and deterministic ordering.

@@ -1,0 +1,13 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:14854) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":4}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":6}
+[warn] failed to set effort 'high': model 'gpt-5.6-terra' offers no effort levels
+FEATURE_SPEC_i18n_grain_v38.md:21: MEDIUM: Omitting Qt’s base translation catalogs leaves standard QMessageBox/QDialogButtonBox button labels in English, contradicting the requirement to translate GUI button labels and allowing non-English dialogs to pass the app-key checks with untranslated chrome. Load matching qtbase catalogs or explicitly supply translated labels for every standard button.  
+FEATURE_SPEC_i18n_grain_v38.md:140: HIGH: The open-ended extension search is specified only after the initial pool fails and permits choosing the databases, query strings, time range, and review order then, so candidate selection can be tailored using already-known literature values until a passing-looking quota is reached. Pre-register one finite search protocol and stopping rule before screening any candidates, and include every candidate returned by it.

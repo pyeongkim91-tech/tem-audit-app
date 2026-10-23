@@ -1,0 +1,12 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:45952) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+FEATURE_SPEC_i18n_grain_v31.md:57: HIGH: Signed integer TIFFs are allowed but `img_as_float` maps them to [-1,1], while the range check applies only to float inputs, so signed imagery is silently processed on the wrong intensity scale. Reject signed integer inputs or explicitly validate and define a signed-integer normalization before processing.
+FEATURE_SPEC_i18n_grain_v31.md:138: CRITICAL: The expandable candidate pool permits prior outcome-based selection of favorable papers before/while deciding inclusion; the required search log records only candidates reviewed after expansion and cannot establish that inclusion was methods-only, so the claimed confirmatory G2 pass is vulnerable to cherry-picking. Require a timestamped complete candidate/eligibility register before any image analysis and prohibit using prior measurement results for inclusion decisions.

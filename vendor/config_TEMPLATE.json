@@ -1,0 +1,21 @@
+{
+  "_help": "Copy this file, rename to <dataset>.json, and fill in. ONLY dataset identity lives here; the measurement method (thresholds, segmentation) is frozen in tem_object_audit.py and must not be edited per-dataset. BMP filenames must be <conditionPrefix>-<fieldNo>.bmp with a matching .txt sidecar carrying CM_MAG.",
+  "dataset_name": "YYYYMMDD_<instrument>_<material>_<conditions>",
+  "instrument": "e.g. JEOL JEM-2100F STEM-DF (200 kV, 8-bit BMP + .txt)",
+  "conditions": [
+    {"prefix": "1", "code": "COND1", "label": "human readable label", "color": "#777777"},
+    {"prefix": "2", "code": "COND2", "label": "human readable label", "color": "#2589D9"}
+  ],
+  "data_height_px": 512,
+  "scale_bar_nm": 20.0,
+  "bmp_shape": null,
+  "primary_magnification": 1200000,
+  "expected_field_count": null,
+  "field_exclusions": {
+    "1-1": "reason this field is dropped from the pooled set"
+  },
+  "representative_fields": {
+    "COND1": "1-3"
+  },
+  "cross_magnification_pair": null
+}

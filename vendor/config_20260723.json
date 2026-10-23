@@ -1,0 +1,24 @@
+{
+  "dataset_name": "20260723_JEM2100F_CsPbBr3_H5_L5_L10_L15_L20",
+  "instrument": "JEOL JEM-2100F STEM-DF (200 kV, 8-bit BMP + .txt)",
+  "conditions": [
+    {"prefix": "1", "code": "H5",  "label": "Hexane 1:5",       "color": "#777777"},
+    {"prefix": "2", "code": "L5",  "label": "DL-limonene 1:5",  "color": "#2589D9"},
+    {"prefix": "3", "code": "L10", "label": "DL-limonene 1:10", "color": "#1F9D45"},
+    {"prefix": "4", "code": "L15", "label": "DL-limonene 1:15", "color": "#F28500"},
+    {"prefix": "5", "code": "L20", "label": "DL-limonene 1:20", "color": "#EA3636"}
+  ],
+  "data_height_px": 512,
+  "scale_bar_nm": 20.0,
+  "bmp_shape": [568, 512],
+  "primary_magnification": 1200000,
+  "expected_field_count": 52,
+  "field_exclusions": {
+    "1-1": "10 min beam showering; particle edges blurred in acquisition memo",
+    "1-2": "10 min beam showering; particle edges blurred in acquisition memo"
+  },
+  "representative_fields": {
+    "H5": "1-3", "L5": "2-2", "L10": "3-7", "L15": "4-3", "L20": "5-2"
+  },
+  "cross_magnification_pair": ["1-3", "1-4"]
+}

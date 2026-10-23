@@ -1,0 +1,16 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:46463) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+FEATURE_SPEC_i18n_grain_v7.md:53: HIGH: The input image-to-`I` conversion is unspecified (RGB/RGBA channel reduction, dtype/range normalization, and alpha handling), so identical SEM files can yield materially different boundary maps across implementations. Fix: define and test a deterministic accepted-format and grayscale-conversion/range-normalization contract before ROI processing.
+FEATURE_SPEC_i18n_grain_v7.md:53: HIGH: CLAHE has only `clip=0.01`; its tile/kernel size, bin count, and boundary behavior remain implicit library defaults despite the claim that all parameters are frozen and config-hashed. Fix: explicitly put every CLAHE parameter in the config and require those values during analysis.
+FEATURE_SPEC_i18n_grain_v7.md:79: HIGH: `linear_sum_assignment` alone does not define the required maximum-cardinality matching after IoU<0.5 edges are removed; incomplete feasible matchings can fail or produce a non-maximum-cardinality result depending on forbidden-edge encoding. Fix: specify a deterministic maximum-cardinality matching stage followed by maximum-IoU tie-breaking, including dummy-node/cost handling.
+FEATURE_SPEC_i18n_grain_v7.md:79: HIGH: G1 verifies object count and IoU matching only for `N_used`/border-excluded grains, while it validates border-included output solely by mean ECD; incorrect inclusion, omission, or splitting of border grains can therefore pass G1 and silently corrupt the supported border-included statistic. Fix: require count recovery and object matching for both registered populations (or explicitly verify all gated labels).
+FEATURE_SPEC_i18n_grain_v7.md:148: HIGH: The FAIL rule depends on an undefined “series” condition order, but the registration schema has neither a series identifier nor an expected/ranked condition order, so different implementations can group and order conditions differently and obtain different G2 verdicts. Fix: add mandatory `series_id` and pre-registered order/rank fields, with an explicit tie rule.
+FEATURE_SPEC_i18n_grain_v7.md:178: MEDIUM: The i18n lint checks only string literals passed directly to display APIs, so an untranslated literal assigned to a variable or returned from a helper can reach a translated surface undetected; the four-path smoke test does not close that gap. Fix: enforce `tr()` at string construction through data-flow-aware linting or prohibit unannotated GUI string construction outside approved translation helpers.

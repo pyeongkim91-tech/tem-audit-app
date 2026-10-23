@@ -1,0 +1,13 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:12675) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":0}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":4}
+FEATURE_SPEC_i18n_grain_v25.md:120: CRITICAL: G1 is required before the batch implementation, yet batch code changes `grain_cli.py`, which is in the frozen core hash; the later batch will therefore reject the pre-change G1 report as a core-hash mismatch. Implement and freeze the complete batch path before G1, then run G1 on that final frozen core.
+FEATURE_SPEC_i18n_grain_v25.md:156: HIGH: A pairwise trend reversal has no defined condition attribution, although PASS/FAIL is decided per condition; marking either endpoint, both endpoints, or the series produces different batch verdicts. Define that a reversed pair fails both named conditions (or define an explicit series-level failure rule).
+FEATURE_SPEC_i18n_grain_v25.md:158: HIGH: `population_sensitive` requires both ECD means, but a registered `border_included` comparison can have a valid included mean while `border_excluded` is `insufficient_grains`, leaving the cap undefined and permitting an uncapped PASS. Require `INCONCLUSIVE (population_sensitive)` whenever either population mean is unavailable.

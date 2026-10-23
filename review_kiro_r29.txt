@@ -1,0 +1,13 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:26187) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":0}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+[warn] failed to set effort 'high': model 'gpt-5.6-terra' offers no effort levels
+FEATURE_SPEC_i18n_grain_v28.md:115: CRITICAL: `batch finalize` checks ancestry, result-file hashes, and timestamps but never binds the results manifest to the registered core/config/input hashes, so post-registration results generated with changed or tuned code can be committed and receive a confirmatory verdict. Require finalize to verify a signed results manifest containing every registered hash and re-run or independently attest execution from the registered checkout.
+FEATURE_SPEC_i18n_grain_v28.md:141: HIGH: The population-mismatch cap measures only the frozen segmenter’s retained 45–90 nm labels while its unchanged 75 nm marker spacing can merge or miss small grains, so an ECD comparison can silently PASS despite a literature population containing substantial excluded sub-90 nm grains. Require an independent/manual lower-tail denominator or exclude ECD primary comparisons unless the publication supplies a compatible distribution/cutoff.

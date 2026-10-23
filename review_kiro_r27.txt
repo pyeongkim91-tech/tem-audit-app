@@ -1,0 +1,14 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:16751) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+[warn] failed to set effort 'high': model 'gpt-5.6-terra' offers no effort levels
+FEATURE_SPEC_i18n_grain_v26.md:48: HIGH: The “valid records only” precedence permits an invalid but parseable image sidecar to be skipped in favor of a dataset default, contradicting the stated fail-closed calibration policy and silently measuring with the wrong scale. Treat every present sidecar that fails validation as a hard error; fall back only when no image sidecar exists.
+FEATURE_SPEC_i18n_grain_v26.md:112: HIGH: The registration schema has no field for the mandatory top-view SE-SEM acquisition-evidence quotation required by §4.1, so batch validation can accept a self-declared `modality` without machine-checkable evidence and include an ineligible image in the primary denominator. Add a required `acquisition_quote`/source field and reject primary rows lacking it.
+FEATURE_SPEC_i18n_grain_v26.md:145: HIGH: `batch finalize` requires a pushed results commit in prose but verifies only local ancestry and file hashes, not remote reachability, allowing an unpushed/local result commit to receive a confirmatory verdict. Require and verify remote reachability of the results commit before issuing the verdict.

@@ -1,0 +1,16 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:37230) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":4}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":6}
+FEATURE_SPEC_i18n_grain_v30.md:113: HIGH: The registration schema permits `multi_field_mean`, but §4.2 requires `multi_field_mean_of_means` or `multi_field_pooled`; valid multi-panel rows cannot be encoded and validated consistently. Replace the enum with the §4.2 values everywhere and define migration/rejection behavior for old rows.
+FEATURE_SPEC_i18n_grain_v30.md:141: HIGH: The population-mismatch diagnostic measures only labels retained by the same segmentation pipeline whose small-grain losses it is meant to detect, so merged or missed <45/90 nm grains can make the condition silently pass the 10% caps. Require independent paper-side distribution evidence for ECD primary eligibility, or cap ECD comparisons as INCONCLUSIVE whenever that evidence is absent.
+FEATURE_SPEC_i18n_grain_v30.md:146: CRITICAL: A registration TSA token followed by a results-manifest TSA token proves only artifact ordering, not that analysis first ran after registration; previously computed favorable results can be committed and timestamped afterward yet receive a confirmatory verdict. Require a trusted execution attestation that binds execution start, registered commit, inputs, core/config hashes, and result artifacts, or label such batches non-confirmatory.
+FEATURE_SPEC_i18n_grain_v30.md:159: HIGH: A condition based on fewer fields than the paper’s multi-field aggregate can still become PASS merely because the paper reports an SD, despite no evidence that the registered subset reproduces the published aggregate. Require every contributing field to be registered and aggregated by the documented method; otherwise always cap the condition as `aggregation_unmatched`.
+FEATURE_SPEC_i18n_grain_v30.md:170: MEDIUM: Freezing only numpy/scikit-image/scipy version strings does not freeze the actual analysis environment—`skimage.io` decoding and transitive codec/library builds can differ while retaining those versions and silently change pixel arrays or segmentation. Lock and verify all analysis dependencies and artifact hashes, including image I/O/codec packages and platform wheels or container image.
+FEATURE_SPEC_i18n_grain_v30.md:191: MEDIUM: The packaged-app gate compares only aggregate summary fields, so a packaged analyzer can produce different label maps, object matches, or fixture pass/fail outcomes while still meeting the 0.1% summary tolerance. Run the complete G1 evaluator against the packaged analyzer and verify fixture labels/object-level metrics and the resulting PASS record, not just summary aggregates.

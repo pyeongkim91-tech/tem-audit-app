@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata below (and the associated paper, once published)."
+title: "TEM Object Audit"
+type: software
+abstract: >-
+  Object-audited particle-size-distribution (PSD) analysis for TEM/STEM
+  images. A frozen classical segmentation pipeline (background flattening,
+  Otsu/hysteresis thresholding, distance-transform watershed) with explicit
+  per-object acceptance gates is paired with a Stage-4 visual audit —
+  manual or vision-AI-assisted — whose every decision is written to a
+  provenance ledger (review_actions.csv) before the audited numbers are
+  produced. Distributed as a cross-platform (Windows/macOS) PySide6
+  desktop application.
+version: 1.0.0
+license: MIT
+authors:
+  - family-names: "Kim"
+    given-names: "Hwapyeong"
+repository-code: "https://github.com/<GITHUB_ID>/tem-object-audit"
+keywords:
+  - transmission electron microscopy
+  - particle size distribution
+  - nanocrystal
+  - image analysis
+  - data audit
+  - PySide6

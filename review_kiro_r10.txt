@@ -1,0 +1,13 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:59672) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+FEATURE_SPEC_i18n_grain_v9.md:107: HIGH: `reported_value` has no required unit or normalization rule, so literature values reported in µm can be compared as nm and silently yield ratios off by 1000. Add `reported_unit` as a required field and normalize/record all reported lengths in nm before validation.
+FEATURE_SPEC_i18n_grain_v9.md:105: HIGH: The ROI contract accepts `eligibility.grooves_continuous` and `full_coverage` as false without specifying that `analyze`/`batch` must reject them, permitting measurements from explicitly ineligible images. Make either false a hard pre-analysis error and test that rejection.
+FEATURE_SPEC_i18n_grain_v9.md:152: MEDIUM: `population_sensitive` says the two ECD means may not differ by “10%” but defines no denominator, so equivalent runs can be capped or passed differently depending on whether the implementer divides by included, excluded, or another mean. Define one fixed relative-difference formula and its zero-value behavior.

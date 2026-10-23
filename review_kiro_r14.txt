@@ -1,0 +1,16 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:72987) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":0}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":4}
+[warn] failed to set effort 'high': model 'gpt-5.6-terra' offers no effort levels
+FEATURE_SPEC_i18n_grain_v13.md:141: CRITICAL: The batch verifies only that registration content exists in some Git commit, not that it was committed before results were inspected, so a post-hoc ROI/paper/condition registration can still pass as “confirmatory.” Fix: require an immutable pre-analysis remote/signed timestamped anchor and verify it predates every batch execution artifact.
+FEATURE_SPEC_i18n_grain_v13.md:167: HIGH: Library versions are declared part of the frozen experimental identity (§4.4) but are only recorded, never compared or enforced before reruns; a changed NumPy/scikit-image/SciPy version can silently produce a different confirmatory result. Fix: fail closed unless exact registered versions/environment hashes match.
+FEATURE_SPEC_i18n_grain_v13.md:165: HIGH: The frozen science-core hash covers only `grain_core.py` and `grain_cli.py`; behavior in any imported helper/module can change after registration without demoting the batch. Fix: hash and enforce the complete transitive analysis source tree or an immutable environment/source-tree commit.
+FEATURE_SPEC_i18n_grain_v13.md:58: HIGH: Watershed is forced over the entire ROI (`mask = ROI 전체`), assigning dark groove/boundary pixels to grain labels even though the measured domains are defined as separated by those grooves; this silently inflates ECD and area, while the fixture’s fully tiled Voronoi truth masks it. Fix: exclude the detected boundary network from the measurement mask and use fixture truth with matching excluded-boundary semantics.
+FEATURE_SPEC_i18n_grain_v13.md:183: MEDIUM: A locale entry copied verbatim from the English source is nonempty and `finished`, so it passes the key, placeholder, and runtime gates while exposing an untranslated UI string. Fix: reject source-identical non-exempt translations for non-English catalogs and review explicit exemptions.

@@ -1,0 +1,15 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:66075) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+FEATURE_SPEC_i18n_grain_v11.md:64: HIGH: Python’s banker’s rounding makes the half-spacing formula generate duplicated and unevenly spaced intercept lines for odd `spacing_px` (e.g. spacing 1 yields 0,2,2,4), biasing L̄. Use integer grid construction such as `spacing_px // 2 + k * spacing_px`.
+FEATURE_SPEC_i18n_grain_v11.md:67: HIGH: G1 computes ground-truth L̄ using the same production intercept routine, so a segment-counting or line-length defect affects both sides and silently passes recovery. Use an independent reference implementation or fixed, audited fixture expectations.
+FEATURE_SPEC_i18n_grain_v11.md:131: HIGH: G2 can PASS with three primary images from two papers but no series containing two comparable conditions, so no trend pair is tested despite the claimed condition-trend validation. Require at least one pre-registered multi-condition primary series and require its eligible pairwise trend checks.
+FEATURE_SPEC_i18n_grain_v11.md:169: MEDIUM: The stated centroid-containment conditions do not establish a one-to-one correspondence—multiple primary grains can map to one variant grain—so C and the reported segmentation/population decomposition are ambiguous and may be wrong. Define deterministic one-to-one matching (for example IoU assignment) before calculating C.
+FEATURE_SPEC_i18n_grain_v11.md:181: MEDIUM: The i18n gate can pass while an untranslated value reaches a Qt display sink through a variable, helper, or untested dialog because the AST rule only constrains literals and smoke coverage covers four paths. Enforce localization at Qt text-setting sinks with dataflow/sink checks and exercise all declared display surfaces.

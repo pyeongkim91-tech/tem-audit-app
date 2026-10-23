@@ -1,0 +1,2 @@
+condition_1,condition_2,n_fields_1,n_fields_2,field_mean_1_nm,field_mean_2_nm,difference_1_minus_2_nm,difference_ci_low_nm,difference_ci_high_nm,welch_t,p_value,p_holm,scope
+SQA,SQB,2,2,7.176344660881803,7.267537991180692,-0.09119333029888921,-1.0696047409039071,0.8872180803061287,-1.1106407425399503,0.4627021393512102,0.4627021393512102,field-level only; not independent synthesis-batch inference

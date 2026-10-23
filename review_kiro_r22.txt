@@ -1,0 +1,14 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:98985) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+FEATURE_SPEC_i18n_grain_v21.md:56: HIGH: `skimage.color.rgb2gray` uses BT.709-like luminance weights, not the specified ITU-R BT.601-2 weights, so RGB/RGBA images produce silently different boundary maps and measurements. Explicitly compute BT.601 luma (`0.299R + 0.587G + 0.114B`) or correct the declared standard.
+FEATURE_SPEC_i18n_grain_v21.md:81: HIGH: G1 fixes a hash for the independent evaluation code but only requires the fixture outputs and generator hash to match, allowing a modified evaluator to silently pass a defective pipeline. Require and verify the evaluation-code hash against `FIXTURE_BASELINE` before every G1 run.
+FEATURE_SPEC_i18n_grain_v21.md:145: HIGH: The confirmatory timestamp check trusts analysis-run timestamps that the local runner can backdate, so analysis and paper selection can occur before preregistration yet still pass as confirmatory. Bind each execution to a trusted server-side/cryptographic timestamp or immutable remote-CI log and verify it against the preregistration attestation.
+FEATURE_SPEC_i18n_grain_v21.md:147: MEDIUM: Multi-panel conditions define one aggregated condition interval, while §4.3 assigns statuses to images and §4.3 batch PASS requires every primary image to PASS, leaving the unit evaluated and counted undefined. Define status and PASS counting exclusively at either panel or aggregated-condition level and apply the trend test to that same unit.

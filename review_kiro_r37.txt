@@ -1,0 +1,14 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:96586) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+FEATURE_SPEC_i18n_grain_v36.md:113: HIGH: Primary analysis accepts an arbitrary ROI when `annotation_strip_bbox` is null (including `annotation_free_confirmed=false`), so an internal annotation band or motivated crop can silently enter measurement. Require either a full-panel ROI with `annotation_free_confirmed=true`, or a valid edge-attached strip whose complement exactly equals the ROI; reject every other combination.
+FEATURE_SPEC_i18n_grain_v36.md:115: MEDIUM: Treating trailing zeros in an integer report (for example, `500` or `490`) as encoded measurement precision silently invents a rounding interval, changing both the comparison interval and `rounding_dominated` outcome. Require an unambiguous precision from the source or reject/mark ambiguous integer reports inconclusive.
+FEATURE_SPEC_i18n_grain_v36.md:143: MEDIUM: The protocol converts a histogram bin crossing 90 nm into a fractional sub-90 population using an unverified uniform-within-bin assumption, which can silently trigger or avoid `population_mismatch`. Require bin-resolved/raw distribution data, or treat threshold-crossing bins as indeterminate rather than assigning a fraction.
+FEATURE_SPEC_i18n_grain_v36.md:173: HIGH: The run-time installation-file manifest has no platform-specific identity/selection contract even though the permitted locked wheels and installed payloads differ across macOS and Windows, so a valid cross-PC environment can be rejected or an unintended manifest can be used. Define and hash a separate immutable distribution-file manifest per supported platform and require the runner to select the manifest matching its platform.

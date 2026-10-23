@@ -1,0 +1,34 @@
+generated 150 @1.0 seed42 F=1024 N=59
+generated 150 @1.0 seed43 F=1024 N=68
+generated 150 @2.5 seed42 F=1024 N=371
+generated 150 @2.5 seed43 F=1024 N=427
+generated 300 @1.0 seed42 F=1856 N=49
+generated 300 @1.0 seed43 F=1856 N=56
+generated 300 @2.5 seed42 F=1024 N=93
+generated 300 @2.5 seed43 F=1024 N=107
+generated 600 @1.0 seed42 F=5504 N=107
+generated 600 @1.0 seed43 F=3648 N=54
+generated 600 @2.5 seed42 F=1472 N=48
+generated 600 @2.5 seed43 F=1472 N=55
+[B_core012] 150nm @1.0 seed42 pass=False ECDerr ex=0.132 in=0.090 Nerr ex=0.250 in=0.167 Lbar=0.241 groove=0.078 match ex=0.72/0.81 in=0.81/0.86
+[B_core012] 150nm @1.0 seed43 pass=False ECDerr ex=0.103 in=0.086 Nerr ex=0.237 in=0.148 Lbar=0.268 groove=0.085 match ex=0.74/0.77 in=0.84/0.81
+[B_core012] 150nm @2.5 seed42 pass=False ECDerr ex=0.049 in=0.050 Nerr ex=0.157 in=0.131 Lbar=0.251 groove=0.196 match ex=0.78/0.76 in=0.81/0.77
+[B_core012] 150nm @2.5 seed43 pass=False ECDerr ex=0.067 in=0.061 Nerr ex=0.195 in=0.157 Lbar=0.275 groove=0.213 match ex=0.73/0.75 in=0.76/0.76
+[B_core012] 300nm @1.0 seed42 pass=False ECDerr ex=0.011 in=0.009 Nerr ex=0.000 in=0.000 Lbar=0.247 groove=0.040 match ex=1.00/0.95 in=1.00/0.96
+[B_core012] 300nm @1.0 seed43 pass=False ECDerr ex=0.008 in=0.002 Nerr ex=0.030 in=0.018 Lbar=0.261 groove=0.043 match ex=0.97/0.93 in=0.98/0.94
+[B_core012] 300nm @2.5 seed42 pass=False ECDerr ex=0.041 in=0.033 Nerr ex=0.016 in=0.011 Lbar=0.331 groove=0.098 match ex=0.97/0.86 in=0.99/0.88
+[B_core012] 300nm @2.5 seed43 pass=False ECDerr ex=0.009 in=0.011 Nerr ex=0.043 in=0.019 Lbar=0.304 groove=0.107 match ex=0.96/0.87 in=0.98/0.88
+[B_core012] 600nm @1.0 seed42 pass=False ECDerr ex=0.007 in=0.005 Nerr ex=0.000 in=0.000 Lbar=0.321 groove=0.021 match ex=0.99/0.97 in=1.00/0.97
+[B_core012] 600nm @1.0 seed43 pass=False ECDerr ex=0.012 in=0.005 Nerr ex=0.033 in=0.000 Lbar=0.294 groove=0.022 match ex=0.97/0.97 in=1.00/0.97
+[B_core012] 600nm @2.5 seed42 pass=False ECDerr ex=0.018 in=0.011 Nerr ex=0.033 in=0.000 Lbar=0.286 groove=0.050 match ex=0.97/0.93 in=1.00/0.95
+[B_core012] 600nm @2.5 seed43 pass=False ECDerr ex=0.003 in=0.012 Nerr ex=0.031 in=0.000 Lbar=0.277 groove=0.053 match ex=0.97/0.93 in=1.00/0.94
+[B_core012] TOTAL 0/12
+[B_core020] 150nm @1.0 seed42 pass=False ECDerr ex=0.587 in=0.379 Nerr ex=0.719 in=0.481 Lbar=0.178 groove=0.078 match ex=0.12/0.70 in=0.37/0.77
+[B_core020] 150nm @1.0 seed43 pass=False ECDerr ex=0.845 in=0.531 Nerr ex=0.763 in=0.574 Lbar=0.129 groove=0.085 match ex=0.08/0.60 in=0.28/0.75
+[B_core020] 150nm @2.5 seed42 pass=False ECDerr ex=0.691 in=0.614 Nerr ex=0.720 in=0.633 Lbar=0.005 groove=0.196 match ex=0.09/0.63 in=0.17/0.68
+[B_core020] 150nm @2.5 seed43 pass=False ECDerr ex=0.921 in=0.829 Nerr ex=0.801 in=0.727 Lbar=0.262 groove=0.213 match ex=0.06/0.73 in=0.10/0.73
+[B_core020] 300nm @1.0 seed42 pass=False ECDerr ex=0.070 in=0.045 Nerr ex=0.067 in=0.041 Lbar=0.247 groove=0.040 match ex=0.87/0.90 in=0.92/0.93
+[B_core020] 300nm @1.0 seed43 pass=False ECDerr ex=0.065 in=0.022 Nerr ex=0.121 in=0.054 Lbar=0.268 groove=0.043 match ex=0.88/0.90 in=0.93/0.92
+[B_core020] 300nm @2.5 seed42 pass=False ECDerr ex=0.006 in=0.003 Nerr ex=0.098 in=0.043 Lbar=0.349 groove=0.098 match ex=0.74/0.82 in=0.86/0.85
+[B_core020] 300nm @2.5 seed43 pass=False ECDerr ex=0.031 in=0.040 Nerr ex=0.000 in=0.019 Lbar=0.348 groove=0.107 match ex=0.93/0.84 in=0.96/0.86
+[B_core020] 600nm @1.0 seed42 pass=False ECDerr ex=0.009 in=0.005 Nerr ex=0.014 in=0.000 Lbar=0.314 groove=0.021 match ex=0.99/0.96 in=1.00/0.97

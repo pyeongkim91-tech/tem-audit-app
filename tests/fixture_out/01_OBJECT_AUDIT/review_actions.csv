@@ -1,0 +1,2 @@
+action,image_key,y,x,reason,review_actor
+force_reject,1-1,171.0,70.0,e2e synthetic doublet check,gui-e2e

@@ -1,0 +1,32 @@
+{
+  "dataset_name": "synthetic_fixture_gui_e2e",
+  "instrument": "Synthetic fixture (GUI end-to-end test)",
+  "conditions": [
+    {
+      "prefix": "1",
+      "code": "SQA",
+      "label": "Synthetic A",
+      "color": "#2589D9"
+    },
+    {
+      "prefix": "2",
+      "code": "SQB",
+      "label": "Synthetic B",
+      "color": "#1F9D45"
+    }
+  ],
+  "data_height_px": 512,
+  "scale_bar_nm": 20.0,
+  "bmp_shape": [
+    568,
+    512
+  ],
+  "primary_magnification": 1200000,
+  "expected_field_count": 4,
+  "field_exclusions": {},
+  "representative_fields": {
+    "SQA": "1-1",
+    "SQB": "2-1"
+  },
+  "cross_magnification_pair": null
+}

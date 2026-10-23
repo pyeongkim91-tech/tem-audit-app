@@ -1,0 +1,14 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:64122) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+FEATURE_SPEC_i18n_grain_v33.md:84: HIGH: `FIXTURE_BASELINE` does not bind the fixture calibration/ROI inputs (or require their generation), so changing scale or crop can change G1 measurements while all listed baseline hashes still match. Hash and validate canonical `.cal.json`, ROI files, and the exact G1 analysis config as baseline artifacts.
+FEATURE_SPEC_i18n_grain_v33.md:150: HIGH: `multi_field_unknown` has no defined condition-level measurement, yet its result can reach the numerical and trend checks before the later aggregation cap, allowing an arbitrary aggregation choice to produce a false FAIL. Require such conditions to bypass numerical/trend evaluation and become `INCONCLUSIVE (aggregation_unmatched)` before Step B.
+FEATURE_SPEC_i18n_grain_v33.md:161: HIGH: Step D applies population and aggregation incompatibility caps only when Step B is not FAIL, so a non-comparable population or aggregation can still count as a batch-failing FAIL. Apply comparability caps before numerical failure classification, or make them override Step B regardless of its candidate result.
+FEATURE_SPEC_i18n_grain_v33.md:88: MEDIUM: The ECD/L̄ “recovery error” and N “±10%” calculations lack denominators and formulas, so implementations can produce different G1 outcomes from the same fixture. Define each as, for example, `abs(predicted − truth) / truth`, including the exact population and rounding rules.

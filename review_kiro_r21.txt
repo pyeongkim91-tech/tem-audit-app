@@ -1,0 +1,16 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:95708) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":0}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":4}
+FEATURE_SPEC_i18n_grain_v20.md:62: CRITICAL: ECD results with N_used=1 (or another statistically meaningless nonzero count) are treated as normal and can satisfy G2, so validation may pass on single-grain measurements. Require a pre-registered minimum N for each registered ECD population and emit insufficient_grains below it.
+FEATURE_SPEC_i18n_grain_v20.md:81: HIGH: FIXTURE_BASELINE hashes the generator and artifacts but not the independent GT-statistic, matching, and pass/fail evaluator code, allowing a changed evaluator to silently manufacture a G1 PASS. Hash and baseline all fixture evaluation sources and require G1/batch verification of those hashes.
+FEATURE_SPEC_i18n_grain_v20.md:109: HIGH: Calibration sidecars retain only a claimed bar pixel length, not the two clicked image coordinates, so an incorrect or edited bar_px cannot be recomputed or audited and silently changes all nm results. Store both original-pixel endpoints and reject sidecars whose recomputed distance differs from bar_px.
+FEATURE_SPEC_i18n_grain_v20.md:112: HIGH: Batch admission verifies the referenced G1 report’s file and core hashes but not that its config hash is the canonical frozen fixture/primary config, permitting a favorable nonstandard G1 configuration to authorize the default-config literature batch. Require the G1 report config hash to equal the registered canonical config hash before batch execution.
+FEATURE_SPEC_i18n_grain_v20.md:146: HIGH: “Exclude the strip containing the scale bar/caption” has no deterministic boundary or margin rule, so different registrars can silently choose materially different ROIs while nominally following the protocol. Specify an objective coordinate derivation for the strip and mandatory recorded bar/caption bounds.
+FEATURE_SPEC_i18n_grain_v20.md:156: MEDIUM: The trend test compares every pair in a series, but the registration schema permits conditions in one series to use different statistics or ECD populations, making incompatible ECD/intercept or border-policy values affect PASS/FAIL. Reject mixed-statistic/population series or partition pairwise trend checks by identical registered statistic and population.
