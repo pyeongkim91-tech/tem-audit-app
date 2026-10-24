@@ -1630,6 +1630,40 @@ check("v75 G1 report without baseline_commit is refused",
       any("baseline_commit" in x
           for x in _verify(_synth_report(baseline_commit=None))))
 
+# ---------------------------------------------------------------
+# v76 (Codex + Kiro r73 dispositions)
+
+# intercept rows must declare the all-labels population (Kiro r73)
+pkg_i = _write_pkg("pkg_intercept_pop", [
+    _blank_row(role="primary", series_id="S1", panel_id="a",
+               statistic="intercept", population="border_excluded",
+               reported_verbatim="500 nm",
+               distribution_evidence="published",
+               sub90_fraction_reported="indeterminate",
+               aggregation="multi_field_pooled")])
+_rows, _man, probs_i, _ri = cli.load_registration(pkg_i, phase="preliminary")
+check("v76 intercept row with a border population is refused",
+      any("all_labels" in x for x in probs_i))
+
+# the loader refuses containers outside the frozen format set (Kiro)
+from PIL import Image as _PILImage
+_gif = os.path.join(tmp, "tiny.gif")
+_PILImage.new("L", (8, 8), 128).save(_gif)
+expect_error("v76 GIF input is refused by format", "unsupported_image_format",
+             lambda: gc.load_image_gray(_gif))
+
+# a non-object dataset bar is a coded error too (Codex r73-7)
+expect_error("v76 non-object dataset bar is bad_calibration",
+             "bad_calibration",
+             lambda: gc.compute_dataset_calibration(
+                 {"scope": "dataset", "bar": []}))
+
+# a G1 report naming an unknown platform tag authenticates nothing
+_tampered = _synth_report()
+_tampered["runtime"] = dict(_tampered["runtime"], platform_tag="plan9")
+check("v76 G1 report with a foreign platform tag is refused",
+      _verify(_tampered) != [])
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

@@ -65,7 +65,7 @@ ERROR_CODES = frozenset({
     "calibration_image_mismatch", "float_range", "git_failed",
     "image_load_failed", "ineligible_image", "missing_input",
     "missing_modality", "modality_mismatch", "roi_image_mismatch",
-    "signed_int_image", "unsupported_image_mode",
+    "signed_int_image", "unsupported_image_format", "unsupported_image_mode",
 })
 
 
@@ -130,6 +130,13 @@ def load_image_gray(path):
         im = Image.open(path)
     except Exception as e:
         raise GrainError("image_load_failed", f"cannot open image: {e}")
+    if im.format not in ("PNG", "TIFF", "JPEG", "BMP"):
+        # the frozen input contract (spec 2.3 step 0) names the
+        # container formats; anything else (GIF, WebP, ...) is refused
+        # rather than silently decoded (r73)
+        raise GrainError("unsupported_image_format",
+                         f"image format {im.format} is not in the "
+                         f"registered set (PNG, TIFF, JPEG, BMP)")
     mode = im.mode
     if mode in ("I;16S", "I;16BS"):
         raise GrainError("signed_int_image",
@@ -309,6 +316,9 @@ def compute_dataset_calibration(cal):
                          "dataset calibration must not carry image binding fields")
     if "bar" in cal and cal["bar"] is not None:
         bar = cal["bar"]
+        if not isinstance(bar, dict):
+            raise GrainError("bad_calibration",
+                             "bar must be a JSON object")
         px, value, unit = bar.get("px"), bar.get("value"), bar.get("unit")
         if not _is_finite_number(px) or px <= 0:
             raise GrainError("bad_calibration", "bar px must be a positive finite number")

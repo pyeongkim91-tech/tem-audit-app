@@ -128,13 +128,13 @@
    },
    "generator_sources": {
     "audit_app/__init__.py": "e26dd416fd0bcc9ac8668102e6bd7563e35cb389ad3d30dd14a9594695930b77",
-    "audit_app/grain_cli.py": "40f2bc31881beca02569fee7490683208a99cae760ce59a8c701e500078eabd1",
-    "audit_app/grain_core.py": "272a39739f30013cb7dbdb0dabbff311cd0387ecf4944851315557fa31b7d01d",
+    "audit_app/grain_cli.py": "dd9f8eb0630baa91786ea5ff8a0d9b2163dbfd6903ec8fd1f18c48bc80987e8f",
+    "audit_app/grain_core.py": "fd51a4b5f131af07ed985f0384660889d6e5da7e9288f3cec1beeae2dc72896b",
     "audit_app/grain_reference.py": "53364ced4bb604221e7b57f8c5cb4e6223ec53ff53418ef65c02268a793db9cb"
    },
    "suite_sources": {
-    "judge": "c85e9614e3cd504c3d2762e79206c7e3dcd434a1dc0a9a6e4a9dffd57b543c09",
-    "units": "9ce76956bc34b524964a89591736b5ea53ca6ee7d4badd88822fb49c1339714e"
+    "judge": "7d305177a72eb059dcb3fd8c3ad6a066010fed28e9d4446140259ac6d87f925e",
+    "units": "74c46cb5017c93f44ef99dcab24b4592058455c5f27e40ade2f851f07ef64be1"
    }
   },
   "macosx-26.0-arm64": {

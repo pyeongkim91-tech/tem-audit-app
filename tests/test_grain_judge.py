@@ -899,6 +899,21 @@ check("63 pooled fallback keeps subset states attainable",
       and "calibration_unresolved" in conds["P1/CB2"]["codes"],
       str(conds["P1/CB2"]))
 
+# 65 — v76 pooled zero-contribution panel (Codex r73): panel a holds
+# 40 accepted grains at 500 nm; panel b is labelled but its gated
+# population is empty. Pooled judging reports on the pooled total --
+# the empty panel contributes zero objects, exactly as the
+# calibration envelope treats it -- instead of ending the condition
+# as a no-result.
+z65a = row(cond="C1", panel="a")
+z65b = row(cond="C1", panel="b")
+conds, _ = judge([z65a, z65b],
+                 {row_id_of(z65a): ecd_summary(500.0, n=40),
+                  row_id_of(z65b): ecd_summary(None, n=0)})
+check("v76 pooled empty panel contributes zero and the condition judges",
+      conds["P1/C1"]["measured"] == 500.0
+      and conds["P1/C1"]["status"] == "PASS", str(conds["P1/C1"]))
+
 print()
 if FAILURES:
     print(f"{len(FAILURES)} JUDGE TEST(S) FAILED: {FAILURES}")

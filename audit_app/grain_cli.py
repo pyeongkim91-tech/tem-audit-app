@@ -1039,23 +1039,37 @@ def cmd_fixture(args):
     # the gate authenticates COMMITTED bytes (spec 2.6): when the
     # baseline lives in a git work tree it must be tracked and clean,
     # and the report binds the commit that holds it (r72)
-    baseline_commit = None
+    # the gate verdict exists only against COMMITTED baseline bytes
+    # (spec 2.6): no work tree, an untracked or ignored baseline, a
+    # dirty file, or bytes differing from the HEAD blob all refuse
+    # BEFORE analysis -- a PASS issued against uncommitted bytes is
+    # not a gate verdict (r73)
     _bt = subprocess.run(["git", "-C", os.path.dirname(baseline_path) or ".",
                           "rev-parse", "--show-toplevel"],
                          capture_output=True, text=True)
-    if _bt.returncode == 0:
-        _st = subprocess.run(["git", "-C", _bt.stdout.strip(), "status",
-                              "--porcelain", "--",
-                              os.path.relpath(baseline_path,
-                                               _bt.stdout.strip())],
-                             capture_output=True, text=True)
-        if _st.returncode != 0 or _st.stdout.strip():
-            return _invalid("FIXTURE_BASELINE is not committed (tracked and "
-                            "clean) in its git work tree; commit it before "
-                            "gating (spec 2.6)")
-        baseline_commit = subprocess.run(
-            ["git", "-C", _bt.stdout.strip(), "rev-parse", "HEAD"],
-            capture_output=True, text=True).stdout.strip() or None
+    if _bt.returncode != 0:
+        return _invalid("FIXTURE_BASELINE is not inside a git work tree; "
+                        "the gate requires a tracked, committed baseline "
+                        "(spec 2.6)")
+    _top = _bt.stdout.strip()
+    _rel = os.path.relpath(baseline_path, _top)
+    _ls = subprocess.run(["git", "-C", _top, "ls-files", "--error-unmatch",
+                          "--", _rel], capture_output=True, text=True)
+    _st = subprocess.run(["git", "-C", _top, "status", "--porcelain", "--",
+                          _rel], capture_output=True, text=True)
+    if _ls.returncode != 0 or _st.returncode != 0 or _st.stdout.strip():
+        return _invalid("FIXTURE_BASELINE is not committed (tracked and "
+                        "clean) in its git work tree; commit it before "
+                        "gating (spec 2.6)")
+    baseline_commit = subprocess.run(
+        ["git", "-C", _top, "rev-parse", "HEAD"],
+        capture_output=True, text=True).stdout.strip() or None
+    _blob = subprocess.run(["git", "-C", _top, "cat-file", "blob",
+                            f"HEAD:{_rel}"], capture_output=True)
+    if _blob.returncode != 0 or hashlib.sha256(
+            _blob.stdout).hexdigest() != baseline_hash:
+        return _invalid("FIXTURE_BASELINE bytes differ from the committed "
+                        "HEAD blob (spec 2.6)")
 
     per_image = []
     all_pass = True
@@ -1145,6 +1159,7 @@ def cmd_fixture(args):
 REG_COLUMNS = ["paper_id", "series_id", "condition_id", "panel_id", "image_path",
                "image_sha256", "parent_sha256", "panel_bbox", "roi_file",
                "roi_sha256", "calibration_file", "calibration_sha256",
+               "second_calibration_file", "second_calibration_sha256",
                "acquisition_quote", "acquisition_source", "statistic",
                "population", "population_basis", "role", "exclusion_reason",
                "reported_verbatim", "reported_value", "reported_unit",
@@ -1391,6 +1406,19 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
             if not row["exclusion_reason"]:
                 problems.append(f"{rid}: excluded row without exclusion_reason")
             continue
+        if row["statistic"] == "intercept" \
+                and row["population"] != "all_labels":
+            problems.append(f"{rid}: intercept rows register "
+                            f"population=all_labels -- the intercept "
+                            f"estimand is defined on all labels, so a "
+                            f"border population declaration is a "
+                            f"misdeclared estimand (spec 2.9)")
+        if row["statistic"] == "mean_ecd" \
+                and row["population"] == "all_labels":
+            problems.append(f"{rid}: all_labels is the intercept "
+                            f"population; ECD rows register "
+                            f"border_excluded or border_included "
+                            f"(spec 2.9)")
         if (row.get("pixel_aspect") or "") != "square_attested":
             problems.append(f"{rid}: measured row lacks "
                             "pixel_aspect=square_attested (spec 2.2)")
@@ -1547,6 +1575,18 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
                 # orthogonal second bar: anisotropy cross-check (spec 2.2)
                 second_rel = (row.get("second_calibration_file") or "").strip()
                 if second_rel:
+                    _sha2 = (row.get("second_calibration_sha256")
+                             or "").strip()
+                    _p2 = os.path.join(base, second_rel)
+                    if not _sha2:
+                        problems.append(f"{rid}: second calibration file "
+                                        f"is not hash-bound "
+                                        f"(second_calibration_sha256 "
+                                        f"empty, spec 2.9)")
+                    elif not os.path.isfile(_p2) or \
+                            gc.file_sha256(_p2) != _sha2:
+                        problems.append(f"{rid}: second calibration hash "
+                                        f"mismatch (spec 2.9)")
                     try:
                         cal2 = _load_json(os.path.join(base, second_rel))
                         nm2, u2, _m2, _b2 = gc.compute_calibration(
@@ -1723,11 +1763,15 @@ def verify_g1_report(manifest, pkg_dir):
     # (r72)
     _suites = report.get("suites") or {}
     _entry_suites = {}
+    _tag = (report.get("runtime") or {}).get("platform_tag")
     if os.path.isfile(BASELINE_PATH):
         _bdoc = _load_json(BASELINE_PATH)
-        _tag = (report.get("runtime") or {}).get("platform_tag")
         _entry_suites = (((_bdoc.get("platforms") or {}).get(_tag) or {})
                          .get("suite_sources") or {})
+    if not _entry_suites:
+        problems.append("FIXTURE_BASELINE has no frozen suite sources for "
+                        "the G1 report's platform (spec 2.6: the gate "
+                        "does not exist on that platform)")
     for _sname, _script in (("units", "test_grain_units.py"),
                             ("judge", "test_grain_judge.py")):
         _srec = _suites.get(_sname)
@@ -1774,7 +1818,8 @@ def verify_g1_report(manifest, pkg_dir):
                             "committed in its baseline_commit (spec 2.6)")
     rep_rt = report.get("runtime") or {}
     cur_rt = runtime_record()
-    for field in ("implementation", "python", "soabi", "abiflags"):
+    for field in ("implementation", "python", "soabi", "abiflags",
+                  "platform_tag"):
         if rep_rt.get(field) != cur_rt.get(field):
             problems.append(f"G1 report runtime {field} differs from the "
                             f"running interpreter (spec 4.4)")
@@ -1883,13 +1928,16 @@ def run_diagnostics(rows, pkg_dir, cfg_diag):
         for lab, tot in total_area.items():
             # both observables use the registered population (spec 4.1):
             # border-touching labels leave the area sums too, not only
-            # the band count
+            # the band count. Areas pool in PHYSICAL units (nm^2):
+            # panels of one condition may carry different calibrations,
+            # and a pixel-weighted screen would change with sampling
+            # resolution rather than with the film (r73)
             if row["population"] == "border_excluded" and lab in bt:
                 continue
             a = tot - groove_area.get(lab, 0)
-            acc["total_area"] += a
+            acc["total_area"] += a * nm_per_px ** 2
             if a < min_area:
-                acc["subgate_area"] += a
+                acc["subgate_area"] += a * nm_per_px ** 2
                 continue
             ecd = 2.0 * math.sqrt(a * nm_per_px ** 2 / math.pi)
             acc["retained"] += 1
@@ -1936,6 +1984,9 @@ def cmd_diagnose(args):
     rh_problem = remote_host_problem(manifest)
     if rh_problem:
         problems.append(rh_problem)
+    uw_problem = url_rewrite_problem(repo)
+    if uw_problem:
+        problems.append(uw_problem)
     ep_problem = expansion_protocol_problem(manifest, pkg, repo=repo,
                                             prelim_commit=prelim_commit)
     if ep_problem:
@@ -2694,29 +2745,42 @@ def _aggregate(panels, row):
     if row["statistic"] == "mean_ecd":
         pop = row["population"]
         vals = [p[pop] for p in panels]
+        if agg == "multi_field_pooled":
+            # pooled = the pooled total (spec 4.3 B2): a panel whose
+            # gated population is empty contributes zero objects --
+            # the same semantics the calibration envelope uses. A
+            # panel with a count but no mean is an inconsistent
+            # summary and poisons the value (r73)
+            if any(v["mean"] is None and v["n"] for v in vals):
+                return None
+            tot_n = sum(v["n"] for v in vals)
+            return (sum((v["mean"] or 0.0) * v["n"] for v in vals)
+                    / tot_n) if tot_n else None
         if any(v["mean"] is None for v in vals):
             return None
-        if agg == "multi_field_pooled":
-            tot_n = sum(v["n"] for v in vals)
-            return sum(v["mean"] * v["n"] for v in vals) / tot_n if tot_n else None
         return sum(v["mean"] for v in vals) / len(vals)
     vals = [p for p in panels]
-    if any(v["lbar"] is None for v in vals):
-        return None
     if agg == "multi_field_pooled":
+        if any(v["lbar"] is None and v["segments"] for v in vals):
+            return None
         tot_s = sum(v["segments"] for v in vals)
         return sum(v["length"] for v in vals) / tot_s if tot_s else None
+    if any(v["lbar"] is None for v in vals):
+        return None
     return sum(v["lbar"] for v in vals) / len(vals)
 
 
 def _aggregate_population(panels, row, pop):
     vals = [p[pop] for p in panels]
-    if any(v["mean"] is None for v in vals):
-        return None
     agg = row["aggregation"]
     if agg == "multi_field_pooled":
+        if any(v["mean"] is None and v["n"] for v in vals):
+            return None
         tot_n = sum(v["n"] for v in vals)
-        return sum(v["mean"] * v["n"] for v in vals) / tot_n if tot_n else None
+        return (sum((v["mean"] or 0.0) * v["n"] for v in vals)
+                / tot_n) if tot_n else None
+    if any(v["mean"] is None for v in vals):
+        return None
     if agg == "multi_field_unknown":
         return None
     return sum(v["mean"] for v in vals) / len(vals)
@@ -3932,8 +3996,35 @@ def cmd_finalize(args):
                     if s1["ecd"][pop]["status"] != s2["ecd"][pop]["status"]:
                         refusals.append(f"{rid}/{kind}: re-executed ECD {pop}.status differs")
                 _num_eq(s1["lbar"]["lbar_nm"], s2["lbar"]["lbar_nm"], "Lbar")
+                if s1["lbar"]["status"] != s2["lbar"]["status"]:
+                    refusals.append(f"{rid}/{kind}: re-executed Lbar status differs")
                 if s1["lbar"]["segment_total"] != s2["lbar"]["segment_total"]:
                     refusals.append(f"{rid}/{kind}: re-executed segment_total differs")
+                if s1["lbar"]["line_count"] != s2["lbar"]["line_count"]:
+                    refusals.append(f"{rid}/{kind}: re-executed line_count differs")
+                _num_eq(s1["lbar"]["line_length_total"],
+                        s2["lbar"]["line_length_total"], "line_length_total")
+                # the per-grain records are part of the certified
+                # artifact (spec 2.9): labels, flags exactly; ECD and
+                # area within the numeric tolerance
+                _g1 = {g["grain_label"]: g for g in s1["grains"]}
+                _g2 = {g["grain_label"]: g for g in s2["grains"]}
+                if set(_g1) != set(_g2):
+                    refusals.append(f"{rid}/{kind}: re-executed grain "
+                                    f"label set differs")
+                else:
+                    for _lab, _a in _g1.items():
+                        _b = _g2[_lab]
+                        if _a["used"] != _b["used"] or \
+                                _a["touches_border"] != _b["touches_border"] or \
+                                (_sym_diff(_a["ecd_nm"], _b["ecd_nm"])
+                                 or 0) > 0.001 or \
+                                (_sym_diff(_a["area_nm2"], _b["area_nm2"])
+                                 or 0) > 0.001:
+                            refusals.append(
+                                f"{rid}/{kind}: re-executed grain "
+                                f"{_lab} record differs")
+                            break
                 if s1["n_all"] != s2["n_all"]:
                     refusals.append(f"{rid}/{kind}: re-executed n_all differs")
                 if s1["groove_area_fraction"] != s2["groove_area_fraction"]:
