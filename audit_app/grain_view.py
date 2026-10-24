@@ -483,6 +483,35 @@ class GrainView(QWidget):
         palette = rng.integers(40, 255, size=(4096, 3), dtype=np.uint8)
         palette[0] = (0, 0, 0)
         rgb = palette[labels.astype(np.int64) % 4096]
+        # underlay: the source SEM grayscale, when the path recorded
+        # at execution resolves from here -- the audit decision is
+        # about grooves and necks IN the image, so the montage shows
+        # the labels over it (spec 2.5); labels-only is the fallback
+        try:
+            given = (self.summary.get("image") or {}).get("given_path")
+            src = None
+            for cand in (given, os.path.join(
+                    os.path.dirname(run_dir), given or "")):
+                if cand and os.path.isfile(cand):
+                    src = cand
+                    break
+            if src:
+                from . import grain_core as _gc
+                gray, _s = _gc.load_image_gray(src)
+                rect = (self.summary.get("roi") or {}).get("rect")
+                if rect and len(rect) == 4:
+                    x0, y0, x1, y1 = (int(v) for v in rect)
+                    gray = gray[y0:y1, x0:x1]
+                g8 = np.clip(gray * 255.0, 0, 255).astype(np.float32)
+                if g8.shape == labels.shape:
+                    base = np.repeat(g8[:, :, None], 3, axis=2)
+                    tint = rgb.astype(np.float32)
+                    mask = (labels > 0)[:, :, None]
+                    rgb = np.where(
+                        mask, 0.45 * base + 0.55 * tint,
+                        base).astype(np.uint8)
+        except Exception:
+            pass
         h, w, _ = rgb.shape
         img = QImage(rgb.data, w, h, 3 * w, QImage.Format_RGB888)
         pix = QPixmap.fromImage(img.copy())

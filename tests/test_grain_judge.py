@@ -914,6 +914,55 @@ check("v76 pooled empty panel contributes zero and the condition judges",
       conds["P1/C1"]["measured"] == 500.0
       and conds["P1/C1"]["status"] == "PASS", str(conds["P1/C1"]))
 
+# 66 — v77 terminated panel != empty population (Codex r74 CRITICAL):
+# a panel whose analysis terminated (top-level status is a no-result
+# reason) ends the condition as INCONCLUSIVE/no_result under every
+# aggregation -- the v76 zero-contribution rule covers only panels
+# that ANALYZED with an empty gated population.
+z66a = row(cond="C1", panel="a")
+z66b = row(cond="C1", panel="b")
+s66b = ecd_summary(None, n=0)
+s66b["status"] = "no_grains_detected"
+conds, _ = judge([z66a, z66b],
+                 {row_id_of(z66a): ecd_summary(500.0, n=40),
+                  row_id_of(z66b): s66b})
+check("v77 terminated ECD panel ends the condition as no_result",
+      conds["P1/C1"]["status"] == "INCONCLUSIVE"
+      and "no_result" in conds["P1/C1"]["codes"], str(conds["P1/C1"]))
+i66a = row(cond="C2", panel="a", statistic="intercept",
+           population="all_labels")
+i66b = row(cond="C2", panel="b", statistic="intercept",
+           population="all_labels")
+s66i = lbar_summary(None, segments=0, status="insufficient_intercepts")
+s66i["status"] = "no_grains_detected"
+conds, _ = judge([i66a, i66b],
+                 {row_id_of(i66a): lbar_summary(480.0),
+                  row_id_of(i66b): s66i})
+check("v77 terminated intercept panel ends the condition as no_result",
+      conds["P1/C2"]["status"] == "INCONCLUSIVE"
+      and "no_result" in conds["P1/C2"]["codes"], str(conds["P1/C2"]))
+
+# 67 — v77 envelope fallback with a zero-gated panel (Codex r74): the
+# combination budget overflows (three populated panels with many gate
+# breakpoints), one panel never passes the gate at any scale, and the
+# fallback must return a finite outer bound instead of mixing None
+# into min/max.
+def _env_summ67(ecd_list, u=0.3):
+    return {"grains": [{"ecd_nm": e, "touches_border": False,
+                        "used": True} for e in ecd_list],
+            "config": {"d_expected_nm": 300}, "calibration": {"u": u}}
+_straddle = [87.0 + 0.2 * i for i in range(30)]
+r67 = [row(cond="C1", panel=pn) for pn in ("a", "b", "c", "d")]
+c67 = {"meta": r67[0], "rows": r67}
+env67 = _condition_calibration_envelope(
+    c67, {(row_id_of(r67[0]), "primary"): _env_summ67(_straddle),
+          (row_id_of(r67[1]), "primary"): _env_summ67(_straddle),
+          (row_id_of(r67[2]), "primary"): _env_summ67(_straddle),
+          (row_id_of(r67[3]), "primary"): _env_summ67([10.0, 12.0])})
+check("v77 envelope fallback tolerates a zero-gated panel",
+      env67 is not None and env67[0] is not None
+      and env67[1] is not None and env67[3] is False, str(env67))
+
 print()
 if FAILURES:
     print(f"{len(FAILURES)} JUDGE TEST(S) FAILED: {FAILURES}")

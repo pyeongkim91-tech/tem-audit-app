@@ -743,3 +743,11 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - 채택: (1) verify의 플랫폼 suite_sources 부재 시 스킵 → 필수화 + platform_tag runtime 대조. (2) fixture 게이트: 작업 트리 없음·미추적·무시된 기준선·blob 불일치 전부 분석 전 INVALID (Kiro HIGH와 병합). (3) diagnose에 url_rewrite 가드 추가. (4) pooled 집계의 빈 패널 0 기여 (엔벨롭과 의미론 통일; 판정 65). (5) 진단 면적의 물리 풀링 (nm²) — 명세 문장도 함께 정정. (6) finalize 대조에 절편 블록 전체 + 입자별 기록 추가. (7) second_calibration 열 2개를 스키마에 편입 + 해시 바인딩 (Kiro: REG_COLUMNS 부재로 공급 불가). (8) dataset bar 비객체도 bad_calibration. (9) manifest 스키마 표기 통일 (protocol_commit → expansion_protocol.commit; BUILD_REPORT의 v51 서술은 이력 기록이라 유지). Kiro: 로더 포맷 검사 (unsupported_image_format 신설), intercept 행 all_labels 강제.
 - 중간 상태 기록: v75 G1은 양 플랫폼 PASS (VM baseline_commit=a504e0b, 맥미니는 자체 repo 커밋 바인딩). 맥미니 단위 1건 실패는 비-repo 사본 전제의 합성 인증 테스트가 원인이었고 repo-aware로 고친 뒤 맥미니에 git repo를 만들어 커밋 바인딩까지 성립시켰다. 단위 스위트의 합성 인증 검사는 기준선 재생성 전 과도기에는 의도적으로 실패한다 (스위트 해시 불일치 검출이 설계대로 동작).
 - 스위트: 판정 65, 단위 157 + 과도기 1 (기준선 재생성으로 해소 예정).
+
+## r74 (v76 대상) → v77 (2026-10-25)
+- Codex: NOT-READY — CRITICAL 2, MAJOR 3, MINOR 1. Kiro: CRITICAL 1 (Codex 1번과 동일).
+- CRITICAL 1 (양 채널): v76에서 추가한 finalize 입자별 대조가 summary 작성자가 내보내지 않는 grain_label·area_nm2를 색인해 모든 finalize가 KeyError로 죽었다. 내 D6 수정이 작성자 계약과 어긋난 자기 결함. 처분: 작성자가 {grain_label, ecd_nm, area_nm2, touches_border, used}를 내보내도록 계약을 통일 (스펙 §2.9 스키마 문장도 함께).
+- CRITICAL 2 (Codex): v76의 pooled 0-기여 규칙이 "분석 종료(무결과)"와 "게이트 모집단 빔"을 혼동 — 종료 패널이 있는 조건이 PASS할 수 있어 §4.2 위반. 처분: 패널 측정에 no_result 플래그 (summary 최상위 status)를 실어 모든 집계가 거부. 판정 66 (ECD·intercept 양쪽 반례 재현).
+- MAJOR: 엔벨롭 폴백이 빈 패널의 None 경계와 숫자를 섞어 TypeError (판정 67). GUI 몽타주가 라벨만 그리고 원본 SEM을 깔지 않음 — summary에 given_path를 기록하고 뷰가 ROI로 잘라 합성하게 구현. 환경 잠금의 payload 인벤토리 부재 (dist.files 없음)가 빈 dict로 "검증됨" 처리됨 — files=None으로 기록하고 검증 문제로 승격.
+- MINOR: remote_url 스킴 목록 (ssh·https·git + scp형) 강제.
+- 기준선 병합 교훈 (v76 사이클): --write-baseline은 자기 플랫폼 항목만 다시 쓰므로, 병합은 각 파일에서 자기 플랫폼 항목을 취해야 한다 (상대 플랫폼의 낡은 항목과 대조하면 어긋나는 게 정상).

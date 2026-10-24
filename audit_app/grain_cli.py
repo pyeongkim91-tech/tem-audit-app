@@ -140,6 +140,13 @@ def installed_file_manifest():
     for dist in importlib.metadata.distributions():
         name = dist.metadata["Name"]
         files = {}
+        if not dist.files:
+            # no payload inventory exists for this distribution: the
+            # lock records that fact (files=None) instead of an empty
+            # dict a later verification would accept as a checked
+            # payload (spec 4.4, r74)
+            manifest[name] = {"version": dist.version, "files": None}
+            continue
         if dist.files:
             for f in dist.files:
                 rel = str(f)
@@ -167,8 +174,9 @@ def installed_file_manifest():
     return manifest
 
 
-def verify_installed_manifest(committed):
-    current = installed_file_manifest()
+def verify_installed_manifest(committed, current=None):
+    if current is None:
+        current = installed_file_manifest()
     problems = []
     for name in current:
         if name not in committed:
@@ -180,6 +188,11 @@ def verify_installed_manifest(committed):
             continue
         if cur["version"] != rec["version"]:
             problems.append(f"version mismatch: {name} {rec['version']} != {cur['version']}")
+            continue
+        if cur["files"] is None or rec["files"] is None:
+            problems.append(f"payload inventory unavailable: {name} "
+                            f"(spec 4.4: an uninventoried distribution "
+                            f"is not a verified payload)")
             continue
         if cur["files"] != rec["files"]:
             problems.append(f"installed files differ: {name}")
@@ -262,6 +275,11 @@ def remote_host_problem(manifest):
         return "manifest does not declare remote_url (spec 4.2 remote policy)"
     url_host = None
     if "://" in url:
+        scheme = url.split("://", 1)[0].lower()
+        if scheme not in ("ssh", "https", "git"):
+            return (f"remote_url scheme {scheme!r} is not in the "
+                    f"registered set (scp form, ssh://, https://, "
+                    f"git://; spec 4.2)")
         rest = url.split("://", 1)[1]
         authority = rest.split("/", 1)[0]
         url_host = authority.rsplit("@", 1)[-1].split(":", 1)[0]
@@ -2209,7 +2227,8 @@ def _run_analyze_with_scale(image_path, cal_path, roi_path, cfg, nm_per_px, out_
         "experiment_identity": {"core_set": core_file_set(), "core_set_hash": core_h,
                                 "config_hash": cfg_h, "libraries": library_versions(),
                                 "runtime": runtime_record()},
-        "image": {"path": os.path.basename(image_path), "sha256": image_sha,
+        "image": {"path": os.path.basename(image_path),
+                  "given_path": image_path, "sha256": image_sha,
                   "width": W, "height": H},
         "roi": {"file_sha256": roi_h, "rect": list(rect)},
         "calibration": {"nm_per_px": nm_per_px, "u": u, "method": method,
@@ -2221,7 +2240,9 @@ def _run_analyze_with_scale(image_path, cal_path, roi_path, cfg, nm_per_px, out_
         "ecd": res["ecd"], "lbar": res["lbar"],
         "audit": {"pre": res["ecd"], "post": res["ecd"], "n_excluded": 0},
         "labels_sha256": labels_hash, "status": res["status"],
-        "grains": [{"ecd_nm": g["ecd_nm"], "touches_border": g["touches_border"],
+        "grains": [{"grain_label": g["grain_label"], "ecd_nm": g["ecd_nm"],
+                    "area_nm2": g["area_nm2"],
+                    "touches_border": g["touches_border"],
                     "used": g["used"]} for g in res["grains"]],
     }
     _write_json(summary, os.path.join(out_dir, "summary.json"))
@@ -2709,8 +2730,14 @@ def cmd_findings(args):
 # ------------------------------------------------------------------- judging
 
 def _panel_measurement(summary, row):
+    # a summary whose analysis TERMINATED (top-level status is a
+    # no-result reason) is not a panel with an empty gated
+    # population: spec 4.2 ends the whole condition as no_result.
+    # The distinction rides on this flag through every aggregate
+    # (r74 CRITICAL)
+    no_result = summary.get("status") not in (None, "ok")
     if row["statistic"] == "mean_ecd":
-        out = {}
+        out = {"no_result": no_result}
         grains = summary.get("grains") or []
         for pop in ("border_excluded", "border_included"):
             b = summary["ecd"][pop]
@@ -2733,7 +2760,7 @@ def _panel_measurement(summary, row):
     val = b["lbar_nm"] if b["status"] == "ok" else (
         b["line_length_total"] / b["segment_total"]
         if b["segment_total"] else None)
-    return {"lbar": val,
+    return {"lbar": val, "no_result": no_result,
             "segments": b["segment_total"], "length": b["line_length_total"]}
 
 
@@ -2741,6 +2768,8 @@ def _aggregate(panels, row):
     """Condition value from panel measurements, registered aggregation."""
     agg = row["aggregation"]
     if agg == "multi_field_unknown":
+        return None
+    if any(p.get("no_result") for p in panels):
         return None
     if row["statistic"] == "mean_ecd":
         pop = row["population"]
@@ -2771,6 +2800,8 @@ def _aggregate(panels, row):
 
 
 def _aggregate_population(panels, row, pop):
+    if any(p.get("no_result") for p in panels):
+        return None
     vals = [p[pop] for p in panels]
     agg = row["aggregation"]
     if agg == "multi_field_pooled":
@@ -2974,6 +3005,11 @@ def _condition_calibration_envelope(c, summaries):
             if lo is None:
                 return (None, None, True, True)
             return (lo, hi, vanish_any, True)
+        _finite = [e for e in envs if e[0] is not None]
+        if not _finite:
+            # every panel's gated population is empty at every
+            # attainable scale: the pooled population can vanish
+            return (None, None, True, False)
         fb_lo = sum(e[3] for e in envs) / sum(e[6] for e in envs)
         fb_hi = sum(e[4] for e in envs) / sum(e[5] for e in envs)
         # the independent-extrema pairing above bounds the FULL set of
@@ -2983,8 +3019,8 @@ def _condition_calibration_envelope(c, summaries):
         # lies between the smallest and largest per-row attainable
         # means, so the fallback takes the wider of the two bounds
         # and stays an outer bound in all cases (r70 CRITICAL)
-        fb_lo = min(fb_lo, min(e[0] for e in envs))
-        fb_hi = max(fb_hi, max(e[1] for e in envs))
+        fb_lo = min(fb_lo, min(e[0] for e in _finite))
+        fb_hi = max(fb_hi, max(e[1] for e in _finite))
         return (fb_lo, fb_hi, all(e[2] for e in envs), False)
     if any(e[2] for e in envs):
         return (None, None, True, True)

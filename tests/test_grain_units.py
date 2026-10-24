@@ -1664,6 +1664,23 @@ _tampered["runtime"] = dict(_tampered["runtime"], platform_tag="plan9")
 check("v76 G1 report with a foreign platform tag is refused",
       _verify(_tampered) != [])
 
+# ---------------------------------------------------------------
+# v77 (Codex r74 CRITICAL x2 + MAJOR x2 + MINOR, Kiro r74 CRITICAL)
+
+# an uninventoried distribution is not a verified payload (F5)
+_uninv = cli.verify_installed_manifest(
+    {"demo": {"version": "1.0", "files": None}},
+    current={"demo": {"version": "1.0", "files": None}})
+check("v77 uninventoried payload is a verification problem",
+      any("inventory unavailable" in x for x in _uninv))
+
+# the remote scheme list is enforced (F6)
+_sch = cli.remote_host_problem(
+    {"remote_host": "example.invalid",
+     "remote_url": "http://example.invalid/repo.git"})
+check("v77 http remote_url is refused by scheme",
+      _sch is not None and "scheme" in _sch)
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)
