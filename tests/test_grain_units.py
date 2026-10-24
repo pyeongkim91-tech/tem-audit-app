@@ -1228,6 +1228,48 @@ check("v71 stated accuracy with wide separation orders tokens",
       _i1a["accuracy_s"] == 1.0
       and cli.token_order_established(_i1a, _i3, None))
 
+# OpenSSL prints accuracy components in HEX (r69): "0x01 seconds,
+# 0x01F4 millis" is 1.5 s -- a decimal parse reads 1.004 s and would
+# accept a 3-second separation that must not establish ordering
+_TH1 = ("Time stamp: Oct 25 00:00:00 2026 GMT\n"
+        "Accuracy: 0x01 seconds, 0x01F4 millis, unspecified micros\n"
+        "Ordering: no\n")
+_TH2 = _TH1.replace("00:00:00", "00:00:03")
+_TH3 = _TH1.replace("00:00:00", "00:00:04")
+_ih1, _ih2, _ih3 = _token_info(_TH1), _token_info(_TH2), _token_info(_TH3)
+check("v72 TSA accuracy parses hexadecimal components",
+      _ih1["accuracy_s"] == 1.5
+      and not cli.token_order_established(_ih1, _ih2, None)
+      and cli.token_order_established(_ih1, _ih3, None))
+
+# a literal own-interface address is local even when it is not a
+# loopback (r69): patch the resolver the function consults
+import socket as _sock
+_orig_gai, _orig_ghn = _sock.getaddrinfo, _sock.gethostname
+def _fake_gai(host, port, *a, **k):
+    if host == "testhost":
+        return [(2, 1, 6, "", ("192.0.2.8", 0))]
+    return [(2, 1, 6, "", (host, 0))]
+_sock.gethostname = lambda: "testhost"
+_sock.getaddrinfo = _fake_gai
+try:
+    _own = cli._host_is_local("192.0.2.8")
+    _foreign = cli._host_is_local("198.51.100.7")
+finally:
+    _sock.getaddrinfo, _sock.gethostname = _orig_gai, _orig_ghn
+check("v72 literal own-interface IP is local, foreign literal is not",
+      _own is True and _foreign is False)
+
+# output directory names cannot collide across distinct identifiers
+check("v72 row-id directory encoding is collision-free",
+      cli._safe_dir("P__X/C/a") != cli._safe_dir("P/X__C/a")
+      and cli._safe_dir("P/X/C") == "P__X__C")
+
+# the runtime record carries the ABI identity the G1 gate compares
+_rt = cli.runtime_record()
+check("v72 runtime record carries ABI identity",
+      "soabi" in _rt and "abiflags" in _rt)
+
 
 def _reg_pkg(dirname, row_over, manifest_over=None, extra_files=None):
     d = os.path.join(tmp, dirname)

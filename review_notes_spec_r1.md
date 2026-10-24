@@ -714,3 +714,9 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - 자체 발견 (리뷰어 아님): v69에서 run_id 공식을 연결 해시로 바꾸면서 GUI의 expected_run_id가 옛 JSON 목록 공식으로 남아, Grain 탭이 CLI 실행을 전부 stale로 거부하게 된 결함. GUI 공식을 §2.3에 맞추고 단위 테스트에 공식을 고정. 맥미니 GUI E2E 재실행이 후속 검증.
 - §6 범위 확정 2건: 원장 stale·exclude 재계산 검사는 Qt가 필요해 G1 단위 목록에서 GUI 게이트로 이동 (맥미니 E2E로 실증된 검사). 판정 재현 세트는 케이스를 열거해 (해피 패스 1 + 거부 7종 + 행 이탈 1) 오라클을 고정 — 구현은 크로스 PC 단계의 몫.
 - 스위트: 판정표 61 · 단위 126 (VM). v71 기준선 양 플랫폼 재생성 + G1 + r69 예정.
+
+## r69 (v71 + 코드 대상) → v72 (2026-10-25)
+- Codex: NOT-READY — CRITICAL 2, MAJOR 5, MINOR 1. Kiro: HIGH 2 (labels.tif 미인증 — Codex 6과 동일 / GUI 한국어 하드코딩 — i18n 구현 단계의 작업으로 처분, 명세 결함 아님).
+- 채택: (1) 보고 하한의 일관 적용 — v71의 패널 재구성이 변형·대안 모집단에서는 하한을 우회하던 결함. _reportable 술어를 세 경로 공용으로 (판정표 61: N=29 변형은 무결과=flip 증거). (2) 엔벨롭 중단점 오른쪽 이웃 후보 추가 (판정표 62: Codex 반례 그대로 — 부동소수점 왕복으로 N=33 분기가 누락돼 FAIL이 서던 케이스가 INCONCLUSIVE로). (3) TSA 정확도 16진수 파싱 (0x01F4 millis=500ms; 단위 테스트를 16진 표기로 교체). (4) 리터럴 자기 인터페이스 IP를 로컬로 판정. (5) 런타임 기록에 SOABI·abiflags + G1 인증 대조. (6) GUI load_run이 labels.tif 정본 해시 + grains.csv 입자 집합·경계 접촉을 대조한 뒤에만 불러온다. (7) _safe_dir 이스케이프 인코딩으로 행 ID 디렉터리 충돌 제거. (8) §1.4 레지스트리에 addRow 라벨형·setHorizontalHeaderLabels 추가.
+- Codex OK 확인: 컴포넌트 시딩, 플랫폼 기준선·무결과 처리, fixture 통계 estimand, estimand 분리, 문헌 판정 falsifiability.
+- 스위트: 판정표 63 · 단위 130 (VM). v72 기준선 재생성 + GUI E2E (labels 인증 포함) + r70 예정.

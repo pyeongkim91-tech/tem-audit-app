@@ -117,9 +117,12 @@ def library_versions():
 def runtime_record():
     import platform as _pf
     import socket
+    import sys
     import sysconfig
     return {"python": _pf.python_version(), "implementation": _pf.python_implementation(),
-            "platform_tag": sysconfig.get_platform(), "hostname": socket.gethostname()}
+            "platform_tag": sysconfig.get_platform(), "hostname": socket.gethostname(),
+            "soabi": sysconfig.get_config_var("SOABI"),
+            "abiflags": getattr(sys, "abiflags", "")}
 
 
 # ------------------------------------------------------- environment lock
@@ -352,10 +355,13 @@ def _host_is_local(hostname):
     h = (hostname or "").strip().lower().rstrip(".").strip("[]")
     if not h or h == "localhost":
         return True
+    literal_ip = None
     try:
-        return ipaddress.ip_address(h).is_loopback
+        literal_ip = ipaddress.ip_address(h)
     except ValueError:
         pass
+    if literal_ip is not None and literal_ip.is_loopback:
+        return True
     if h == socket.gethostname().lower():
         return True
     local_ips = set()
@@ -364,6 +370,12 @@ def _host_is_local(hostname):
             local_ips.add(info[4][0])
     except OSError:
         pass
+    if literal_ip is not None:
+        # a non-loopback literal can still be THIS machine: one of
+        # its own interface addresses is local by the spec's semantic
+        # definition -- the loopback shortcut must not bypass the
+        # interface comparison (r69)
+        return h in local_ips
     if h in local_ips:
         return True
     try:
@@ -749,21 +761,18 @@ def verify_rfc3161_token_for_file(token_path, data_path, tsa_cert_path):
             # OpenSSL prints "Accuracy: unspecified" when the token
             # carries no accuracy: absence must stay None (unknown),
             # never 0.0 (a claim of perfect accuracy) -- an unknown
-            # accuracy cannot establish token ordering (r68)
+            # accuracy cannot establish token ordering (r68). The
+            # values it does print are HEXADECIMAL ("0x01F4 millis"
+            # is 500 ms, not 4): parse each component with base
+            # detection (r69)
             total = 0.0
             found = False
-            m = re.search(r"(\d+)\s*second", ls)
-            if m:
-                total += int(m.group(1))
-                found = True
-            m = re.search(r"(\d+)\s*milli", ls)
-            if m:
-                total += int(m.group(1)) / 1000.0
-                found = True
-            m = re.search(r"(\d+)\s*micro", ls)
-            if m:
-                total += int(m.group(1)) / 1e6
-                found = True
+            for unit, div in (("second", 1.0), ("milli", 1000.0),
+                              ("micro", 1e6)):
+                m = re.search(r"(0x[0-9a-fA-F]+|\d+)\s*" + unit, ls)
+                if m:
+                    total += int(m.group(1), 0) / div
+                    found = True
             if found:
                 info["accuracy_s"] = total
         elif ls.startswith("Ordering:"):
@@ -1561,6 +1570,17 @@ def verify_g1_report(manifest, pkg_dir):
     if report.get("env_lock_sha256") != env_lock_hash():
         problems.append("G1 report environment lock hash differs from the running "
                         "environment (spec 2.9: G1 must be rerun)")
+    # the runtime identity layer (spec 4.4): implementation, version
+    # and ABI must match the interpreter asking -- an interpreter swap
+    # that keeps package versions must not inherit G1 eligibility
+    # (hostname is deliberately not compared: a platform's report is
+    # shared across that platform's machines)
+    rep_rt = report.get("runtime") or {}
+    cur_rt = runtime_record()
+    for field in ("implementation", "python", "soabi", "abiflags"):
+        if rep_rt.get(field) != cur_rt.get(field):
+            problems.append(f"G1 report runtime {field} differs from the "
+                            f"running interpreter (spec 4.4)")
     return problems
 
 
@@ -1774,6 +1794,15 @@ def _deviation_code(err):
     return "eligibility_deviation"
 
 
+
+def _safe_dir(rid):
+    """Collision-free directory component for a row id (spec 2.9):
+    percent-escape %, _ and / so distinct identifiers never map to
+    the same output directory."""
+    return (rid.replace("%", "%25").replace("_", "%5F")
+               .replace("/", "__"))
+
+
 def _run_variants(row, pkg_dir, out_root):
     """Execute the 5 frozen run kinds for one registration row."""
     base = pkg_dir
@@ -1795,7 +1824,7 @@ def _run_variants(row, pkg_dir, out_root):
     entries = []
     for kind in RUN_KINDS:
         cfg, nm_per_px, cal_source = variants[kind]
-        out_dir = os.path.join(out_root, row_id_of(row).replace("/", "__"), kind)
+        out_dir = os.path.join(out_root, _safe_dir(row_id_of(row)), kind)
         code, summary, _res = _run_analyze_with_scale(
             img_path, cal_path, roi_path, cfg, nm_per_px, out_dir,
             primary=(row["role"] == "primary"))
@@ -2433,6 +2462,43 @@ def _aggregate_population(panels, row, pop):
     return sum(v["mean"] for v in vals) / len(vals)
 
 
+def _reportable(panels, row):
+    """The condition-level reporting floor (spec 2.3/2.4), applied
+    consistently to every aggregate a verdict touches -- primary,
+    alternative-population and variant alike (r69: reconstructed
+    panel means once let sub-floor variants and alternative
+    populations judge as if reported). Pooled conditions judge the
+    pooled total; every other aggregation needs each panel at the
+    floor (30 grains / 50 segments)."""
+    if row["statistic"] == "mean_ecd":
+        pop = row["population"]
+        ns = [p[pop]["n"] for p in panels]
+        rep = sum(ns) if row["aggregation"] == "multi_field_pooled" \
+            else (min(ns) if ns else 0)
+        return rep >= 30
+    segs = [p["segments"] for p in panels]
+    rep = sum(segs) if row["aggregation"] == "multi_field_pooled" \
+        else (min(segs) if segs else 0)
+    return rep >= 50
+
+
+def _aggregate_judged(panels, row):
+    v = _aggregate(panels, row)
+    if v is None or not _reportable(panels, row):
+        return None
+    return v
+
+
+def _aggregate_population_judged(panels, row, pop):
+    v = _aggregate_population(panels, row, pop)
+    if v is None:
+        return None
+    ns = [p[pop]["n"] for p in panels]
+    rep = sum(ns) if row["aggregation"] == "multi_field_pooled" \
+        else (min(ns) if ns else 0)
+    return v if rep >= 30 else None
+
+
 def _point_category(m, v):
     if m is None:
         return None
@@ -2516,6 +2582,12 @@ def _row_scale_model(summary, row):
             if s_lo < b < s_hi:
                 cand.add(b)
                 cand.add(b * (1 - 1e-9))
+                # the explicit RIGHT side of the breakpoint too:
+                # float division does not guarantee cut / (cut / e)
+                # == e, so evaluating only at and below b can skip
+                # the population that exists immediately above it
+                # and lose a reachable branch (r69)
+                cand.add(b * (1 + 1e-9))
     return sorted(cand), _at
 
 
@@ -2793,27 +2865,13 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
             c["status"] = "INCONCLUSIVE"; c["codes"].append("no_result")
             continue
         # the reporting floor is a CONDITION-level rule (spec 2.3/2.4
-        # via 4.3 stage A): a pooled condition reports on its pooled
-        # total; any other aggregation needs every panel at the floor.
-        # Panel statistics are derived from the grain lists even
-        # below the floor (see _panel_measurement), so the floor is
-        # enforced here, once -- a sub-floor condition is stage-A
-        # no_result, exactly as a suppressed summary was.
-        if meta["statistic"] == "mean_ecd":
-            _pop = meta["population"]
-            _ns = [p[_pop]["n"] for p in c["panels"]["primary"]]
-            _rep = sum(_ns) if meta["aggregation"] == "multi_field_pooled" \
-                else (min(_ns) if _ns else 0)
-            if _rep < 30:
-                c["status"] = "INCONCLUSIVE"; c["codes"].append("no_result")
-                continue
-        else:
-            _segs = [p["segments"] for p in c["panels"]["primary"]]
-            _rep = sum(_segs) if meta["aggregation"] == "multi_field_pooled" \
-                else (min(_segs) if _segs else 0)
-            if _rep < 50:
-                c["status"] = "INCONCLUSIVE"; c["codes"].append("no_result")
-                continue
+        # via 4.3 stage A), enforced through the same _reportable
+        # predicate the variant and alternative-population paths use
+        # -- a sub-floor condition is stage-A no_result, exactly as a
+        # suppressed summary was.
+        if not _reportable(c["panels"]["primary"], meta):
+            c["status"] = "INCONCLUSIVE"; c["codes"].append("no_result")
+            continue
         caps = []
         if meta["statistic"] == "mean_ecd":
             diag = diagnostics.get(f"{key[0]}/{key[1]}") or {}
@@ -2827,8 +2885,8 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
                     (sub90_num is not None and sub90_num > 0.10):
                 caps.append("population_mismatch")
             if meta["population_basis"] == "defaulted":
-                excl = _aggregate_population(c["panels"]["primary"], meta, "border_excluded")
-                incl = _aggregate_population(c["panels"]["primary"], meta, "border_included")
+                excl = _aggregate_population_judged(c["panels"]["primary"], meta, "border_excluded")
+                incl = _aggregate_population_judged(c["panels"]["primary"], meta, "border_included")
                 if excl is None or incl is None or excl == 0 or \
                         abs(incl - excl) / excl > 0.10:
                     caps.append("population_sensitive")
@@ -2914,7 +2972,7 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
                 order_kinds.add("perturb_oppose")
             base_cat = _point_category(c["m"], c["v"])
             for kind in RUN_KINDS[1:]:
-                mv = _aggregate(c["panels"][kind], c["meta"])
+                mv = _aggregate_judged(c["panels"][kind], c["meta"])
                 if mv is None or _point_category(mv, c["v"]) != base_cat:
                     flip_kinds.add(kind)
             # order relations on the trend pair set: partners that left
@@ -2935,8 +2993,8 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
                 rel_p = _sign(c["m"] - o["m"])
                 c["trend_evaluated"] = True
                 for kind in RUN_KINDS[1:]:
-                    mv_c = _aggregate(c["panels"][kind], c["meta"])
-                    mv_o = _aggregate(o["panels"][kind], o["meta"])
+                    mv_c = _aggregate_judged(c["panels"][kind], c["meta"])
+                    mv_o = _aggregate_judged(o["panels"][kind], o["meta"])
                     if mv_c is None or mv_o is None:
                         flip_kinds.add(kind)
                         order_kinds.add(kind)
@@ -3507,7 +3565,7 @@ def cmd_finalize(args):
                     os.path.join(pkg, row["image_path"]),
                     os.path.join(pkg, row["calibration_file"]),
                     os.path.join(pkg, row["roi_file"]), gc.default_config(),
-                    row["_nm_per_px"], os.path.join(tmp_dev, rid.replace("/", "__")),
+                    row["_nm_per_px"], os.path.join(tmp_dev, _safe_dir(rid)),
                     primary=(row["role"] == "primary"))
                 refusals.append(f"{rid}: recorded deviation does not reproduce "
                                 "(primary run now succeeds)")
@@ -3548,7 +3606,7 @@ def cmd_finalize(args):
                     cfg["d_expected_nm"] *= 1.4
                 elif kind in ("perturb_plus", "perturb_minus"):
                     nm = gc.perturb_nm_per_px(nm, row["_u"], kind)
-                out_dir = os.path.join(tmp, rid.replace("/", "__"), kind)
+                out_dir = os.path.join(tmp, _safe_dir(rid), kind)
                 try:
                     _code, s2, _r = _run_analyze_with_scale(
                         os.path.join(pkg, row["image_path"]),

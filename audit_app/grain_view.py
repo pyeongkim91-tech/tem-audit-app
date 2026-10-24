@@ -269,6 +269,7 @@ class GrainView(QWidget):
     def load_run(self, run_dir: str) -> None:
         summary_path = os.path.join(run_dir, "summary.json")
         grains_path = os.path.join(run_dir, "grains.csv")
+        labels_path = os.path.join(run_dir, "labels.tif")
         if not os.path.isfile(summary_path) \
                 or not os.path.isfile(grains_path):
             QMessageBox.warning(self, "불러오기 실패",
@@ -280,6 +281,32 @@ class GrainView(QWidget):
             QMessageBox.critical(
                 self, "stale 실행",
                 "summary의 run_id가 기록된 구성 요소에서 재계산한 값과 "
+                "다릅니다. 이 실행은 신뢰할 수 없어 불러오지 않습니다.")
+            return
+        # artifact authentication (spec 2.5): the run_id check above
+        # only binds hashes DECLARED in the summary -- the label array
+        # itself must hash to the declared labels_sha256, and the
+        # audit rows must describe exactly that array's labels,
+        # before any ledger action is applied to them
+        if not os.path.isfile(labels_path):
+            QMessageBox.critical(
+                self, "labels.tif 없음",
+                "labels.tif가 없어 실행 산출물을 인증할 수 없습니다. "
+                "액션을 적용하지 않습니다 (fail-closed).")
+            return
+        try:
+            import tifffile
+            labels_arr = tifffile.imread(labels_path)
+        except Exception:
+            QMessageBox.critical(
+                self, "labels.tif 손상",
+                "labels.tif를 읽을 수 없어 실행을 불러오지 않습니다.")
+            return
+        if gc.labels_canonical_hash(labels_arr) \
+                != summary.get("labels_sha256"):
+            QMessageBox.critical(
+                self, "labels 불일치",
+                "labels.tif의 정본 해시가 summary의 labels_sha256와 "
                 "다릅니다. 이 실행은 신뢰할 수 없어 불러오지 않습니다.")
             return
         rows = []
@@ -294,6 +321,20 @@ class GrainView(QWidget):
                     "used": r["used"] == "True",
                     "flags": parse_flags(r["risk_flags"]),
                 })
+        # the audit rows must describe exactly the authenticated
+        # label array: same label set, same border contact per label
+        arr_labels = {int(v) for v in np.unique(labels_arr) if v != 0}
+        border_labels = {int(v) for v in np.unique(np.concatenate([
+            labels_arr[0, :], labels_arr[-1, :],
+            labels_arr[:, 0], labels_arr[:, -1]])) if v != 0}
+        if {r["grain_label"] for r in rows} != arr_labels or any(
+                r["touches_border"] != (r["grain_label"] in border_labels)
+                for r in rows):
+            QMessageBox.critical(
+                self, "grains.csv 불일치",
+                "grains.csv의 입자 집합·경계 접촉이 labels.tif와 "
+                "다릅니다. 이 실행은 신뢰할 수 없어 불러오지 않습니다.")
+            return
         self.summary = summary
         self.grain_rows = rows
         self.run_dir = run_dir

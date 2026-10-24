@@ -827,6 +827,40 @@ check("60 single sub-floor panel is stage-A no_result",
       conds["P1/CS"]["status"] == "INCONCLUSIVE"
       and "no_result" in conds["P1/CS"]["codes"], str(conds["P1/CS"]))
 
+
+# 61 -- v72 variant reportability (Codex r69 CRITICAL): the 1.4x
+# variant drops the small grain and falls to N=29 -- a variant that
+# becomes no-result is flip evidence; its reconstructed mean (500)
+# must not silently agree with the primary category.
+_g61 = ([{"ecd_nm": 500.0, "touches_border": False, "used": True}] * 29
+        + [{"ecd_nm": 100.0, "touches_border": False, "used": True}])
+_s61 = ecd_summary(486.667, n=30, grains=_g61)
+_s61v = ecd_summary(None, n=0, grains=_g61[:29])
+_r61 = row(cond="CV", reported="486.7", precision="0.1")
+conds, batch = judge([_r61], {row_id_of(_r61): _s61},
+                     variants={(row_id_of(_r61), "sensitivity_1.4"): _s61v})
+check("61 sub-floor variant is flip evidence, not agreement",
+      conds["P1/CV"]["status"] == "INCONCLUSIVE"
+      and "sensitivity_flip" in conds["P1/CV"]["codes"],
+      str(conds["P1/CV"]))
+
+# 62 -- v72 envelope breakpoint right side (Codex r69 CRITICAL):
+# 30 grains at 500.000585 nm + 3 at 88.977545 nm below the 90 nm gate;
+# just above their breakpoint the N=33 population (mean 467.95) is
+# attainable and inside the band, so the FAIL candidate cannot stand
+import math as _m62
+_e_big = 2 * _m62.sqrt(196350 / _m62.pi)
+_e_small = 2 * _m62.sqrt(6218 / _m62.pi)
+_g62 = ([{"ecd_nm": _e_big, "touches_border": False, "used": True}] * 30
+        + [{"ecd_nm": _e_small, "touches_border": False, "used": False}] * 3)
+_s62 = ecd_summary(_e_big, n=30, grains=_g62, u=0.02)
+_r62 = row(cond="CB", reported="392.0", precision="0.1")
+conds, batch = judge([_r62], {row_id_of(_r62): _s62})
+check("62 attainable branch above the breakpoint rescues the FAIL",
+      conds["P1/CB"]["status"] == "INCONCLUSIVE"
+      and "calibration_sensitive" in conds["P1/CB"]["codes"],
+      str(conds["P1/CB"]))
+
 print()
 if FAILURES:
     print(f"{len(FAILURES)} JUDGE TEST(S) FAILED: {FAILURES}")
