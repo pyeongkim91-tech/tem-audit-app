@@ -2,8 +2,11 @@
 
 Survey date: 2026-10-24. Purpose: candidate papers for validating the new automatic
 grain-size module (top-view SEM of polycrystalline thin films, halide perovskites first)
-against published grain-size values, under the pre-registered acceptance band of
-±20% plus condition-trend reproduction (no per-paper tuning).
+against published grain-size values. NOTE: this survey does not define acceptance.
+The binding decision procedure is the feature spec's §4.3 (comparison interval from
+calibration and reported precision, staged PASS/BOUNDARY/FAIL/INCONCLUSIVE, plus
+condition-trend reproduction; no per-paper tuning). Any ±20% figure mentioned in
+older drafts refers only to the containment band used inside that procedure.
 
 Conventions used in this file:
 

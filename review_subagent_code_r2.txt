@@ -1,0 +1,83 @@
+All verification complete — both suites pass, closure executed live, every claim traced. Final report below.
+
+---
+
+# Adversarial Code Review — Round 2: Grain Module vs FEATURE_SPEC_i18n_grain_v48
+
+Scope: `audit_app/grain_core.py`, `audit_app/grain_cli.py`, `audit_app/grain_reference.py`, `tests/test_grain_units.py`, `tests/test_grain_judge.py`, round-1 claims in `review_notes_spec_r1.md`. No files modified.
+
+## Test execution (literal tails)
+
+`tests/test_grain_judge.py` — exit 0:
+```
+PASS stage E sensitivity_flip
+PASS stage E calibration_sensitive
+PASS stage E variant no-result flips
+PASS batch PASS predicate
+PASS batch not PASS without all primaries PASS
+PASS series pairing is per-paper
+
+ALL JUDGE DECISION-TABLE TESTS PASSED
+```
+
+`tests/test_grain_units.py` — exit 0:
+```
+PASS flat surface guard
+PASS live surface range
+PASS config set
+PASS sym diff
+
+ALL GRAIN UNIT TESTS PASSED
+```
+
+## 1. Round-1 fix claims — verdicts
+
+**M1 (perturbation definition) — CONFIRMED-FIXED.** Single definition `perturb_nm_per_px` at `grain_core.py:247`: plus = `nm/(1−u)`, minus = `nm/(1+u)`. It is the only perturbation formula used by batch variant runs, the finalize summary-nm check, finalize re-execution, and the `_sensitivity_report` normalization factor (`grain_cli.py:1350`). No `(1±u)` form remains.
+
+**M2 (stage C) — CONFIRMED-FIXED, with caveats.** `judge_batch` applies stage C before A/A2 and before B (`grain_cli.py:1190-1195`: deviated condition → INCONCLUSIVE + deviation code, `continue`). Batch wraps each row's variant run in `try/except GrainError`, records `{"row_id", "code"}` via `_deviation_code` (`grain_cli.py:863-869, 1067-1085`) and continues the batch instead of aborting. Finalize re-derives every recorded deviation from the registered inputs before judging (`grain_cli.py:1551-1577`): refusal if the primary run now succeeds or maps to a different code. Deviated conditions carry a non-None status, so the trend attribution's `live = status is None` filter (`grain_cli.py:1240`) voids their trend pairs. Caveats: (i) batch catches only `GrainError` — a non-GrainError exception still aborts batch with a traceback; (ii) `_deviation_code` maps everything except three named codes to `eligibility_deviation` (including `missing_input`, `image_load_failed`); (iii) per-condition deviation code uses `setdefault` (first deviated row wins silently if a condition's rows disagree).
+
+**M3 (§4.4 decomposition) — CONFIRMED-FIXED.** `_sensitivity_report` (`grain_cli.py:1350`) is computed in finalize and embedded in the verdict record. ECD: matched pairs come from the finalize re-execution (`grain_core.matched_label_pairs`, IoU ≥ 0.5 1:1 assignment) restricted to the registered population; S_C/P_C use the registered aggregation (pooled → object pooling of the common set; otherwise panel-mean of per-panel matched means), panels with an empty common match are listed in `excluded_panels`, and an empty common set or a no-result variant yields `not_decomposable`. Intercept: variant segment totals + primary segment total + L̄ ratios only, no decomposition. Perturbations: ratio/factor/normalized ratio only, no decomposition. Decomposition and judge share the same `_aggregate`, so no aggregation mismatch between them.
+
+**M4 (trend tie) — CONFIRMED-FIXED.** Trend attribution is a pure sign comparison (`grain_cli.py:1150` `_sign`; `1246`: `_sign(a.m − b.m) != _sign(a.v − b.v)`), so a measured tie against a non-tied reported pair is a reversal; both endpoints are set FAIL with `trend_reversed` (`1247-1250`). Reported-tie pre-check uses `|Δv| ≤ max(p_a, p_b)`. Judge test #11 pins the measured-tie case.
+
+**M5 (freeze set) — CONFIRMED-FIXED, verified by execution.** `core_file_set()` (`grain_cli.py:47`) AST-walks the import graph from seeds `audit_app/__init__.py` + `audit_app/grain_cli.py`; `core_set_hash` at `:97`. I ran it live — the closure is exactly:
+```
+audit_app/__init__.py, audit_app/grain_cli.py, audit_app/grain_core.py, audit_app/grain_reference.py  (n_files 4)
+```
+Import-form audit against the closure logic: every import in the three modules plus `__init__.py` was enumerated. All `audit_app` imports actually used (`from audit_app import grain_core as gc`, `from audit_app import grain_reference as gr`, `grain_cli.py:24-25`) are covered, including relative-level handling. One blind-spot class exists — `__import__("re")` at `grain_cli.py:433` is a Call node invisible to the walk — but it is stdlib, so the freeze set is unaffected. No `importlib.import_module` calls exist. Missing candidate files during the walk are silently skipped (fail-open in the walker itself; mitigated because the seeds are hard-coded and the resulting set is hash-compared at batch/finalize).
+
+**M6 (reported_sd derivation) — CONFIRMED-FIXED.** `load_registration` (`grain_cli.py:468`) rejects an sd present without a verbatim string, parses the verbatim via `parse_verbatim` with the centralized unit factor, and requires agreement with `reported_sd` within 1e-6 — empty verbatim ⇔ empty sd is enforced mechanically. (The sd<0 guard is dead code: the verbatim regex cannot parse a minus sign. Harmless.)
+
+**M7 (pre-exclusions) — CONFIRMED-FIXED, with caveat.** Registration rejects ECD primary/secondary rows whose parsed reported value is outside [90, 2000] nm (intercept exempt, statistic-gated) and bars below the 30 px floor. Caveat: the bar floor is enforced only inside the bar-method branch (when `bar_px` is present); direct calibrations are instead rejected downstream via `bar_only` in batch/diagnose/finalize.
+
+**M8 (decision-table tests) — PARTIALLY-FIXED.** The suite exists, contains 20 real checks across stages A/A2/B/C/D/E, trend (incl. measured tie and reported tie), the batch PASS predicate, and per-paper series pairing — and passes (tail above). But against §6's mandated decision-table list, four mandated rows are not exercised anywhere: (a) `population_mismatch` simultaneous with a numeric FAIL (A2 priority) — the code is correct (caps set INCONCLUSIVE and `continue` before stage B, `grain_cli.py:1217-1219`), but test 6 uses a PASS-range value; (b) multi-panel aggregation (pooled and mean-of-means) — every judge case is single-panel; (c) `population_sensitive` with an absent population mean; (d) finalize refusal cases (§4.2) — untested in either file.
+
+**Diagnostic re-execution at finalize (spec §2.9) — CONFIRMED-FIXED.** `cmd_finalize` (`grain_cli.py:1431`) re-runs `run_diagnostics` over all rows, compares recorded row labels exactly and retained_n/cap exactly (band/area ratios via symmetric difference > 0.001 → refusal), and passes the **re-executed** diagnostics — not the recorded document — to `judge_batch` (`grain_cli.py:1703`). A2 caps therefore derive solely from re-executed outputs. The diagnostics.json hash is additionally bound in the closing registration index digest, which finalize recomputes.
+
+**MINOR round-1 claims** — all verified in code unless noted: series keyed (paper, series) ✓ (`grain_cli.py:1186`); panel_bbox mandatory ✓; primary all-fields mandatory ✓; finalize comparison completeness (null-ness-first refusal; mean/median/sd, N, status, segment_total, n_all, groove_area_fraction compared; unregistered-row entries refused, `:1500-1504`) ✓; TSA fingerprint pinned comparison ✓; env-lock (name, version) set equality ✓; diagnostic observable 2 on the registered population ✓; fixture quantization round-half-up + validity via the reference implementation + baseline only under `--write-baseline` (`:351`) + enlargement steps recorded + per-image GT median in the G1 entry ✓; loader mode whitelist fail-closed (CMYK etc. rejected) ✓; perturbation cap code separated as `calibration_sensitive` vs `sensitivity_flip` by variant family ✓ (`:1291-1296`); µ (both U+00B5 and U+03BC) accepted + `unit_factor_nm` centralized ✓ (`:433`); `missing_input` is a clean hard error, not a traceback ✓. Two partials: stage E pair set vs trend pair set (see finding N1); `_no_grains` groove fraction — the `uniform_roi` path returns 0.0 from a zero mask rather than a measured fraction (other no-grain paths pass the real mask). One item UNVERIFIED: removal of the dead `git_tree_file_hash` helper was not re-grepped this round. The two documented round-1 REJECTIONS (condition-invariant raw-string equality; cKDTree tie-break) remain as recorded — accepted with rationale in the notes, not defects.
+
+## 2. New findings
+
+No [CRITICAL]. No [MAJOR] that can silently produce a wrong verdict. All new findings are [MINOR]:
+
+- **N1 [MINOR] Stage E order-flip attribution is one-sided and order-dependent** (`grain_cli.py:1268-1287`, spec §4.4). The D/E loop skips partners with `o["status"] is not None`; partners processed earlier in the same loop already hold a final status, so an order flip between two conditions flags only the earlier-processed one — the later one can still end PASS. The trend attribution (stage B) does flag both endpoints, so the pair sets diverge despite the code comment claiming spec conformance. A flip never passes silently for *both* endpoints, which is why this is MINOR, not MAJOR.
+- **N2 [MINOR] v − p/2 rejection is primary-only** (`grain_cli.py:553`, spec §4.3). The spec rejects any registration with v − p/2 ≤ 0; the code checks only `role == "primary"`. A secondary row with p ≥ 2v passes registration and reaches stage B, where `hi = m/(1−u)/(v − p/2)` is negative or raises ZeroDivisionError.
+- **N3 [MINOR] Unvalidated `sub90_fraction_reported` can crash the judge** (`grain_cli.py:464`, `:1212`). `_f` is `float(x)` with no exception guard; registration validates only the field's presence/source, not its format. A free-text value other than `""`/`"indeterminate"` raises an uncaught ValueError inside `judge_batch` — finalize then dies with a traceback and writes no record (fail-closed in effect, but off-contract).
+- **N4 [MINOR] Uncaught GrainError inside finalize's re-execution/diagnostic phases bypasses the DEVELOPMENT record** (`cmd_finalize`, `grain_cli.py:1431`). `run_diagnostics` and the re-execution loop are not wrapped; a raise propagates to `main`, which returns exit 1 with no record file, whereas §2.9 expects a DEVELOPMENT record. Low likelihood (inputs are hash-bound and batch already exercised them), but the contract gap is real.
+- **N5 [MINOR] Env-lock has no per-platform manifest selection** (spec §4.4). `verify_lock` compares against a single `installed_manifest` path; the runtime platform tag is recorded but never used to select a manifest. The lock works single-platform; the spec's per-platform file layer is not implemented.
+- **N6 [MINOR] Config set contains no perturbation component** (`config_set_hashes`, `grain_cli.py:731-741`). The set is exactly {primary, diagnostic, sensitivity_0.7, sensitivity_1.4}; §4.4 prescribes a per-row perturbation override manifest whose hash enters the config-set hash. The implementation instead binds perturbations via per-entry `calibration_source` strings plus finalize's formula re-derivation — enforcement is equivalent in effect, but the spec's letter (and its audit artifact) is absent.
+- **N7 [MINOR] run_id effective-calibration hash exceeds the §2.5 pin.** The serialized hash input is {nm_per_px, u, method}; §2.5 specifies nm_per_px·u only. Harmless for identity (stricter), a letter deviation.
+- **N8 [MINOR] Batch CLI drift.** Spec's CLI contract lists `batch --registration --config --out`; the batch parser accepts no `--config` (batch config is frozen to default internally). Passing it is an argparse error.
+- **N9 [MINOR] Batch PASS `trend_ok` corner.** `trend_pairs_run` can be set by a pair involving a secondary condition; combined with the separate "≥2 primary conditions in series" count, a series whose only non-tied pair is primary–secondary satisfies `trend_ok` without any primary–primary pair being trend-checked.
+- **N10 [MINOR] Unit-test coverage gaps vs §6's G1 list** (implementation verified present by reading; tests absent): ECD N<30 `insufficient_grains`; exit-code 0/2/1 contract; ROI-file-missing rejection; "ECD empty population still reports L̄". The ledger/exclude-recompute behavior has no implementation in the grain modules at all (summary audit block is pre=post, n_excluded=0) — consistent with §4.2's disabled-audit design, but the §6 test row is unmet. The segment test is production-vs-reference agreement, not hand-computed values.
+- **[OK] items verified clean:** finalize comparison set (no None-passes-as-equality: null-ness mismatch is refused before numeric comparison); decomposition aggregation identical to judge aggregation (shared `_aggregate`); RFC 3161 verification via `openssl ts -verify` with pinned CA and strict genTime ordering (reg < results); package-files-vs-commit and ancestry checks fail closed; fixture exit contract (0 PASS / 2 FAIL / 1 INVALID) and analyze exit contract (0 ok / 2 partial-or-no-result / 1 hard error) match §2.9; PIL-instead-of-skimage loader is a deliberate, documented deviation in the `grain_core` module docstring.
+
+**UNVERIFIED:** live RFC 3161 token verification against a real TSA token (no token on disk to test against; the openssl invocation form is the documented one); the `git_tree_file_hash` dead-code removal (above); cross-platform behavior of the env-lock (single-platform environment here).
+
+**Operational precondition (not a code defect):** `grain_validation/FIXTURE_BASELINE.json` does **not exist on disk**. The code handles this correctly — G1 refuses without it (`grain_cli.py:707`) and fixture reports INVALID until the baseline is created deliberately with `--write-baseline` (`:339-356`). The formal run must include that deliberate creation step.
+
+## 3. Closing
+
+**(a) Verdict: READY for the formal G1 freeze run** — on the code. All round-1 MAJORs M1-M7 and the §2.9 diagnostic re-execution are confirmed fixed in the code; the freeze machinery (import-closure file set, config set, env-lock, G1 gates) was executed live and behaves as specified; both test suites pass; no CRITICAL or MAJOR defect was found, and none of the MINOR findings can affect the G1 fixture/freeze path itself. Two explicit conditions: (1) the run must deliberately create `FIXTURE_BASELINE.json` via `--write-baseline` (the code enforces this by refusal); (2) if the parent treats §6's *complete* decision-table test list as a hard freeze precondition rather than a coverage target, the verdict flips to NOT-READY on the M8 gap alone — that is a policy call on test completeness, not a code-correctness blocker.
+
+**(b) Round-1 claims falsely marked as fixed:** one — **M8**. The notes present the decision-table tests as the completed fix; the suite exists and passes, but four §6-mandated rows (A2-priority simultaneity, multi-panel aggregation, absent-population `population_sensitive`, finalize refusals) are untested, so the claim is PARTIALLY-FIXED, not fixed. All other round-1 fix claims (M1-M7, diagnostic re-execution, and the MINOR list) were verified as genuinely fixed, subject to the caveats recorded per claim above.

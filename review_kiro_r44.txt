@@ -1,0 +1,13 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:94068) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+[warn] failed to set effort 'high': model 'gpt-5.6-terra' offers no effort levels
+FEATURE_SPEC_i18n_grain_v43.md:113: HIGH: `annotation_strip_bbox` is described as the already-excluded strip, yet primary ROI validation expands it by 8 px again; §4.2 defines the strip itself as the once-expanded full-width/full-height region, so compliant records can be rejected or cropped differently. Define the stored field as either the unexpanded annotation bounds or the final strip, and derive/apply the 8-px expansion exactly once.
+FEATURE_SPEC_i18n_grain_v43.md:112: MEDIUM: ROI files are required to carry the same image-binding fields as calibration sidecars, but the ROI JSON schema on the next line omits `image_sha256`, `image_width`, and `image_height`, allowing implementations to accept stale ROI files or invent incompatible schemas. Add those mandatory fields to the ROI schema and require their validation.

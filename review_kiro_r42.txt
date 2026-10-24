@@ -1,0 +1,13 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:84201) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+[warn] failed to set effort 'high': model 'gpt-5.6-terra' offers no effort levels
+FEATURE_SPEC_i18n_grain_v41.md:61: CRITICAL: A uniform ROI produces `groove_mask = false` everywhere (`R_s < t_R` is false at Otsu’s constant threshold), so EDT/watershed reports one or more grains rather than `no_grains_detected`, contradicting the required constant-image gate. Detect zero/insufficient intensity span before Otsu and terminate with `no_grains_detected`.
+LITERATURE_CANDIDATES.md:5: HIGH: The referenced validation survey fixes acceptance at ±20%, while FEATURE_SPEC_i18n_grain_v41.md §4.3 adds calibration- and rounding-dependent PASS/BOUNDARY/INCONCLUSIVE rules, so the same batch can receive different classifications depending on which referenced protocol is followed. Update the survey to defer explicitly to the v41 decision procedure or align the criteria.

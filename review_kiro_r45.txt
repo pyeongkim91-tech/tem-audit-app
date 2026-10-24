@@ -1,0 +1,12 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:1461) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+FEATURE_SPEC_i18n_grain_v44.md:37: HIGH: In release builds, a missing `TranslatedText.format(...)` argument displays the unexpanded `%n` template instead of failing, so malformed dynamic UI output is silently shipped. Make missing placeholders a hard rendering error in every build and gate every formatting call’s argument arity.
+FEATURE_SPEC_i18n_grain_v44.md:77: HIGH: `run_id` hashes the serialized `labels.tif`, whose container bytes may vary across identical runs due to TIFF metadata/encoding, causing valid ledgers to be rejected as stale despite identical label pixels. Hash a canonical label-array representation (dtype, shape, pixel bytes) or require deterministic TIFF serialization without variable metadata.

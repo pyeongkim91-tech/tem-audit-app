@@ -1,0 +1,131 @@
+# Adversarial Code Review — grain module vs FEATURE_SPEC v44
+
+Files read in full: `FEATURE_SPEC_i18n_grain_v44.md`, `audit_app/grain_core.py`, `audit_app/grain_cli.py`, `audit_app/grain_reference.py`, `tests/test_grain_units.py`. No files edited.
+
+Verdict up front for scanning: **no CRITICAL confirmed; 8 MAJOR clusters** — the verdict-corrupting paths are mostly fail-closed, but several frozen quantities and decision-procedure rules deviate from the spec exactly where the spec froze them, and multiple caps can be silently bypassed at registration time.
+
+---
+
+## MAJOR findings
+
+### M1. Calibration perturbation uses (1±u); spec freezes 1/(1+u) and 1/(1−u)
+
+- Spec §4.4: "민감도 실행 … nm_per_px만 **1/(1+u) 배와 1/(1−u) 배**로 바꿔" — the perturbation must sample exactly the §4.3 interval endpoints.
+- Code, `grain_cli.py:713-714`:
+  ```python
+  variants["perturb_plus"] = (cfg0, nm0 * (1.0 + u), f"perturb:+u:{row_id_of(row)}")
+  variants["perturb_minus"] = (cfg0, nm0 * (1.0 - u), f"perturb:-u:{row_id_of(row)}")
+  ```
+  Mirrored in finalize's re-derivation (`grain_cli.py:1226,1228,1247,1249`), and in dead code `grain_core.py:238` `apply_calibration_perturbation` ("1은 (1+u)배"). Because batch and finalize agree with each other, re-execution cannot catch it. Deviation is O(u²): at u = 0.13 (30 px bar) the scale error is about 1.7%, enough to flip a borderline stage-E category. A frozen quantity implemented differently from the frozen text.
+
+### M2. Stage C (protocol deviation) does not exist in the judge
+
+- Spec §4.3 stage order A → A2 → **C** → B → D → E, with `roi_changed` / `calibration_changed` / `eligibility_deviation` producing INCONCLUSIVE evidence trails while a verdict still issues.
+- `judge_batch` (`grain_cli.py`, judge section) implements A, A2, B (+trend), D, E — there is no deviation input at all, and no code anywhere detects or records these deviations. The batch/finalize path refuses earlier on hash mismatch (DEVELOPMENT), which is spec-consistent for execution, but the frozen decision procedure itself is incomplete vs §4.3, and the §6 decision-table tests are required to cover "단계 순서와 캡 우선순위".
+
+### M3. §4.4 effect decomposition and variant reporting missing from finalize output
+
+- Spec §4.4 mandates, for sensitivity runs, the decomposition S_C / P_C^in / P_C^out components via IoU ≥ 0.5 label matching on the common-match set C, the `not_decomposable` case, L̄ variant ratios, and perturbation normalized ratios. Spec §6 G2 requires "§4.4 민감도·분해 보고" as part of the gate.
+- `cmd_finalize`'s output record contains only verdict / conditions / batch summary. There is no decomposition, no per-variant segment totals, no normalized ratios anywhere in the codebase (no matching implementation exists outside fixture matching). A mandated frozen deliverable is simply absent.
+
+### M4. Trend reversal test misses measured ties (lenient direction)
+
+- Spec §2.9/§4.3: reversal is defined by **sign comparison** — "sign(측정_a − 측정_b)이 sign(보고_a − 보고_b)과 다르면 순서 역전"; sign(0) ≠ sign(±), so a measured tie on a non-tied reported pair is a reversal. §4.4 states the same philosophy explicitly ("동률화도 … flip").
+- Code, `grain_cli.py:1033`:
+  ```python
+  if (a["m"] - b["m"]) * (a["v"] - b["v"]) < 0:
+  ```
+  The product is 0 when measured values are exactly equal, so the pair escapes `trend_reversed`. A batch that should FAIL can reach PASS through this gap.
+
+### M5. Freeze scope is a hard-coded 3-file list, not the tool-derived reachability closure §4.4 requires
+
+- Spec §4.4: "grain_cli.py에서 import로 도달 가능한 분석 소스 파일 **전체**. 등록 시점에 도달 가능 집합을 **도구로 산출**해 파일별 SHA-256을 manifest에 기록한다."
+- Code, `grain_cli.py:47-53`:
+  ```python
+  def core_file_set():
+      files = {"audit_app/grain_cli.py": os.path.abspath(__file__)}
+      for mod in (gc, gr):
+          ...
+  ```
+  Concretely: `audit_app/__init__.py` is executed on every import of the package and is **not** in the set. Structurally: if `grain_core` ever grows an import of a new helper module, that module silently escapes the freeze — the set is a constant, not a closure.
+
+### M6. `reported_sd_verbatim` is never parsed; `reported_sd` is an unverified free-typed number
+
+- Spec §2.9: reported_sd "는 reported_sd_verbatim에서 같은 기계 규칙으로 도출한 값"이어야 하며, "원문이 없으면 reported_sd도 빈 값이어야 한다"; §4.3 stage D consumes it.
+- `load_registration` (`grain_cli.py`, ~lines 347-520) validates `reported_value` / `reported_precision` against their verbatims but **never touches `reported_sd` or `reported_sd_verbatim`** — no derivation check, no non-negativity, no verbatim-empty ⇒ sd-empty rule. A registrant can type an arbitrarily large sd and stage D (`sd_outside`) will never fire. This is a silent bypass of a pre-registered cap.
+
+### M7. §4.1 pre-exclusions are not enforced in registration validation
+
+- Spec §4.1/§2.2: ECD conditions with reported value < 90 nm or > 2 µm, and scale bars < 30 px ("수치 비교 부적격"), are pre-excluded at registration time.
+- `grain_core.py:209` computes `u = 4.0 / float(px)` with no lower bound on bar length, and `load_registration` performs no reported-value range check for ECD conditions. A registration containing a 20 px-bar condition or a 50 nm ECD condition — the latter structurally biased by the 90 nm gate — is accepted and judged numerically.
+
+### M8. §6 pre-freeze acceptance tests are absent
+
+- Spec §6: "판정 절차 수용 테스트 (**동결 전 필수**): §4.3 판정 절차와 §4.2 finalize 거부를 데이터 주도 결정표 테스트로 구현해 전부 통과해야 한다", plus an enumerated G1 unit-test list.
+- `tests/test_grain_units.py` (110 lines) contains **no `judge_batch` tests and no finalize tests at all** — no stage-order, cap-priority, trend, flip, interval, or refusal cases. Within the G1 list, several required cases are also missing (percentile-span-0, ECD N<30, ROI-missing rejection, exit codes 0/2/1, hand-counted segments — the segment test is implementation-vs-implementation agreement on random maps, not a hand count). The freeze gate's own acceptance requirement is unmet.
+
+---
+
+## Additional MAJOR-adjacent / notable MINOR findings
+
+### m1. Series are keyed by `series_id` alone — cross-paper contamination
+`grain_cli.py:437` (registration homogeneity) and `grain_cli.py:979-981` (judge trend/order pairing) group by `series_id` without `paper_id`. Two papers both using e.g. `"S1"` get trend-paired with each other and can produce false `trend_reversed` FAILs and false homogeneity rejections. §2.9 treats a series as per-paper.
+
+### m2. `panel_bbox` check evaporates when the field is empty
+`grain_cli.py:507`: `elif row["panel_bbox"]:` — a row with `parent_sha256` set but empty `panel_bbox` skips the §2.9 pixel-fidelity extraction check entirely, though the field is mandatory when a parent exists. No signal, no problem entry.
+
+### m3. Primary-row mandatory fields are not completeness-checked
+`load_registration` never enforces non-emptiness of primary fields such as `acquisition_quote`, `definition_quote`, `distribution_evidence` (§2.9: "primary 행은 전 필드 필수"). Empty provenance fields pass silently.
+
+### m4. Finalize re-execution comparison is incomplete, and None-vs-value passes silently
+§4.2/§2.9 require numeric fields within symmetric relative difference 0.001. `_sym_diff` returns `None` when either side is `None`, and the caller treats `None` as pass — a None-vs-number mismatch is not refused. `segment_total`, per-line counts, `groove_area_fraction`, and `n_all` are never compared. (Mitigating: label-map byte equality plus config/calibration binding makes most of these deterministic functions of compared quantities — but the check as written is not the check the spec froze.)
+
+### m5. TSA anchor is not actually pinned
+§4.2 requires the TSA pinned by name/URL/**certificate fingerprint** in the registration package, with finalize checking the token chain against that anchor. The manifest's `tsa` entry supplies only `cert_file`; no fingerprint is recorded or compared, so verification trusts whichever CA cert ships inside the package — self-referential. (Package-vs-commit byte equality limits post-hoc swapping, but the anchor itself is never bound to an external value.)
+
+### m6. Environment lock is one layer of the two §4.4 specifies
+§4.4 defines the lock as (name, version, per-platform wheel sha256 list + sdist sha256) with install-time hash verification. The code implements only an installed-file manifest. There is no wheel/sdist hash layer, no per-platform manifest selection by sysconfig platform tag, and `verify_installed_manifest` checks only committed ⊆ current — extra installed distributions pass silently, though §4.4 requires the (name, version) **set** to match.
+
+### m7. Diagnostics observable 2 ignores the registered population
+§4.1: for `border_excluded` conditions, border-touching labels are excluded "두 관측량 **모두**에서". `run_diagnostics` excludes them from the band observable but includes them in the sub-gate/total groove-excluded area sums. Direction is conservative (can only add caps), but it is not the frozen definition.
+
+### m8. Fixture generator deviations (§2.6)
+- Quantization uses `np.round(img * 255)` (`grain_core.py:611`) — banker's rounding at exact .5 — while the §2.3 operator freeze mandates round-half-up everywhere.
+- Fixture validity during generation is decided by production-side `fixture_gt_populations` rather than the test-side reference (§2.4/§2.6 independence). Final scoring does use `grain_reference`, so G1 cannot pass vacuously through this, but the validity gate is not independent.
+- `cmd_fixture` **auto-creates `FIXTURE_BASELINE.json` when absent** instead of failing, and the baseline does not record per-condition enlargement steps / final F as §2.6 requires ("확대 단계와 최종 F는 FIXTURE_BASELINE에 기록"). The G1 report also omits per-condition GT medians (§2.6 fixture-validity record).
+
+### m9. CLI surface mismatches vs §2.9/§4.4
+Spec CLI is `grain_cli.py batch finalize ...`; the code exposes top-level `finalize`. Spec `diagnose` takes `--config --out`; the code takes only `--registration` and writes `diagnostics.json` into the package directory. The `--nm-per-px-override` injection path named in §4.4 is not exposed on `analyze` (perturbation is internal to batch).
+
+### m10. Smaller deviations (each verified in code)
+- `_no_grains()` hard-codes `"groove_area_fraction": 0.0` — wrong (should be 1.0) on the foreground-empty exit; a silently wrong summary number.
+- Loader (§2.3 step 0): documented PIL substitution for `skimage.io.imread`; `"La"` appears in the signed-mode reject list although PIL's alpha-grayscale mode is `"LA"` (handled elsewhere), while CMYK/YCbCr/HSV inputs are **accepted** though §2.3 allows only grayscale/RGB/RGBA/palette — fail-open on format scope.
+- Perturbation flips are recorded only as `sensitivity_flip`; §4.4 names the perturbation cap code `calibration_sensitive`.
+- Stage E order-relation loop pairs conditions against A2-terminated series partners; §4.4's flip pair set is the trend pair set, which excludes A2-terminated conditions.
+- Batch FAIL predicate counts only primary conditions; §4.3's batch bullet reads "FAIL 조건이 하나라도" without the primary qualifier (ambiguous; the primary reading is defensible but should be pinned).
+- Summary ECD block keys are `n`/`mean_nm`/`median_nm`/`sd_nm` vs §2.9's schema names {status, N, mean, median, sd}.
+- Registration-time validation never parses ROI content (strip geometry/modality/eligibility) — only file hashes; §2.9 requires strip geometry rejected "등록 검증과 실행 시점 양쪽에서". Execution-time validation does catch it before numbers are produced.
+- Condition-invariant check uses raw string equality ("500" vs "500.0" false-flags; fail-closed direction).
+- Bar-label check compares a unitless `bar_label_verbatim` at factor 1 against the nm bar length; the verbatim regex accepts "µm"/"um" but not the Greek-mu "μm" spelling.
+- `git_tree_file_hash` is dead code; finalize ignores results-manifest entries for unregistered rows rather than refusing them; cKDTree rasterization does not guarantee §2.6's lowest-index tie-break.
+
+---
+
+## OK — verified faithful to spec
+
+- **§2.3 steps 2-5** (`grain_core.analyze_gray`): bg σ = min(H,W) × 0.08 with reflect/truncate-4, non-positive/non-finite bg → factor 1, smoothing σ = 1.5, span-0 gate before Otsu, groove = R_s < Otsu(R_s), DT peaks min_distance = 3 / exclude_border = False, **τ = 0.35 × median peak height**, `measure.label` connectivity = 1, surface = percentile rescale(1 − R_s) at p1/p99, watershed connectivity = 1 / compactness = 0.001 / full-ROI mask.
+- **Gate and populations**: gate area π(0.3·d_expected_px)²/4 applied to **groove-excluded** areas, both populations computed, `N_all` counted pre-gate, N 1-29 → `insufficient_grains` with no statistics, `groove_area_fraction` recorded.
+- **Intercept (§2.4)**: spacing = round-half-up(min(H,W)/8), offset = spacing//2, plain run counting, pooled Σlength/Σsegments, < 50 segments → `insufficient_intercepts`. `grain_reference` is a genuinely separate loop implementation.
+- **Judge interval (§4.3)**: `lo = m/(1+u)/(v+p/2)`, `hi = m/(1−u)/(v−p/2)`; FAIL iff hi < 0.80 or lo > 1.20; PASS iff fully inside; BOUNDARY otherwise. Condition u = max over panels (§4.2). Aggregation: ECD pooled = N-weighted, intercept pooled = Σlength/Σsegments, mean-of-means = plain mean; any panel no-result → stage A. Stage order A → A2 → B(+trend) → D → E respected (C absent, M2). `population_sensitive` uses both populations under the registered aggregation with `mean_excluded` denominator; `rounding_dominated` at p > 0.10·v; stage D at |m − v| > sd.
+- **Calibration (§2.2/§2.9)**: endpoint domain checks, distance recheck tolerance 0.01, u = 4/bar_px, declared-uncertainty cross-check, sidecar image hash/dimension binding, direct method requires declared u with 0 ≤ u < 1.
+- **ROI (§2.9/§4.2)**: stored strip is the pre-expansion bbox and the 8 px expansion is applied exactly once at validation (v44 clarification implemented); primary ROI must equal the exact complement rectangle; modality and eligibility fail closed.
+- **`run_id`** is the full 64-hex SHA-256 (§2.5), content-derived over image/ROI/calibration/config/core/label hashes.
+- **Diagnostics (§4.1)**: diagnostic config = primary with gate_frac 0.15 (45 nm), observables pooled across panels as sums, band = retained labels with ECD in [45, 90), denominator 0 → nulls and no cap.
+- **Batch preconditions (`cmd_batch`)**: registration validation, G1 report verification (report hash, PASS, core hash, standard-config hash, FIXTURE_BASELINE hash, library versions), lock verification, config-set verification, remote reachability, package files byte-equal to the registration commit, registration-token verification — all before any run; batch writes results only, no verdicts.
+- **Finalize**: per-entry config-hash binding per run kind, calibration-source binding (sidecar hash vs perturbation override id), expected nm_per_px per run kind, duplicate/missing entry refusal, strict token time ordering (registration < results), re-execution with label-map byte equality (subject to m4's completeness caveat).
+
+---
+
+## Verdict
+
+**NOT-READY** — no CRITICAL, but MAJOR findings M1-M8 stand: a frozen perturbation factor implemented as (1±u) instead of 1/(1±u) (M1), a missing stage C (M2), the §4.4 decomposition deliverable absent (M3), a trend rule that cannot see measured ties (M4), a hard-coded freeze set that omits `audit_app/__init__.py` and is not a derived closure (M5), an unverified `reported_sd` that silently controls the stage-D cap (M6), unenforced §4.1 pre-exclusions including the 30 px bar floor (M7), and the §6 pre-freeze decision-table acceptance tests missing entirely (M8).

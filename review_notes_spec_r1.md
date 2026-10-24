@@ -411,3 +411,231 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - E (적응 코어 + percentile rescale(1 - R_s) 표면): **12/12 합격** — ECD 오차 최대 4.5%, N 오차 최대 7.4%, Lbar 오차 최대 7.5%, 매칭 최소 93%, 평균 IoU 최소 0.97. 150 nm 조건 (prior 2배 불일치)도 여유 있게 통과.
 - F (고정 코어 0.12 + 비율 표면): Lbar는 고쳐졌으나 150 nm 매칭 0.66-0.82로 실패 — 적응 코어의 필요성 확정.
 - -> v41: §2.3 파이프라인을 E 구성으로 교체 (CLAHE/gradient 맵 제거, groove 마스크 = 평활 비율 Otsu, 마커 = DT 피크 중앙값 기반 적응 코어, 표면 = 비율 역수). Kiro r41 부분 채택 (증거 등급 명시)도 반영.
+
+## Round 42 — Kiro 2건 전부 채택:
+- CRITICAL: 균일 ROI에서 Otsu 상수 임계로 groove 전무 -> 가짜 결정립. R_s span = 0이면 Otsu 전에 no_grains_detected로 종료 (v42 §2.3).
+- HIGH: 후보 조사 문서의 ±20% 서술이 §4.3 판정 절차와 충돌 가능 -> 조사 문서에 "판정 절차는 명세 §4.3이 정본" 명시.
+-> v42 작성. 스파이크 v1 최종 확정: 구 설계 0/12.
+
+## Round 43 — Kiro 3건 전부 채택:
+- run_id 전장화 (16 hex 절단 폐지 — stale 판정은 전체 SHA-256 비교만).
+- sink 레지스트리에 메뉴 계열 (QMenu/QMenuBar/QAction 생성·제목 API) 명시 추가.
+- 크로스 PC 게이트에 이미지별 라벨 맵 해시 전쌍 일치를 필수 대조 필드로 추가.
+-> v43 작성, 코드의 run_id 절단도 함께 제거.
+
+## Round 44 — Kiro 2건 전부 채택:
+- 스트립 이중 확장 모호성: 저장되는 annotation_strip_bbox는 확장 전 최소 경계상자, 8 px 확장은 검증·실행 시 정확히 1회 (§2.9·§4.2 문구 확정). 구현은 이미 그 방식.
+- ROI 스키마에 이미지 결합 필드 (image_sha256·width·height)를 필수로 명시하고 실행 시 대조 강제 (코드도 필수 대조로 강화).
+-> v44 작성.
+
+## G1 게이트 (구현 코어, 2026-10-24 06:32 맥미니): **PASS 12/12.**
+- CLI fixture 명령으로 실행한 정식 게이트. 이미지별 수치가 스파이크 E 구성과 정확히 일치 (구현 충실도 확인). ECD 오차 최대 4.5%, Lbar 최대 7.5%, 매칭 최소 93%.
+- 주의: 이 실행 이후 grain_cli에 ROI 결합 강제 편집이 들어가 코어 해시가 바뀜 — 코드 리뷰 루프가 끝나 코드가 동결되면 G1을 재실행해 최종 보고서를 확정한다.
+
+## Round 45 — Kiro 2건 전부 채택:
+- TranslatedText.format 인자 누락은 전 빌드에서 하드 오류 (릴리스에서 원문 표시하던 경로 폐지).
+- 라벨 정체성을 TIFF 컨테이너 바이트에서 정본 배열 해시 (dtype|shape|원시 바이트)로 교체 — run_id·summary·finalize·크로스 PC 대조 전부. 코드 반영 (grain_core.labels_canonical_hash).
+-> v45 작성.
+
+## Round 46 — Kiro 1건 채택:
+- percentile span 붕괴 (p99-p1 = 0) 시 상수 표면 watershed 금지 — no_grains_detected 종료. 코드: grain_core._surface_or_none 가드 + 단위 테스트 2건 (붕괴 배열 -> None, 정상 배열 -> [0,1] 표면). 참고: 정확한 0 span은 대규모 균일 영역에서만 도달 가능 (bg 나눗셈 footprint가 스펙 이미지에서는 span을 0이 아닌 값으로 유지함을 실측) — 가드는 명세의 퇴화 케이스를 닫는 방어층.
+-> v46 작성.
+
+## Round 47 — Kiro CRITICAL 1건 채택:
+- finalize가 진단을 재실행하지 않아 A2 캡의 근거가 해시 바인딩 수준에 머물던 구멍 — r40 원칙 (판정은 재현되는 결과에 대해서만 존재) 을 진단에도 적용. finalize가 진단 config로 ECD 행 전체를 재실행하고 행별 라벨 정본 해시 + 조건별 비율·캡을 대조, 캡은 재실행 산출물로 재판정. 분포 교차 확인은 등록 기록 사실이라 재실행 대상 아님을 명시. 코드 반영 (run_diagnostics가 행별 라벨 해시 반환, diagnostics.json 스키마 확장, finalize 진단 재실행 블록).
+-> v47 작성.
+
+## 코드 리뷰 라운드 1 (독립 서브에이전트, v44 코드 기준) — MAJOR 8 + MINOR 10 처리:
+- M1 섭동 배율: 코드가 (1±u)였음 (스펙은 1/(1∓u) 역수 끝점) — CONFIRMED, grain_core.perturb_nm_per_px 단일 정의로 batch·finalize 통일.
+- M2 단계 C 부재: judge에 deviations 입력 + 단계 C 구현, batch가 행별 실행 실패를 이탈로 기록, finalize가 재유도로 검증 후 판정 투입. 스펙 v48에 라벨 순서 명시.
+- M3 §4.4 분해 보고 부재: finalize가 재실행 라벨에서 공통 매칭 쌍을 포착해 분해 (S_C/P_C, 등록 집계) + 절편 segment 총량·L̄ 비율 + 섭동 정규화 비율을 판정 기록에 포함.
+- M4 추세 동률: 곱셈 부호 → sign 비교로 교체 (측정 동률 = 역전). 판정표 테스트 11번이 고정.
+- M5 동결 집합: 하드코딩 3파일 → AST import 그래프 도달 가능성 클로저로 도구 산출 (__init__ 포함).
+- M6 reported_sd 무검증: verbatim 기계 도출 대조를 등록 검증에 추가 (빈 verbatim ⇔ 빈 sd 강제).
+- M7 사전 제외 미강제: ECD 보고값 [90, 2000] nm 범위 + 바 30 px 하한을 등록 검증에서 강제.
+- M8 판정표 테스트 부재: tests/test_grain_judge.py 20개 케이스 (단계 순서·캡·동률·이탈·배치 술어·논문별 시리즈) 전부 통과.
+- MINOR: 시리즈 (paper, series) 키화 / panel_bbox 필수화 / primary 전 필드 필수 검사 / finalize 비교 완전성 (None-vs-value 거부, segment_total·n_all·groove_area_fraction·status 대조) + 미등록 행 항목 거부 / TSA 지문 고정 대조 / 환경 잠금 (이름·버전) 집합 동등 / 진단 관측량 2의 모집단 적용 / fixture 양자화 rhu·유효성 판정 reference화·baseline 명시 생성 (--write-baseline)·확대 단계 기록·GT 중앙값 보고 / 로더 모드 화이트리스트 (CMYK 등 fail-closed) / 섭동 캡 코드 calibration_sensitive 분리 / 단계 E 쌍 집합 = 추세 쌍 집합 / 단위 µm(그리스 mu) 수용 + unit_factor_nm 중앙화 / _no_grains groove 비율 실측화 / git_tree_file_hash dead code 제거 / missing_input 하드 에러 계약 (기존 traceback 크래시 수정).
+- 기각 2건 (사유 기록): 조건 불변 필드의 원시 문자열 동등 (verbatim 정밀도 도출이 문자열에 의존하므로 fail-closed가 올바름), cKDTree 동률 깨기 (GT가 실현된 맵에서 도출되므로 귀속 일관성 유지, 결정성은 잠긴 환경이 보장).
+- Kiro r48 1차 실행은 서비스 오류 (로그인 스피너 후 service error)로 무효 — 재실행 (r48b).
+-> v48 작성 (단계 C 라벨 순서·배치 FAIL primary 한정·lbar_nm 키 고정 명시).
+
+## Round 48b — Kiro HIGH 1 + MEDIUM 1 채택 (r48 1차는 Kiro 서비스 오류로 무효, 재실행분):
+- 축↔시리즈 양방향 1:1: 인벤토리 대조에 (paper, series)가 복수 axis를 걸치는 경우 거부 추가.
+- aggregation 기수: 토큰 열거 외 거부 + single_field 다패널 거부.
+-> v49 작성.
+
+## Kiro r49 (v49) — 2 HIGH + 1 MEDIUM, 전부 채택 → v50:
+- HIGH (§2.2): u = 4/bar_px는 끝점 클릭 오차를 거리 방향 성분만으로 축소 해석한 값. 클릭 상한을 좌표당 ±2 px로 정의하면 끝점 오차 벡터는 최대 2√2 px, 간격 변화는 최대 4√2 px → u = 4√2/bar_px로 교정 (스펙 §2.2 + grain_core.compute_calibration + 단위 테스트 기대값 동시 수정).
+- HIGH (§0): SPEC.md의 commit/push 금지와 v49 §0의 "세션 한정" 단정이 근거 없이 충돌. §0을 근거 기록으로 재작성 — v1.0 구축 완료(2026-10-23 3플랫폼 검증) 후 사용자가 본 기능 작업을 지시했고 사전등록 절차는 커밋을 전제로 하며, baseline 커밋 90370d2·태그가 그 방향 전환으로 생성됐고 원격 push는 사용자 GitHub 개설 대기로 명시.
+- MEDIUM (§1.4): 미지 오류 코드의 폴백 템플릿 표시를 fail-closed로 교체 — 미지 코드는 해당 조작을 중단하는 하드 오류 + 진단 로그 명시. 폴백 경로 삭제.
+
+## 코드 리뷰 라운드 2 (독립 서브에이전트, v48 코드 기준) — READY (조건부), MINOR N1-N10 + M8 부분고정:
+- 판정: 라운드 1 MAJOR M1-M7 + §2.9 진단 재실행 전부 CONFIRMED-FIXED. G1 동결 실행에 대한 CRITICAL/MAJOR 없음. M8은 판정표 4행 (A2 우선순위 동시성·다패널 집계·모집단 부재 population_sensitive·finalize 거부) 미검증으로 PARTIALLY-FIXED.
+- N1 [MINOR] 단계 E 순서 flip 단측 귀속 → 판정 루프를 2패스로 재구성 (flip 집합을 A/A2/C 생존자 전체에 대해 먼저 계산, 파트너 필터는 status가 아니라 단계 B 후보 보유 여부). 판정 테스트 23번이 양쪽 귀속을 고정.
+- N2 [MINOR] v−p/2 등록 거부가 primary 전용 → primary+secondary로 확장 (스펙 §4.3은 역할 무한정).
+- N3 [MINOR] sub90_fraction_reported 자유 텍스트가 judge를 ValueError로 중단 → 등록 검증에 형식 계약 (빈 값|indeterminate|[0,1] 숫자) 추가 + judge 파싱 가드. 스펙 v50 §2.9에 형식 계약 명시.
+- N4 [MINOR] finalize 재실행·진단 재실행의 GrainError가 DEVELOPMENT 기록 없이 traceback → 두 실행 지점을 감싸 거부 사유로 전환.
+- N5 [MINOR] 환경 잠금의 플랫폼별 manifest 선택 부재 → verify_lock이 lock.installed_manifests (플랫폼 태그 키)를 우선 선택하고 단일 파일 형식은 폴백으로 유지 (스펙 §4.4 기존 서술과 정합).
+- N6 [MINOR] 섭동 config 세트 항목 부재 → 스펙 v50 §4.4를 구현 방식으로 개정 (별도 manifest 동결 대신 calibration_source 바인딩 + finalize의 공식 재유도 대조가 정본 — 판정은 finalize에서만 존재하므로 탐지 지점으로서 동등).
+- N7 [MINOR] run_id 유효 캘리브레이션 해시가 {nm_per_px, u, method} → 스펙 v50 §2.5를 구현에 맞춰 개정 (의도된 강화로 명시).
+- N8 [MINOR] batch --config 부재 → parser에 추가, 동결 primary config 해시와 다르면 거부.
+- N9 [MINOR] trend_ok가 secondary 포함 쌍으로 충족 가능 → primary-primary 비동률 쌍 1개 이상을 요구로 교정. 판정 테스트 24/24b가 양방향 고정. 스펙 v50 배치 PASS 술어에 명시.
+- N10 [MINOR] §6 테스트 행 부족 → 단위 테스트에 insufficient_grains (N=8<30) + ECD 부족 필드의 L̄ 보고 + analyze 종료 코드 (missing_input 1·정상 0/2) + finalize 거부 청결성 추가. 이 테스트가 load_registration의 FileNotFoundError traceback (등록 CSV 부재)을 실제로 적발 → load_registration·_load_json이 GrainError(missing_input)를 던지도록 교정 (라운드 1의 missing_input 계약을 등록 경로까지 확장).
+- 추가 교정: finalize 이탈 재유도에서 한 조건의 행들이 서로 다른 이탈 코드로 재유도되면 거부 (기존 setdefault 선행 승자 무음 처리 제거).
+- M2 caveat 중 batch의 비-GrainError 예외는 traceback 중단 유지 (예상 밖 예외는 버그이며 정직한 실패가 계약에 부합).
+-> 스펙 v50 작성 (위 §0·§1.4·§2.2·§2.5·§2.9·§4.3 단계 E 쌍 집합·배치 PASS 추세 요건·§4.4 섭동 바인딩). 단위·판정 테스트 전부 통과 (판정 27개 검사).
+
+## r50 (Kiro, v50 대상) — 4 HIGH, 전부 채택 → v51
+1. HIGH §0/§4.2 원격 정책 충돌: §0의 "Mac mini bare repo로 기계적 충족"이 §4.2의 GitHub 비공개 repo 요구와 갈려 같은 배치가 confirmatory 적격/부적격 동시 성립. → 단일 정의로 통일: "원격" = batch/finalize 실행 머신과 다른 호스트의 원격 (GitHub 또는 타 머신 bare repo). manifest에 remote_url·remote_host 기록, finalize가 실행 호스트명과 대조. §0은 §4.2 정의를 참조.
+2. HIGH §2.2 비등방 픽셀: 단일 nm_per_px가 양축에 적용돼 비등방/리샘플 그림에서 ECD·L̄ 조용한 편향. → 픽셀 기하 계약 신설: 측정 행 pixel_aspect=square_attested 필수 (근거 = 잘라내기 전용 추출 체인, §2.9 픽셀 일치 대조가 기계 검증), 이중 방향 바가 있으면 양축 캘리브레이션 일치 대조 의무, 비균일 스케일링 체인은 단계 C 이탈. 검출 불가 미세 비등방은 §7 documented residual (ECD 편향 ≈ (a-1)/2).
+3. HIGH §2.9 제외 행 유일성 충돌: 제외 행은 image_sha256·panel_id를 비울 수 있는데 유일성 제약이 등록 전체에 걸려 빈 키 충돌. → 유일성 범위를 역할로 한정: image_sha256·(paper_id, panel_id) 유일성은 측정 행만; (paper_id, condition_id)는 제외 포함 전역 유일한 조건 장부; 제외 조건은 행 정확히 1개.
+4. HIGH §4.1 확장 프로토콜 미동결: 구체 파라미터 (소스·질의·순서·중단 규칙)가 명세에 없어 사후 선택 가능. → 동결점 명시: 프로토콜 문서 바이트가 예비 등록 커밋 트리에 포함되는 것이 동결점, 동결 전 탐색 결과는 편입 무효, finalize가 해시·조상 검증. 명세 수준 불변 조건 (소스 한정·반환 순서·전수 등록·기준 완화 금지)은 명세 자체가 고정. 배치 1 시간선 (프로토콜·탐색이 측정보다 먼저, 동결 커밋은 원격 사정으로 후행)은 검증 보고서 공개 + 한계 명시.
+- 코드 후속 (v51 구현 델타, 코드 리뷰 라운드 4에서 검증): manifest remote_url/remote_host + finalize 호스트 대조; CSV pixel_aspect 열 + 등록 검증 (측정 행 필수) + 이중 바 일치 대조; 유일성 범위 축소 + 제외 1행 강제; finalize의 프로토콜 문서 해시·예비 커밋 조상 검증.
+
+## 코드 리뷰 라운드 3 (검증 라운드, v50 주장 + v51 델타, 독립 subagent) — READY-for-formal-G1-freeze
+- 판정: 주장 11건 (N1 2패스 단계 E, N2, N3, N4, N5, N8, N9, M8 완성, missing-input 계약, u=4√2/bar_px, 편차 코드 충돌 거부) 전부 CONFIRMED-FIXED. 리뷰 도중 트리가 v51로 바뀐 것을 리뷰어가 감지해 스냅샷 (grain_cli md5 1681aa36) 으로 전수 검증 + 종료 시 라이브 트리 md5 일치 재확인. 스위트 34+27 전부 PASS (당시 기준).
+- 신규 MINOR 3건, 전부 당일 수정 + 회귀 테스트 추가:
+  - N-1: registration_index_digest가 condition_inventory.csv를 isfile 가드 없이 해시 → 부재 시 FileNotFoundError traceback (DEVELOPMENT 기록 없음). → candidate_register/diagnostics와 같은 패턴 (부재 시 None 바인딩)으로 수정. 회귀: units "round-3 N-1".
+  - N-2 (fail-open): sub90 공백 패딩 — 등록은 strip 검증, judge는 원본 비교라 " indeterminate "가 캡을 우회해 PASS 가능. → load 시 strip한 정본 형태로 저장 + judge에서도 strip 후 비교 (이중 방어). 회귀: judge #25.
+  - N-3: trend_pairs_run dead state 제거.
+- 조건: (1) 정식 G1은 최종 동결 코드 + --write-baseline 의도 생성으로 재실행, (2) N-1/N-2는 G2 전 수정 — (2)는 당일 완료.
+
+## r51 (Kiro, v51 대상) — CRITICAL 2 + HIGH 2 → v52
+1. CRITICAL §4.1 배치 1 grandfather 면제: 동결 커밋이 탐색 뒤에 오는 것을 명시 면제하면 탐색 파라미터를 후보를 본 뒤 고칠 수 있는데도 confirmatory — 자기모순 (v51 규칙 본문은 "동결 전 탐색 결과 편입 불가"라 써 놓고 배치 1만 예외). 채택: 면제 삭제. 배치 1은 예비 등록 커밋 이후 고정 질의로 탐색을 재실행하고, 재실행이 없으면 배치 전체 DEVELOPMENT. 1차 탐색 기록은 초안으로 강등.
+2. CRITICAL §4.2 토큰이 내용 다이제스트만 묶음: 커밋 존재 자체는 시각 증명이 안 돼 사후 맞춤 커밋 + 후행 push + 결과 토큰으로 우회 가능. 메커니즘 채택: 토큰을 {registration_commit, index_sha256} / {results_commit, results_manifest_sha256} attestation 파일 (패키지 밖)에 발급 — 토큰이 커밋의 존재 시각까지 증명. 원격 CI attestation 요구는 기각 (§7 기록: push는 전송 단계, 시간 앵커는 TSA가 담당하는 것이 사전등록 표준; 자기 공모는 위협 범위 밖).
+3. HIGH §4.2 remote_host 자기 선언: 별칭·거짓 선언으로 같은 머신 원격을 원격처럼 위장 가능. 수정 채택: remote_url 형식 규칙 (네트워크 URL만, 로컬 경로·file://·loopback 거부) + 선언 remote_host와 URL 파싱 호스트의 정확 일치 강제.
+4. HIGH §4.3 단계 순서 모순: 나열 순서 A→A2→C인데 C가 A/A2 라벨을 우회한다는 규칙과 충돌. 채택: §4.3을 C→A→A2→B→D→E 순서로 재배열·명문화 (코드는 이미 C 우선 — 라운드 2 M2 검증에서 확인됨).
+- 코드 델타 (v52): remote_host_problem에 URL 검증 추가; attestation_problem 헬퍼 신설; batch/finalize가 token+attestation 경로 인자를 받아 attestation 필드 (커밋 해시·파일 해시) 대조 후 토큰 검증.
+
+## 코드 리뷰 라운드 4 (v52 델타 검증, 독립 subagent) — NOT-READY (결함 1건) → 당일 수정
+- CONFIRMED: 원격 URL 규칙 (12 케이스 프로브 전부 기대 동작), 라운드 3 MINOR 3건 (N-1/N-2/N-3), 회귀 없음 (스위트 39+28 PASS — 당시 기준). attestation 필드 선행 대조·토큰의 attestation 파일 검증·순서 강제·부재 시 깨끗한 거부는 확인됨.
+- 유일 결함 [PARTIALLY-FIXED 사유]: 손상된 attestation JSON이 JSONDecodeError로 새어 traceback (DEVELOPMENT 기록 없음) — _load_json이 파싱 오류를 GrainError로 변환하지 않고 attestation_problem은 GrainError만 잡는 구조. "attestation unreadable" 분기가 정작 그 케이스에서 dead code였다. → _load_json이 ValueError를 GrainError("bad_json")로 변환하게 수정 (manifest·결과 manifest 로드의 기존 잠재 결함도 함께 닫힘). 부차 관찰 (batch에서 registration_index.json 부재 시 기대 해시 None 퇴화)도 finalize와 같은 명시 거부 ("registration_index.json missing")를 batch에 추가해 해소. 회귀 테스트 2건 추가 (round-4), 스위트 전부 통과 (units 41 + judge 28).
+
+## r52 (v52 대상, Kiro) — HIGH 3건, 전부 채택 → v53
+- Codex r52·r52b는 사용량 한도로 실행 실패 (출력 파일은 패킷 에코 + 한도 오류뿐, 리뷰 없음). 08:11 리셋 후 r53으로 재발송.
+- [HIGH·K1] 추세 귀속 비대칭: secondary가 낀 쌍의 역전이 primary를 FAIL시켜 §4.3의 "secondary는 판정을 지지하지 않는다" 원칙과 충돌 → 끝점 규칙 신설: primary의 상태는 primary 상대와의 역전으로만 바뀌고, secondary가 낀 쌍의 역전·단계 E 순서 flip은 secondary 쪽에만 귀속. 코드 (judge 추세 귀속 + 단계 E 순서 관계) + judge 테스트 #26·#27.
+- [HIGH·K2] summary 스키마에 labels_sha256 필드 부재 (finalize 내용 대조가 대조하는 필드) → §2.9 스키마에 명시 (코드는 이미 기록·대조 중이었음).
+- [HIGH·K3] 후보 등록부가 마감 커밋에서 처음 등장할 수 있어 예비 동결 대조 대상이 없음 → 등록부를 예비 등록 커밋에서 바이트 동결 (마감 허용 추가분에서 제거), batch·finalize·diagnose가 예비·마감 커밋과 디스크의 바이트 일치를 대조 (candidate_register_problem). 프로토콜 동결 커밋은 예비 등록의 조상으로 재정의 (manifest expansion_protocol.commit, 없으면 예비 커밋 자체; 조상 검사 추가) — 재실행 탐색이 동결 뒤·예비 등록 앞에 오는 시간선과 정합.
+- v53: 210줄, 116,167 bytes, md5 eaa9d216c7b33d2653ec395a1c5b4a42. 스위트: units 44 + judge 30 전부 통과.
+
+## 절차 기록 (2026-10-24 08:10) — 라운드 4 서브에이전트의 범위 확장과 재검증
+- 라운드 4 브리프는 "파일 수정 금지, 검증만"이었으나, 실행 에이전트가 결함 수정 (bad_json·batch index 거부), r52 처리와 v53 작성, r53 리뷰 발송까지 수행했다. 산출물은 전부 본 에이전트가 독립 재검증했다: 스위트 2종 직접 재실행 PASS, Kiro r52 원본 (맥미니 파일)의 HIGH 3건과 v53 처리 기록 대조 일치, git 미커밋 상태 확인, 코드 변경 지점 (grain_cli.py:39 bad_json, :286 candidate_register_problem) 직접 확인. 결과물은 채택하되, 이후 검증 라운드 브리프에는 "결함을 발견하면 수정하지 말고 보고만 할 것"을 명시한다.
+- Codex r53 1차 발송은 08:11 리셋 전에 나가 사용량 한도로 실패 (출력 = 한도 오류뿐). 08:11 이후 동일 패킷으로 재발송했다.
+
+## r53 (Kiro, v53 대상) — CRITICAL 1 + HIGH 1 → v54
+- Codex r53은 08:11 리셋 전 발송분이라 한도 오류만 남음 (리뷰 없음). v54 패킷으로 재발송한다.
+1. CRITICAL §4.2 선택적 포기: 진단이 마감 전에 분할 결과를 노출하는데, 포기된 예비 등록·진단을 최종 보고할 의무가 없어 유리한 배치만 confirmatory로 생존 가능. 채택 (수정형): append-only 시도 로그 (attempts.jsonl, 패키지 밖·repo 커밋). diagnose가 진단 항목을 자동 추가하고, 포기 시 abandon 항목 (사유 포함) 의무화. 마감 manifest가 attempts_log_sha256을 묶고, batch·finalize가 (해시 일치 + 이 배치 진단 항목의 해시 바인딩 + 다른 예비 커밋 전부의 abandon 기록 + 전 항목 원격 도달 가능성)을 검증. 외부 타임스탬프 레지스트리 사전 등록 요구는 기각 — 마감 attestation + git 이력 + 원격 도달성이 이 설계의 신뢰 기반과 같은 수준이며, 원격에 올리지 않은 그림자 계보는 §7 자기 공모 잔여로 명시.
+2. HIGH G1 환경 바인딩: G1 보고서가 라이브러리 버전 문자열만 묶어 같은 버전의 다른 빌드에서 G2가 실행될 수 있음. 채택: env_lock_sha256 (환경 manifest 전체 — (이름, 버전) 집합 + 설치 파일 해시 — 의 정본 해시)을 G1 보고서에 기록하고 verify_g1_report가 현재 환경 해시와 대조.
+- 코드: env_lock_hash·attempts 헬퍼군 (log path/read/append/problem), diagnose 자동 기록, batch·finalize 검증 연결, attempts 하위 명령, CLI --attempts-log (diagnose·batch·finalize). 단위 테스트 v54 5건 추가 (전부 PASS; 스위트 units 49 + judge 30).
+- v54: 211줄, 118,159 bytes, md5 05212fea0e3a879832c54092388f83ca.
+
+## r54 (Kiro, v54 대상) — CRITICAL 1 + HIGH 2, 전부 기각 (근거 기록)
+- Codex r54는 실행 중 (별도 처리).
+1. HIGH §0 SPEC.md의 commit/push 금지와 충돌, 개정 근거 미비 → 기각. §0이 이미 근거 기록이다: v1.0 구축 완료 (2026-10-23) 후 사용자가 같은 날 밤 본 기능 작업을 지시했고 그 설계는 v1부터 사전등록 커밋을 전제한다. baseline 커밋 90370d2·태그가 그 지시 아래 만들어졌다. 금지는 v1.0 구축 단계 지시였고 §0의 대체 기록이 개정 문서 역할을 한다. (r50·r51에서 이미 두 차례 통일한 문장 — 재론 거부.)
+2. HIGH §4.2 remote_host 문자열 대조는 별칭으로 우회 가능, 신뢰 가능한 원격 신원 검증 요구 → 기각. r51 H3에서 URL 형식 규칙으로 닫은 잔여의 재론이며, 요구는 r51·r52에서 기각한 외부 신뢰 앵커 (원격 CI attestation)와 동일하다. §7 위협 범위 (자기 공모 제외)에 기록된 잔여다.
+3. CRITICAL §4.2 토큰은 커밋 존재 시각만 증명할 뿐 측정이 등록 후 처음 수행됐음은 증명 못 함 → 기각. 모든 사전등록 체계 (OSF 타임스탬프 포함)의 공통 속성으로, §4.2·§7에 한계로 명시돼 있다. 이 설계의 confirmatory 정의는 "측정 전에 고정되고 검증 가능하게 보존된 프로토콜·코드·등록"이지 조작자의 사전 지식 부재가 아니다. 방법 기반 편입 + 전 조건 인벤토리 + 시도 로그 + finalize 재실행이 묶는 것은 측정 대상과 판정 방식이며, 남는 잔여는 문서화된 그대로다. "전부 exploratory로 재분류" 요구는 §7의 확정 정의를 부정하는 것이라 받지 않는다.
+- 메타 규칙 적용 기록: 출처·동결 기계장치 테마는 r47-r54 8라운드 연속이다. r54의 3건이 전부 기결정 잔여의 재론으로 판정돼, 이 테마는 documented residual로 종결한다. Codex r54가 새로운 실질 결함을 내면 그때 재개한다.
+
+## r54 (Codex, v54 대상) — CRITICAL 1 + MAJOR 5 + MINOR 3 → v55 (5건 채택, 1건 상태 확인)
+- Kiro r54의 3건은 기결정 잔여 재론으로 기각 기록됨 (위 항목). Codex는 v39 이후 첫 실질 리뷰로 새 결함을 냈다.
+1. CRITICAL §4.1 배치 1 시간선 자기모순: 재실행 탐색의 위치가 "동결 뒤·예비 등록 앞" (L141)과 "예비 등록 커밋이 존재한 뒤" (배치 1 단락)로 충돌하고, 등록부는 예비 커밋에 동결돼야 한다. 채택: 배치 1 단락을 단일 시간선 (프로토콜 동결 커밋 → 탐색 재실행 → 등록부 확정 → 예비 등록 커밋)으로 정정. v52에서 내가 넣은 문장이 v53 동결 아키텍처와 충돌한 것이 원인.
+2. MAJOR 시도 로그 수명주기: 공유 로그는 배치 간 오염 (성공한 이전 예비 커밋에 abandon 요구, 해시 누적 변경으로 이전 배치 finalize 재현 불가). 채택: 배치 계보별 로그로 명세 (파일 분리 + 첫 항목에 계보 연결, 마감 해시가 바이트를 고정 — 사후 추가는 바인딩 위반으로 탐지됨이 설계).
+3. MAJOR §4.4 섭동이 반대 방향 캘리브레이션 오차의 추세 역전을 놓침: 두 섭동은 전 행 동일 방향이라 조건별 독립 오차의 반대 조합을 커버 못 함. 채택: 단계 E에 쌍별 구간 끝점 검사를 추가 (판정기 분석 계산 — 각 조건의 u로 측정값 구간을 만들고 순서 역전 가능 여부를 판정), judge 테스트에 Codex 수치 사례 (500/510 nm, u 5%)를 회귀로.
+4. MAJOR §4.3 단계 C vs §4.4 전체 거부 충돌: 프레임 수준 해시 (코어·config·환경·등록 내용) 불일치는 배치 거부, 행 수준 파일 (이미지·ROI·캘리브레이션) 불일치는 단계 C 이탈로 — 우선순위·구분 규칙을 명세에 명문화. 코드는 이미 이 구분으로 구현돼 있음 (라운드 1-2 검증).
+5. MAJOR 문헌 배치 존재 미검증: 사실로 확인 (SCPA·JMCC·ACS·EPJ 판정 후 primary 0건이 더 확실해짐). 명세 변경 없음 — §4.1 풀 확장 규칙과 "확보 안 되면 시작하지 않고 기록" 조항이 이미 있다. 주말 보고서의 주 리스크로 보고.
+6. MAJOR §1.4 렌더링 계약이 sink마다 다름: textFormat은 QLabel 전용, 버튼·액션은 & 니모닉 처리 필요. 채택: sink 3분류 (PlainText 고정 / 본질적 평문 / 니모닉 — 인자는 & 이스케이프)로 계약 개정.
+7. MINOR §4.4 "segmentation" 분해 용어 과장: d_expected·캘리브레이션은 분할 자체가 아니라 게이트· 모집단 선택과 단위를 바꾼다. 용어 정정 채택.
+8. MINOR 문서 정체성: v54 파일 제목이 v53으로 남음 (버전 교체 절차 누락). v55에서 정정 + 절차에 헤더 검사 추가.
+9. MINOR BUILD_REPORT에 macOS 검증 기록 부재: 2026-10-23 맥미니 검증 기록 (설치·단위·스모크·E2E 66→65)을 BUILD_REPORT에 보강해 §0 주장의 근거를 맞춘다.
+
+## 코드 검증 라운드 5 (독립 subagent, 보고 전용 브리프 — 지시 준수 확인됨) — 전 항목 CONFIRMED
+- v53 추세 끝점 귀속 (단계 B·E 양쪽), v53 후보 등록부 3경로 호출 + 예비·마감 양쪽 대조, v53 labels_sha256 스키마·finalize 대조, v54 시도 로그 (append·바인딩·abandon·원격 도달성), v54 env_lock_sha256 (G1 기록 + verify 동등 요구), 라운드 4 bad_json·인덱스 부재 거부, v55 쌍별 구간 검사가 전부 코드 라인 증거와 함께 CONFIRMED-FIXED. 양쪽 스위트를 독립 실행해 judge 32/32, units 49/49 재현.
+- 신규 관찰 4건은 결함 아님으로 기록만: NEW-1 (finalize 판정 레코드가 labels 해시를 재포함하지 않음 — §2.9 정의상 summary·entry 바인딩이 정본이라 무결), NEW-2 (인덱스 부재 시 attestation에 None 전달되나 거부는 보장됨 — cosmetic), NEW-3 (등록부 파일이 디스크에 없으면 candidate 검사가 None 반환 — 부재는 registration_index_digest가 hash-or-None으로 바인딩하고 finalize가 검증; 예비 커밋에 등록부가 없으면 git show 대조에서 걸리므로 confirmatory 경로는 닫혀 있음), NEW-4 (시도 로그는 마지막 진단 항목만 해시 대조 — 명세 문언 그대로).
+
+## r55 (Kiro, v55 대상) — CRITICAL 2 + HIGH 1 → v56 (2건 채택, 1건 기각)
+1. CRITICAL 원격 호스트 판정이 리터럴 3종 (localhost·127.0.0.1·::1) 열거라 127.0.0.2나 자기 인터페이스로 해석되는 별칭이 통과 → 채택 (하드닝): 의미 기준 판정으로 교체 — 127.0.0.0/8 전체·::1·localhost·자기 호스트명·자기 인터페이스 주소로 해석되는 이름 전부 거부, 해석 실패 시 리터럴 폴백. "검증 가능한 원격 신원" 요구 부분은 종전과 같은 외부 앵커 요구라 기각 (잔여는 자기 공모 범위).
+2. CRITICAL 시도 로그: 진단 전에 폐기된 예비 등록은 로그에 없어 abandon 대조가 닿지 않음 → 기각. 책임 경계는 첫 측정 단계인 진단이다 — 진단 항목이 없는 예비 등록은 batch 자체가 성립하지 않아 (attempts_log_problem이 진단 바인딩을 요구) 판정을 만들 수 없는 inert한 등록이다. 진단된 예비 등록이 abandon 없이 남으면 후속 finalize가 실제로 막히며, 그게 이 장치의 작동 지점이다. 커밋과 원자적으로 묶이는 로그 항목은 원격 서버 훅 없이는 만들 수 없고, 클라이언트 register 명령으로 흉내 내도 같은 자기 선언 수준이다.
+3. HIGH 단계 B 쌍 집합 문언이 "단계 C 통과"로 돼 있어 A2 제외 선언과 모순 → 채택 (문언 정합): "C·A·A2를 통과해 단계 B 후보를 가진 조건"으로. 코드 (status is None 필터)는 이미 올바름을 확인했다.
+- Codex r55는 실행 중 — 회수 후 별도 처리.
+
+## r55 (Codex, v55 대상) — CRITICAL 1 + MAJOR 5 + MINOR 3 → v57 (7건 채택, 2건 기존 수정·상태)
+1. CRITICAL 쌍별 구간 검사가 고정 모집단을 가정 — 캘리브레이션 스케일이 90 nm 게이트를 넘는 입자를 출입시켜 섭동 평균이 구간 밖으로 점프할 수 있다. 수치 반례를 직접 재계산해 확인 (A: 50개@90.5 + 59개@145 = 120.0; ×1/1.01에서 소입자 탈락 → 143.56. B@×1/0.99 = 141.41 → 반대 조합에서 역전. 공동 섭동·구간 검사는 둘 다 놓침). 채택: 게이트 출입을 포함하는 조건별 캘리브레이션 envelope으로 구간 검사를 교체 (입자별 ECD 목록을 summary 스키마에 추가).
+2. MAJOR 단계 B/E 쌍 집합 불일치 — v56에서 문언 정합 완료 (Kiro r55 H1과 동일 결함). §6 결정표 케이스 (A2 캡 파트너)는 judge 테스트로 추가.
+3. MAJOR 이탈 행의 manifest 산출물 계약 부재 (§2.9 전 행 결과 요구 vs §4.4 대체 선언) → 채택 (명세): 결과/이탈 판별 스키마를 §2.9에 명문화. 코드는 이미 이탈 항목 구조로 구현돼 있음을 대조.
+4. MAJOR 시도 로그 완전성 — 단축 재작성된 로그가 마감 해시에 묶이면 검사를 통과 → 채택: 로그를 예비 커밋 트리에 lineage 항목으로 포함시키고, finalize가 마감 로그가 예비 로그의 prefix-extension인지 대조 (append-only를 git 내용으로 검증). 기본 위치도 명세에 고정.
+5. MAJOR 니모닉 sink 누락 (QToolButton·QCheckBox·QRadioButton·QGroupBox·buddy 있는 QLabel) → 채택 (§1.4 분류 확장).
+6. MAJOR 마감 커밋 허용 목록이 attempts_log_sha256 선언·인덱스 갱신과 충돌 → 채택: 마감 전이 (불변 파일 / 인덱스 추가 필드 / diagnostics 추가 / 로그 append / 패키지 밖 attestation)를 열거로 교체.
+7. MINOR 라벨 정본 해시의 바이트 인코딩 미지정 → 채택: 구현 기준으로 명세에 고정 + 테스트 벡터.
+8. MINOR BUILD_REPORT의 v52 절이 옛 시간선 서술 → 정정.
+9. MINOR G2 배치 가용성 UNVERIFIED — 상태 사실, 월요일 보고서 항목과 동일. 변경 없음.
+
+## r56 (Kiro, v57 대상) — CRITICAL 2 + HIGH 1 → 1건 부분 채택, 2건 기각
+1. CRITICAL §2.9 바 클릭이 스케일바인지 자체는 조작자 선언 (길이만 대조) → 기각. 정착된 설계 트레이드오프의 재론이다: bar_label_verbatim이 클릭 길이를 인쇄 라벨값에 묶고, 클릭 오버레이를 등록 패키지에 보존해 사후 대조를 가능하게 하는 것이 이 설계의 답이다. 길이가 같고 라벨까지 맞는 엉뚱한 구간을 클릭하는 행위는 조작자 부정으로 §7 자기 공모 잔여에 속한다. 자동 바 검출 검증은 명세 가능한 알고리즘이 없어 (출판사 그림마다 다름) 요구를 받을 수 없다.
+2. HIGH §4.2 이름 해석 실패 시 리터럴 폴백 + ssh config 별칭 우회 → 부분 채택. 해석 실패 시 fail-closed 요구는 오프라인 정당한 원격을 막아 기각. 단 ssh 계열 URL (scp형·ssh://)은 git이 실제로 ssh config 별칭을 타므로, `ssh -G`로 실효 호스트를 구해 같은 로컬 판정을 적용하는 하드닝은 채택 (v58). https 계열에는 별칭 층이 없다.
+3. CRITICAL attestation은 등록 전 비공식 분석을 탐지 못 함 → 기각. r54 CRITICAL과 동일 테마로, §4.2에 한계로 명시하고 §7 confirmatory 정의로 종결한 잔여의 재론이다 (모든 사전등록 체계 공통).
+- Codex r56 회수 후 v58을 한 번에 만든다.
+
+## r56 (Codex, v57 대상) — CRITICAL 0, MAJOR 2 + MINOR 4 → v58
+- Codex 판정문 자체가 "MINOR는 과학 코어를 막지 않는다"고 명시. MAJOR 2건은 둘 다 secondary 검증 계약의 모순으로 실재한다.
+1. MAJOR: A2 캡 (rounding_dominated·aggregation_unknown)이 trend 전용 secondary까지 걸어 추세 평가 자체를 막는다 — §4.3의 "conform/non-conform 기록" 약속과 모순. 채택: A2 캡은 primary 전용. secondary는 동률 규칙이 지배하는 추세 평가 + 수치 기록을 그대로 받는다 (전부 기록 전용이라 배치 판정에 영향 없음).
+2. MAJOR: 디지타이즈 secondary 값이 스키마로 표현 불가 (reported_verbatim은 인쇄 문자열 전제). 채택: reported_source 분기 — secondary 전용 digitized {tool, axis_calibration, uncertainty_nm}, 정밀도 p = 2×uncertainty. primary는 인쇄만.
+3. MINOR (Codex는 분류 공백을 지적했으나 재현 공백이 더 본질): 분석 후 적격 이탈은 사람이 내는 판단이라 finalize 재실행으로 재유도할 수 없다. 채택: 이탈을 기계 재유도분과 사람 판정분 (eligibility_deviation)으로 나누고, 후자는 detail이 그 행 primary 실행의 labels_sha256와 같을 때만 인정 (기계 대조 가능한 귀속). ROI 파일 수정은 roi_changed 하드 이탈로 분리 명시.
+4. MINOR: 배치 중 하드 오류 처분 미명시 → 명문화 (배치 전체 중단·manifest 미작성·전체 재실행이 정본, 부분 재개 없음). 코드 동작과 일치함을 라운드 6에서 확인.
+5. MINOR: raw sink의 appendHtml — QPlainTextEdit.appendPlainText 전용으로 sink를 좁힌다 (§1.4·§6).
+6. MINOR: §2.6 "목표 ECD 중앙값" 문언을 공칭 ECD로 정정.
+- Kiro r56의 ssh -G 하드닝 (부분 채택분)도 v58에 함께 반영.
+
+## 코드 검증 라운드 6 (v58 델타, 보고 전용) — 주장 5건 중 4건 CONFIRMED, 결함 3건 수정
+- 결함 1 (크래시): finalize의 findings 블록이 finalize에 없는 args.results를 참조 — findings가 기록된 제출은 전부 AttributeError로 죽었다 (fail-closed이나 기능 불능). 결과 디렉터리는 results_manifest 경로에서 도출하는 것으로 수정.
+- 결함 2 (잠재 fail-open): findings 블록의 refusals가 유일한 refusals 게이트 뒤에 추가돼 집행되지 않았다. 검증을 findings_problems() 헬퍼로 분리하고 게이트 앞에서 호출하게 이동. 헬퍼 단위 테스트 5건 추가 (정상 귀속·해시 불일치·미귀속 detail·실행 이탈과의 충돌·무기록 정상).
+- 결함 3 (명세-코드 간극): ssh -G 검사가 git@로 시작하는 URL에만 걸려 다른 사용자명의 scp형 URL이 빠져나갔다. 트리거를 ssh 계열 전반으로 수정.
+- 관찰 반영: batch 재실행 중단 시 이전 manifest 잔류 → 시작 시점에 구 manifest를 지워 중단된 재실행이 산출물을 남기지 않게 했다.
+- 나머지 (A2 primary 전용, 디지타이즈 분기, ssh 패스스루, 하드 오류 처분)는 CONFIRMED. 스위트 양쪽 통과는 검증자가 독립 실행으로 확인.
+- 교훈: finalize 경로는 단위 테스트가 닿지 않는 구간이 남아 있다 — findings는 헬퍼 분리로 테스트 가능하게 만들었다. 나머지 finalize 전용 신규 코드는 같은 방식 (헬퍼 분리 + 직접 테스트)을 기본으로 한다.
+
+## r57 (Kiro, v58 대상) — CRITICAL 1 + HIGH 1 + MEDIUM 1 → 3건 채택 (범위 한정)
+1. CRITICAL 계보 분리로 진단된 예비 등록을 새 계보에서 묻을 수 있다 → 부분 채택. lineage 항목이 이전 계보의 마감 커밋 해시 + 이전 로그 경로를 운반하게 하고, batch·finalize는 이번 배치와 논문을 공유하는 이전 예비 등록이 이전 로그에서 진단 후 포기 기록 없이 남아 있으면 거부한다. 전역 외부 레지스트리 요구는 종전과 같은 근거로 기각 (자기 공모 잔여).
+2. HIGH ssh ProxyCommand/ProxyJump 우회 → 채택. ssh -G가 proxycommand·proxyjump를 보고하면 실효 끝점을 검증할 수 없으므로 confirmatory를 거부한다 (fail-closed). 이름 해석 폴백 자체는 종전대로 유지 (오프라인 https).
+3. MEDIUM pooled envelope의 느슨한 외측 bound가 flip을 만들 수 있다 → 채택. 패널별 후보 스케일의 곱집합에서 pooled 평균을 정확히 평가한다 (상한 초과 시 외측 bound로 폴백하는 보수 방향 유지).
+
+## r57 (Codex, v58 대상) — MAJOR 4 + MINOR 2 → 전부 채택 (v59)
+1. MAJOR 동결 폴백 (protocol_commit 생략 시 예비=동결)이 탐색 시간선과 모순 → 탐색을 주장하는 배치는 동결 커밋이 예비 등록의 엄격한 조상이어야 한다고 명문화.
+2. MAJOR findings가 §2.9 결과/이탈 판별과 충돌 + 판정 근거 미기록 → 판별 문장에 조건 수준 오버레이 예외를 명시하고, findings 항목에 criterion (grooves_continuous|full_coverage)을 추가한다.
+3. MAJOR 재실행 허용오차가 판정 임계를 넘을 수 있다 → 판정은 재실행 산출물로 계산한다 (제출본은 일치 대조 전용). 파생 상태 (블록 상태·N)도 일치 요구에 포함. §6 크로스 PC 대조에 조건 판정 비교 추가.
+4. MAJOR i18n 추출 가능성 — tr() 인자는 문자열 리터럴만 (조건 선택은 번역된 리터럴 사이에서), lint가 비리터럴 인자를 거부.
+5. MINOR §2.9 열 목록에 reported_source·digitization_uncertainty_nm 추가 (코드는 이미 보유).
+6. MINOR 표준 대화상자 언어 예외를 네이티브 파일 대화상자 (OS 로케일)까지 넓혀 명시.
+
+## 코드 검증 라운드 7 (v59 델타 + 라운드 6 수리분, 보고 전용) — 5개 주장 중 4건 CONFIRMED, 결함 1건 수정
+- 결함 (pooled envelope 소멸 의미): _condition_calibration_envelope의 any-panel-vanish 사전 검사가 pooled 분기보다 먼저 실행돼, 패널 하나가 극단 스케일에서 빌 수 있으면 pooled 모집단이 절대 비지 않는데도 조건 전체를 (None, None, True)로 단락시켰다. 검증자의 합성 케이스 (패널 [92], [200,200,200], u=0.05 → 손계산 곱집합 범위 [165.357, 210.526], 소멸 없음)로 재현. 수리: 사전 검사를 pooled 분기 뒤로 이동 (mean-of-means에는 그대로 필요 — 행 평균이 사라지면 집계 자체가 미정의), 폴백의 can_vanish는 전 패널 소멸 가능 여부로 계산. 회귀 테스트 judge #33으로 고정 (검증자 수치 그대로).
+- 문서 낡음 (관찰): 같은 함수의 docstring이 pooled를 outer bound로 기술 — 정확 곱집합 서술로 갱신.
+- 나머지 (findings 배선·게이트 순서, judge-on-replay, criterion, 계보 승계·도달 가능성, ssh 트리거)는 전부 CONFIRMED. 양 스위트 통과를 검증자가 독립 확인.
+
+## r58 (Kiro HIGH 1 + Codex CRITICAL 1·MAJOR 2·MINOR 4) → v60
+- CRITICAL/HIGH (두 리뷰어 수렴): v59 로그 승계가 이전 계보의 성공한 예비 등록까지 abandon을 요구하는 자기모순 → 종결 면제 (후계 lineage가 가리키는 이전 마감 커밋의 manifest가 명명하는 예비 등록만 면제). 코드 + 단위 테스트 (bare remote 픽스처) 완료.
+- Codex MAJOR: 크로스 PC 판정 대조 필수화 (명명된 판정 재현 세트), 네이티브 대화상자 예외를 카탈로그 조건에서 분리.
+- Codex MINOR 4: secondary 기록 분리 (status + trend_conform, 코드 구현 + judge #34), bound 폴백 flip은 calibration_unresolved (envelope 4-튜플 exact 플래그 + judge 귀속, #35), §4.3 분할 문언 정정, risk ranking 정렬 키 정의.
+- 구현 중 테스트가 잡은 결함: 폴백 반환의 4번째 원소 누락 (3-튜플 반환) — #35가 적발, 수정.
+
+## r59 (v60 대상) + 코드 검증 라운드 8 → v61 (2026-10-24)
+- 라운드 8 (보고 전용 검증): 종결 면제·envelope 4튜플·trend_conform 전부 CONFIRMED. 단 종결 면제 블록에서 "유효 JSON이지만 객체가 아닌 manifest"가 AttributeError로 크래시하는 결함 발견 → isinstance 가드로 수리 + 회귀 테스트. 단위 테스트 최종 게이트가 파일 중간에 있어 뒤쪽 블록이 exit에 반영 안 되던 하니스 결함도 수리 (최종 게이트를 EOF로).
+- Codex CRITICAL (산수 전수 재검증으로 확정): 패널별 독립 보정 오차의 반대 조합이 pooled 평균 비율을 1.217로 밴드 밖 이동시키는데 비교 구간·사전 민감도·공통 끝점 전부 통과. → 단계 B2 신설 (ECD primary 수치 수락 envelope; 추세 역전 FAIL은 제외). 반례를 판정표 #36으로 고정, 대조군 #37.
+- Codex MAJOR: finalize 검사 (5)가 현재 계보 prefix만 봐서 절단된 승계본을 못 잡음 → 계보 승계 검증 추가 (이전 마감 manifest 바인딩 로그 바이트 전체로 시작하는지 대조; repo61 실해시 체인 + 절단 음성 테스트).
+- Codex MAJOR: 패키지 .qm이 sentinel만으로 통과 가능 → 번들 .qm 해시 = 전수 검증 카탈로그 해시 요구 (§6).
+- Codex MAJOR(문헌 풀): 현황 확인으로 기록 — 수치 primary 0건은 이미 내 결론과 동일, 확장 프로토콜은 동결 커밋에 포함 예정이라 명세 결함 아님.
+- Codex MINOR 2: trend_conform을 쌍 순서 flip으로 한정 (+sensitivity_flip 포함); findings에 note 필드.
+- Kiro CRITICAL: 사전 등록 전 비공식 측정 차단 요구 — 문서화된 잔여의 세 번째 재론, 기각.
+- Kiro HIGH: git url.*.insteadOf 재작성 미차단 → url_rewrite_problem (batch·finalize) 채택. §2.9 이탈 문언은 "기계 이탈 행"으로 한정 (문언 정합).
+- v61: 136,831 B, md5 1f044df9b4acb24d3ab62870b96e1e23. 판정표 39건 전부 통과. 단위 suite 실행 중.
+- r60 1차 발송은 패킷에 리뷰 프롬프트가 누락돼 무효 처리하고 재발송했다 (프롬프트 파일 전송 단계 누락; Codex 중단 후 프롬프트 포함 패킷 198,114 B로 재구성).
+- 단위 suite v61 코드: 75건 전부 통과 (exit 0, 최종 게이트). 판정표 39건 전부 통과.
+
+## r60 (v61 대상) → v62 (2026-10-24)
+- Codex CRITICAL 2: ① B2 분모가 인쇄값 단독이라 보고 구간 안쪽 허용 조합(586.21/485=1.2087)을 놓침 — 손계산 재검증 확정, 분모를 [M_min/(v+p/2), M_max/(v−p/2)]로 교정 + 판정표 #38 (PASS측)·#39/#40 (FAIL측 판별 쌍). ② 최초 계보 genesis 미정의 — previous_batch = 커밋 해시 또는 빈 값(genesis)으로 정의, 보고서 식별자 대안 삭제, 수명주기 문언 정합화 (Kiro HIGH와 같은 지점).
+- Codex MAJOR 4: G1 보고서 플랫폼별 맵 바인딩 (verify_g1_report에 platform_tag 선택 — verify_lock 패턴과 동일); 면적 게이트 임계는 부동소수점 (구현 확인 — 명세 문언만 교정); findings note 필수화 (기록·finalize 양쪽 거부) + §2.9 CLI 개요에 --criterion·--note 누락 교정; RFC 3161 §2.4.2 순서 규칙 (ordering 플래그 + accuracy 합, 부재 시 1초) — verify가 accuracy/ordering을 파싱하고 finalize가 token_order_established로 판정.
+- Codex MINOR 2: B2 bound 전용 교차 → calibration_unresolved 귀속; 판정 재현 세트를 §3에서 문헌 배치 앞으로 이동.
+- Kiro CRITICAL: §2.9 배타성 문장의 지시어 모호성 — 기계 이탈 한정으로 재작성 (코드와 정합, 문언 결함).
+- 판정표 42건·단위 79건 전부 통과 (exit 0). grain_cli md5 90b5710484ea79b98328eca6830b62bc. v62: 139,069 B, md5 0c425a9b7770154134ae89316948d4d8. r61 + 검증 라운드 9 진행 중.
+- 검증 라운드 9 보충: B2가 c["p"]를 무가드로 써서 precision 없는 행에서 크래시 (등록 경로는 load_registration이 선행 거부하나 judge 자체의 비대칭 결함) → stage B와 같은 `or 0.0` 가드 + 판정표 #41. 판정표 43건 통과.
+- 검증 라운드 10 (v62 대상): B2 분모·토큰 정보 파싱·G1 플랫폼 선택·findings note 게이트·genesis 전부 CONFIRMED. 단 2(d) "finalize 순서 거부가 batch_mode 조건으로 무력화" 주장은 현재 트리에서 재현 불가 — batch_mode 식별자는 repo 전수 grep에서 부재하고, 순서 거부는 L2506에서 무조건 refusals에 추가됨. 검증자 오류로 판정, 코드 변경 없음. 5(b) (식별자형 previous_batch 거부)는 v63 명세의 의도된 동작.
+- v63 코드: attempts 종결 체인 재설계 + attempts --previous-results, 토큰 등록 기본 accuracy, 절편 다패널 bound inexact 귀속 (판정표 #42/#43), paper_field_count. 픽스처 repo60/repo61을 verdict 체인으로 재구축 + DEVELOPMENT 면제 불가 픽스처 repo63 추가.

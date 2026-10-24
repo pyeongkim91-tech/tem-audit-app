@@ -1,0 +1,13 @@
+[INFO] kas.server.starting {"product":"KAS (Kiro Agent Server)","version":"0.66.58"}
+[INFO] Auth: --auth=acp-callback (host-mediated refresh via _kiro/auth/getAccessToken)
+[INFO] acp.content_collection.resolved {"enabled":true}
+[INFO] acp.remote_sessions.enabled {"endpoint":"https://app.kiro.dev"}
+[INFO] [KiroAgent] MCP subsystem initialized
+[ERROR] (node:87560) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"user","durationMs":1}
+[INFO] fs.workflow.recipes.readDir.ok {"system":"fs","tier":"cloud","durationMs":3}
+[INFO] fs.workflow.recipeCatalog.refreshShared.ok {"system":"fs","trigger":"startup","durationMs":5}
+FEATURE_SPEC_i18n_grain_v42.md:77: MEDIUM: Truncating the ledger identity to 16 SHA-256 hex characters permits a collision to make actions from a different run appear current and be applied silently. Store and compare the full SHA-256 digest (or reject IDs shorter than collision-resistant length).
+FEATURE_SPEC_i18n_grain_v42.md:37: HIGH: The exhaustive translation-sink registry omits QMenu title/action APIs despite §1.4 requiring menu labels to be translated, so menu text is either unimplementable under the fail-closed lint or can bypass its sink checks. Add QMenu/QMenuBar/QAction creation and title/action setter APIs to the sink registry and smoke inventory.
+FEATURE_SPEC_i18n_grain_v42.md:196: HIGH: The cross-PC gate compares only aggregate summaries, allowing materially different label maps and object-level segmentations to pass when their counts and moments happen to agree. Require deterministic label-map hashes or the G1 object-matching results for every PC pair.
