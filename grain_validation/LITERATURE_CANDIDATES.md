@@ -135,8 +135,11 @@ Conventions used in this file:
 - **Measurement method (quoted from the SI description):** "Figure S1: Estimation of
   average grain size of the as-prepared perovskite thin-films. Using ImageJ and a
   scale set to 1 µm, the average grain size was determined by dividing line length
-  by number of grains." — i.e., the linear-intercept method, directly comparable to
-  the module's ASTM E112 intercept cross-check.
+  by number of grains." — i.e., a segment-count intercept rule matching the
+  module's frozen estimand. Sampling details (line count, directions,
+  placement, fields, endpoint handling) are stated nowhere, so under spec
+  §4.1 this candidate is trend/secondary only, not a numeric primary
+  (methods check 2026-10-24).
 - **Trend value:** Four conditions, 256-635 nm range.
 - **Verified URL:** https://www.mdpi.com/2079-4991/12/19/3352
   SI: https://www.mdpi.com/article/10.3390/nano12193352/s1
@@ -260,10 +263,13 @@ Conventions used in this file:
    band and trend reproduction across the module's target size range. Only weakness:
    scale-bar presence still to be confirmed from the image itself.
 3. **Candidate 5 — Nanomaterials 2022 (SCPA).** Its SI documents a linear-intercept
-   measurement in ImageJ ("dividing line length by number of grains", scale set to
-   1 µm) — the one case that validates the module's ASTM E112 intercept cross-check
-   against a like-for-like literature definition, across four conditions
-   (256 / 317 / 510 / 635 nm).
+   counting rule in ImageJ ("dividing line length by number of grains", scale set
+   to 1 µm) — the counting rule matches the module's frozen intercept estimand and
+   anchors its definition. However, neither the SI nor the paper states line
+   count, directions, placement, fields, or endpoint handling (Fig. S1 is a
+   summary chart with no test lines drawn), so under spec §4.1 it is
+   **trend/secondary only, not a numeric primary** (methods check 2026-10-24).
+   Four conditions (256 / 317 / 510 / 635 nm), usable for trend validation.
 
 **Also run in batch 1:** Candidate 1 (RSC Advances 2016 flash evaporation) for
 trend/shape validation — Fig. 2g is a published average-size-vs-MAI-ratio curve over

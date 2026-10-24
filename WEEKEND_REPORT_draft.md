@@ -25,7 +25,7 @@
 
 - 스파이크 (E 구성): 12/12 PASS (설계 교체 근거).
 - 예비 G1 (리뷰 전 코드): 12/12 PASS (2026-10-24 06:32, 맥미니).
-- 정식 G1 (최종 동결 코드): [실행 후 기입]
+- 정식 G1: r66 무결 판정이 나면 그 코드로 확정. 현 단계 (v68): 맥미니 PASS 12/12 (아래 6절), VM 실행 중.
 
 ## 3. 문헌 검증 — 방법 확인 결과 (11건)
 
@@ -56,7 +56,35 @@
 
 ## 5. 산출물 위치
 
-- 명세: ~/workspace/tem-audit-app/FEATURE_SPEC_i18n_grain_v57.md (최신)
+- 명세: ~/workspace/tem-audit-app/FEATURE_SPEC_i18n_grain_v68.md (최신)
 - 리뷰 전 기록: ~/workspace/tem-audit-app/review_notes_spec_r1.md
 - 문헌: grain_validation/ (LITERATURE_CANDIDATES.md, EXPANSION_CANDIDATE_REGISTER.md, methods_check/METHODS_CHECK_batch1.md)
 - 코드: audit_app/grain_core.py, grain_cli.py, grain_reference.py; 테스트 tests/test_grain_units.py, test_grain_judge.py
+
+## 6. 2026-10-24 저녁 — 세션 일원화와 v58-v68
+
+- **세션 일원화 (사용자 지시 20:42)**: TEM 작업 창구를 이 세션으로 단일화. 오전에 다른 세션이 진행한 v60-v64 작업 (grain_view.py, G1 9/12 등)은 전부 디스크 원본으로 재검증한 뒤 인수했다.
+- r59-r62 (Codex·Kiro): pooled 비율 반례 → 단계 B2 신설 (r60), B2 분모 교정 (r61), attempts 종결 판정 체인 + paper_field_count (r63), 예비 등록 2-커밋 정의 (v64).
+- r63 Codex: MAJOR 2 — B2 hull 오류 (끊긴 도달 집합을 볼록 껍질로 판정) → branch-union 판정으로 교체; 무마커 전경 성분의 침묵 흡수 → step 3b fail-closed 도입 (v65).
+- r64: Codex CRITICAL (진단 게이트 45 nm와 primary 90 nm 사이에서만 발화하는 종료를 단계 A가 이미 처리한다는 명세 문장이 거짓) → diagnostic_failed 처분 + A2 캡; MAJOR (N=1 branch가 FAIL을 구제) → branch 보고 가능성 규칙. Kiro HIGH (sub-gate 성분들의 누적 흡수) → 합계 기준 (v66).
+- r65: Codex MAJOR 2는 규칙 변경 없이 명세 명시로 처분 (pooled 임계는 집계 개체군 기준; aggregation_unmatched는 연산자 재현이 대상). Kiro HIGH (흡수 오염) → 마스킹 채택 (v67).
+- **정정 보고 2건**: (1) 단위 테스트 "83건 통과"는 오류였다 — 3-인자 check() 호출이 스위트를 중간에 중단시켜 해당 검사가 실행된 적이 없었고, 캡슐형 테스트 도형도 능선 피크 때문에 스스로 시딩되고 있었다. 전부 고쳐 재실행 (84건). (2) VM GUI 스모크 통과 기록은 철회 — VM에는 libEGL이 없어 Qt 실행 자체가 불가했고, GUI 검증은 맥미니에서 수행 (GrainView 제외 E2E + MainWindow 스모크 통과).
+- **G1 프로브가 설계를 뒤집었다 (v68)**: v67 코드로 fixture를 돌리자 12개 중 4개가 unseeded_foreground로 종료. 해부 결과 그 성분은 폭 불균일 모집단에서 τ 아래로 떨어진 온전한 GT 결정립 셀 (55,822 px, DT 62.3 < τ 72.3). 세 라운드에 걸쳐 쌓은 종료·마스킹 처분은 정상 이미지를 거부하는 것이어서 폐기하고, 마커 없는 성분에 DT argmax 시드를 주는 component seeding으로 근본 교체했다. 함께 발견·수정한 것: fixture 무결과 시 판정 코드 크래시 (무결과 = 사유 기록 + G1 실패로 규정), FIXTURE_BASELINE의 플랫폼별 항목화 (PNG 바이트는 CPU 아키텍처 간 비휴대 — GT·경계·조건은 일치 실측).
+- **검증 (v68)**: 판정표 53 · 단위 84 전부 통과. **맥미니 G1 PASS 12/12** (플랫폼 항목 명시 생성 후). VM (linux-x86_64) 항목 재생성 + 판정 실행 중.
+- r66 (v68 + 구현 코드 첨부): Codex Sol · Kiro 실행 중.
+
+## 7. 2026-10-24-25 밤 — G1 프로브 이후와 r66
+
+- **G1 PASS (v68 코드)**: 맥미니 · VM 양 플랫폼 12/12. component seeding이 종료되던 fixture 4개를 전부 구했다.
+- **r66 (Codex NOT-READY: CRITICAL 2 · MAJOR 11 · MINOR 1 / Kiro CRITICAL 2 · HIGH 7)**: 문서만 보던 라운드와 달리 코드를 첨부하자 등록·finalize 기계의 미실행 경로에서 실결함이 나왔다. 대표: 마감 manifest가 자기 커밋 해시를 담는다는 순환 (등록 커밋의 출처를 attestation으로 단일화), 예비↔마감 동등성이 CSV 해시 대조뿐이던 것 (트리 대 트리 전이 강제로 교체), 원격 도달 가능성이 선언 원격과 무관하게 판정되던 것, finalize가 결과 트리를 커밋과 대조하지 않던 것, B2 소멸 규칙의 FAIL 후보 누락, trend 기록이 수치 flip과 혼선되던 것, 등록 열거형 미검증 (판정표 테스트 도우미의 잘못된 기본값이 캡을 우회하고 있었다). Kiro의 CRITICAL 1건은 리뷰 패킷에 grain_reference.py를 빠뜨린 내 누락이라 기각 (저장소에는 존재).
+- **v69 발행 + 전수 수정**: 판정표 57 · 단위 104 전부 통과 (git 결합부는 임시 repo로 직접 검증). 기준선은 v69 코드로 양 플랫폼 재생성 중, G1 재실행 중. r67 (Codex · Kiro) 실행 중.
+- 솔직한 잔여: 진단·배치·finalize의 명령 수준 실해피패스는 아직 없다 — §6 크로스 PC 게이트의 "판정 재현 세트"가 그 자리이며, 배치 1이 primary 부재로 시작 자체를 못 하는 동안에는 만들 대상 (실등록 패키지)이 없다. 등록 repo 원격 (GitHub vs 맥북 bare)과 묶어 월요일 결정 사항으로 남긴다.
+
+## 8. 2026-10-25 새벽 (r66-r68, G1 v70-v71, 자체 발견 결함)
+
+- r66 (v68 대상): Codex NOT-READY (CRITICAL 2·MAJOR 11·MINOR 1), Kiro CRITICAL 2·HIGH 7. 등록 attestation 자기참조, 마감 전이 트리 대조, 원격 도달 가능성 결합, B2 소멸 분기, enum 검증 등 17건 채택·구현 → v69. 판정표 57·단위 104.
+- v69 G1: VM PASS. 맥미니 FAIL — fixture는 통과했으나 내장 단위 스위트가 macOS에서 4건 실패. 원인은 git 경로의 /var 심볼릭 링크 경계 (rev-parse 실경로와 호출자 경로의 relpath 불일치). realpath 정본화로 수정, 맥미니 스위트 전수 통과. **크로스 플랫폼 실행이 실제로 결함을 잡은 사례.**
+- r67 (v69 대상): Codex NOT-READY (CRITICAL 3 — B2 풀링 소멸 상태 누락, 진단의 예비 커밋 결합 부재, 후보 등록부 부재 허용), Kiro CRITICAL 1·HIGH 4. 전수 검증 후 13건 채택·구현 → v70. 행 수준 입력 이탈 분리 (load 4-tuple), 진단 트리 결합, 트리 양방향 대조 + labels.tif 실독, 도달 가능성 prune fetch 포함. 판정표 59·단위 117.
+- r68 (v70 대상): Codex NOT-READY (CRITICAL 2 — TSA "Accuracy: unspecified"를 0초로 파싱하던 결함, NaN 보고 SD가 단계 D를 우회해 INCONCLUSIVE를 PASS로 바꾸던 실증 사례), Kiro HIGH 3. → v71. 풀링 보고 하한의 조건 수준 판정 (N=20+20 풀링 보고 가능), 행 이탈 분리 완성, 인벤토리 완결성, 등록부 내용 계약, panel_bbox 검증, 섭동 정규화 패널별화 포함. 판정표 61·단위 126.
+- **자체 발견 (리뷰어 아님)**: v69의 run_id 공식 변경 (JSON 목록 → 연결 해시)이 GUI의 재계산 함수에 반영되지 않아, Grain 탭이 CLI 실행을 전부 stale로 거부하던 결함. 어느 리뷰 채널도 잡지 못했고, GUI E2E를 재실행하는 과정에서 드러났다. 공식 통일 + 단위 테스트 고정 + 맥미니 GUI E2E 재실행 통과 (제외 62→61, stale 원장 fail-closed).
+- G1 v70: VM PASS (12/12 + 두 스위트). v71 기준선 재생성·양 플랫폼 G1·r69는 진행 중.

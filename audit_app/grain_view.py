@@ -1,0 +1,432 @@
+"""Grain tab (feature spec sections 2.3/2.5): single-image grain-size
+analysis with the audit transplant.
+
+The analysis itself is the frozen CLI path
+(``grain_cli._run_analyze_with_scale``), so the GUI produces exactly
+the CLI artifacts (summary.json, labels.tif, grains.csv, content-derived
+run_id). On top of that this view implements the section 2.5 audit
+contract: a risk-ranked review list (flags and sort key frozen by the
+spec), an exclude-only ledger bound to the run_id (stale ledgers are
+refused), and ECD-only recomputation -- the intercept block is never
+recomputed, and the original summary.json is preserved untouched
+(the audited blocks go to summary_audited.json).
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import math
+import os
+
+import numpy as np
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QImage, QPixmap
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
+    QSpinBox,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from audit_app import grain_cli as cli
+from audit_app import grain_core as gc
+
+ACTIONS_FILENAME = "review_actions_grain.csv"
+ACTION_COLUMNS = ["run_id", "image_key", "grain_label", "action",
+                  "reason", "review_actor"]
+
+
+# ----------------------------------------------------------------------
+# pure helpers (unit-tested headlessly)
+
+def parse_flags(text: str) -> list[str]:
+    return [t for t in (text or "").split(";") if t]
+
+
+def risk_sort_key(grain: dict, median: float | None) -> tuple:
+    """Spec 2.5 ranking: flag count desc, |log2(ECD/median)| desc
+    (0 when the grain carries no ECD flag), solidity asc, label asc."""
+    flags = grain["flags"]
+    dev = 0.0
+    if median and ("large" in flags or "small" in flags) \
+            and grain["ecd_nm"]:
+        dev = abs(math.log2(grain["ecd_nm"] / median))
+    sol = grain["solidity"]
+    return (-len(flags), -dev, sol if sol is not None else 1.0,
+            grain["grain_label"])
+
+
+def ranked_grains(grain_rows: list[dict]) -> list[dict]:
+    """Review population = the border_excluded gate-passed snapshot
+    (used and not border-touching), ranked by the frozen key. The
+    snapshot is taken before any audit exclusion is applied."""
+    pop = [g for g in grain_rows if g["used"] and not g["touches_border"]]
+    ecds = sorted(g["ecd_nm"] for g in pop if g["ecd_nm"] is not None)
+    median = float(np.median(ecds)) if ecds else None
+    return sorted(pop, key=lambda g: risk_sort_key(g, median))
+
+
+def recompute_ecd_blocks(grain_rows: list[dict],
+                         excluded: set[int]) -> dict:
+    """ECD blocks before/after applying the exclude ledger, for both
+    populations. Only ECD is recomputed (spec 2.5); the caller keeps
+    the intercept block from the original summary."""
+    def block(rows):
+        areas = [math.pi * (g["ecd_nm"] / 2.0) ** 2 for g in rows
+                 if g["ecd_nm"] is not None]
+        return gc._ecd_block(areas)
+
+    out = {}
+    for pop_name, keep in (
+            ("border_excluded", lambda g: g["used"]
+             and not g["touches_border"]),
+            ("border_included", lambda g: g["used"])):
+        pre = [g for g in grain_rows if keep(g)]
+        post = [g for g in pre if g["grain_label"] not in excluded]
+        out[pop_name] = {"pre": block(pre), "post": block(post)}
+    return out
+
+
+def expected_run_id(summary: dict) -> str:
+    """Recompute the content-derived run_id from a summary's recorded
+    components (spec 2.5); a ledger whose run_id differs is stale.
+    The formula is the section 2.3 one the CLI writes with: SHA-256
+    over the plain ASCII concatenation of the six component hashes
+    (an earlier JSON-list form here disagreed with the CLI and made
+    every run look stale)."""
+    return gc.sha256_hex("".join([
+        summary["image"]["sha256"], summary["roi"]["file_sha256"],
+        summary["calibration"]["effective_hash"],
+        summary["experiment_identity"]["config_hash"],
+        summary["experiment_identity"]["core_set_hash"],
+        summary["labels_sha256"]]).encode("ascii"))
+
+
+def load_actions(path: str) -> list[dict]:
+    if not os.path.isfile(path):
+        return []
+    with open(path, newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def excluded_labels(actions: list[dict], run_id: str) -> set[int]:
+    return {int(a["grain_label"]) for a in actions
+            if a["run_id"] == run_id and a["action"] == "exclude"}
+
+
+# ----------------------------------------------------------------------
+
+class GrainView(QWidget):
+    """Grain analysis + audit page."""
+
+    run_loaded = Signal(str)
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.summary: dict | None = None
+        self.grain_rows: list[dict] = []
+        self.run_dir: str = ""
+        self._build_ui()
+
+    # ------------------------------------------------------------ UI --
+
+    def _build_ui(self) -> None:
+        root = QVBoxLayout(self)
+
+        form = QFormLayout()
+        self.image_edit = QLineEdit()
+        browse_img = QPushButton("찾기…")
+        browse_img.clicked.connect(self._browse_image)
+        row = QHBoxLayout()
+        row.addWidget(self.image_edit, 1)
+        row.addWidget(browse_img)
+        form.addRow("이미지", row)
+
+        self.cal_edit = QLineEdit()
+        browse_cal = QPushButton("찾기…")
+        browse_cal.clicked.connect(self._browse_cal)
+        row = QHBoxLayout()
+        row.addWidget(self.cal_edit, 1)
+        row.addWidget(browse_cal)
+        form.addRow("캘리브레이션 sidecar (.cal.json)", row)
+
+        self.roi_edit = QLineEdit()
+        browse_roi = QPushButton("찾기…")
+        browse_roi.clicked.connect(self._browse_roi)
+        row = QHBoxLayout()
+        row.addWidget(self.roi_edit, 1)
+        row.addWidget(browse_roi)
+        form.addRow("ROI 입력 (.roi.json)", row)
+
+        self.out_edit = QLineEdit()
+        browse_out = QPushButton("찾기…")
+        browse_out.clicked.connect(self._browse_out)
+        row = QHBoxLayout()
+        row.addWidget(self.out_edit, 1)
+        row.addWidget(browse_out)
+        form.addRow("결과 디렉터리", row)
+        root.addLayout(form)
+
+        self.run_btn = QPushButton("분석 실행")
+        self.run_btn.clicked.connect(self._run_analysis)
+        root.addWidget(self.run_btn)
+
+        self.stats_label = QLabel("아직 분석 결과가 없습니다.")
+        self.stats_label.setWordWrap(True)
+        root.addWidget(self.stats_label)
+
+        self.overlay_label = QLabel()
+        self.overlay_label.setAlignment(Qt.AlignCenter)
+        root.addWidget(self.overlay_label, 1)
+
+        root.addWidget(QLabel(
+            "감사 목록 (위험도 순 — 플래그: large / small / low_solidity). "
+            "제외는 ECD 통계에만 적용되며 L̄는 재계산하지 않습니다."))
+        self.table = QTableWidget(0, 7)
+        self.table.setHorizontalHeaderLabels(
+            ["grain", "ECD (nm)", "solidity", "flags", "제외", "사유",
+             "검토자"])
+        root.addWidget(self.table, 2)
+
+        self.save_btn = QPushButton("감사 액션 저장 + ECD 재계산")
+        self.save_btn.clicked.connect(self._save_actions)
+        root.addWidget(self.save_btn)
+
+    # -------------------------------------------------------- browse --
+
+    def _browse(self, edit: QLineEdit, caption: str) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, caption)
+        if path:
+            edit.setText(path)
+
+    def _browse_image(self) -> None:
+        self._browse(self.image_edit, "이미지 선택")
+        img = self.image_edit.text()
+        if img and not self.cal_edit.text() \
+                and os.path.isfile(img + ".cal.json"):
+            self.cal_edit.setText(img + ".cal.json")
+
+    def _browse_cal(self) -> None:
+        self._browse(self.cal_edit, "캘리브레이션 sidecar 선택")
+
+    def _browse_roi(self) -> None:
+        self._browse(self.roi_edit, "ROI 입력 선택")
+
+    def _browse_out(self) -> None:
+        path = QFileDialog.getExistingDirectory(self, "결과 디렉터리 선택")
+        if path:
+            self.out_edit.setText(path)
+
+    # ----------------------------------------------------------- run --
+
+    def _run_analysis(self) -> None:
+        image = self.image_edit.text().strip()
+        cal = self.cal_edit.text().strip()
+        roi = self.roi_edit.text().strip()
+        out = self.out_edit.text().strip()
+        if not all([image, cal, roi, out]):
+            QMessageBox.warning(self, "입력 부족",
+                                "이미지·캘리브레이션·ROI·결과 디렉터리를 "
+                                "모두 지정해야 합니다.")
+            return
+        try:
+            cal_doc = cli._load_json(cal)
+            image_sha = gc.file_sha256(image)
+            gray = gc.load_image_gray(image)
+            height, width = gray.shape
+            nm_per_px, _u, _m, _b = gc.compute_calibration(
+                cal_doc, image_sha, width, height)
+            cfg = gc.default_config()
+            code, summary, _res = cli._run_analyze_with_scale(
+                image, cal, roi, cfg, nm_per_px, out, primary=True)
+        except gc.GrainError as e:
+            QMessageBox.critical(self, "분석 거부",
+                                 f"{e.code}: {e.message}")
+            return
+        except Exception as e:  # hard errors surface, never silently
+            QMessageBox.critical(self, "분석 오류", str(e))
+            return
+        self.load_run(out)
+        if code != 0:
+            self.stats_label.setText(
+                self.stats_label.text()
+                + "  [경고: 일부 통계 블록이 무검출/부족 상태입니다]")
+
+    # ---------------------------------------------------------- load --
+
+    def load_run(self, run_dir: str) -> None:
+        summary_path = os.path.join(run_dir, "summary.json")
+        grains_path = os.path.join(run_dir, "grains.csv")
+        if not os.path.isfile(summary_path) \
+                or not os.path.isfile(grains_path):
+            QMessageBox.warning(self, "불러오기 실패",
+                                "summary.json / grains.csv가 없습니다.")
+            return
+        with open(summary_path, encoding="utf-8") as f:
+            summary = json.load(f)
+        if expected_run_id(summary) != summary.get("run_id"):
+            QMessageBox.critical(
+                self, "stale 실행",
+                "summary의 run_id가 기록된 구성 요소에서 재계산한 값과 "
+                "다릅니다. 이 실행은 신뢰할 수 없어 불러오지 않습니다.")
+            return
+        rows = []
+        with open(grains_path, newline="", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                rows.append({
+                    "grain_label": int(r["grain_label"]),
+                    "ecd_nm": float(r["ecd_nm"]),
+                    "solidity": float(r["solidity"])
+                    if r["solidity"] else None,
+                    "touches_border": r["touches_border"] == "True",
+                    "used": r["used"] == "True",
+                    "flags": parse_flags(r["risk_flags"]),
+                })
+        self.summary = summary
+        self.grain_rows = rows
+        self.run_dir = run_dir
+        actions = load_actions(os.path.join(run_dir, ACTIONS_FILENAME))
+        stale = [a for a in actions
+                 if a["run_id"] != summary["run_id"]]
+        if stale:
+            QMessageBox.critical(
+                self, "stale 감사 원장",
+                "원장에 현재 run_id와 다른 액션이 있습니다. 원장을 "
+                "적용하지 않습니다 (fail-closed).")
+            actions = []
+        excluded = excluded_labels(actions, summary["run_id"])
+        self._fill_table(excluded, actions)
+        self._refresh_stats(excluded)
+        self._render_overlay(run_dir)
+        self.run_loaded.emit(run_dir)
+
+    def _fill_table(self, excluded: set[int],
+                    actions: list[dict]) -> None:
+        by_label = {a["grain_label"]: a for a in actions
+                    if a["action"] == "exclude"}
+        ranked = ranked_grains(self.grain_rows)
+        flagged = [g for g in ranked if g["flags"]] or ranked
+        self.table.setRowCount(len(flagged))
+        for i, g in enumerate(flagged):
+            lab = QTableWidgetItem(str(g["grain_label"]))
+            lab.setData(Qt.UserRole, g["grain_label"])
+            self.table.setItem(i, 0, lab)
+            self.table.setItem(i, 1, QTableWidgetItem(
+                f"{g['ecd_nm']:.1f}"))
+            self.table.setItem(i, 2, QTableWidgetItem(
+                f"{g['solidity']:.3f}" if g["solidity"] is not None
+                else ""))
+            self.table.setItem(i, 3, QTableWidgetItem(
+                ";".join(g["flags"])))
+            chk = QCheckBox()
+            prev = by_label.get(str(g["grain_label"]))
+            chk.setChecked(g["grain_label"] in excluded)
+            self.table.setCellWidget(i, 4, chk)
+            self.table.setItem(i, 5, QTableWidgetItem(
+                prev["reason"] if prev else ""))
+            self.table.setItem(i, 6, QTableWidgetItem(
+                prev["review_actor"] if prev else ""))
+
+    def _refresh_stats(self, excluded: set[int]) -> None:
+        s = self.summary
+        blocks = recompute_ecd_blocks(self.grain_rows, excluded)
+        def fmt(name, b):
+            if b["status"] != "ok":
+                return f"{name}: {b['status']} (N={b['N']})"
+            return (f"{name}: N={b['N']}, mean={b['mean']:.1f} nm, "
+                    f"median={b['median']:.1f} nm, sd={b['sd']:.1f} nm")
+        lines = [
+            f"run_id: {s['run_id'][:16]}…  "
+            f"groove 면적 분율: {s['groove_area_fraction']:.3f}  "
+            f"제외된 grain: {len(excluded)}개",
+            fmt("ECD border_excluded (감사 전)",
+                blocks["border_excluded"]["pre"]),
+            fmt("ECD border_excluded (감사 후)",
+                blocks["border_excluded"]["post"]),
+            fmt("ECD border_included (감사 후)",
+                blocks["border_included"]["post"]),
+        ]
+        lb = s["lbar"]
+        if lb["status"] == "ok":
+            lines.append(f"L̄ (재계산하지 않음): {lb['lbar_nm']:.1f} nm "
+                         f"(segments {lb['segment_total']})")
+        else:
+            lines.append(f"L̄: {lb['status']}")
+        self.stats_label.setText("\n".join(lines))
+
+    def _render_overlay(self, run_dir: str) -> None:
+        labels_path = os.path.join(run_dir, "labels.tif")
+        if not os.path.isfile(labels_path):
+            return
+        try:
+            import tifffile
+            labels = tifffile.imread(labels_path)
+        except Exception:
+            return
+        rng = np.random.default_rng(20261024)
+        palette = rng.integers(40, 255, size=(4096, 3), dtype=np.uint8)
+        palette[0] = (0, 0, 0)
+        rgb = palette[labels.astype(np.int64) % 4096]
+        h, w, _ = rgb.shape
+        img = QImage(rgb.data, w, h, 3 * w, QImage.Format_RGB888)
+        pix = QPixmap.fromImage(img.copy())
+        self.overlay_label.setPixmap(pix.scaled(
+            640, 480, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+
+    # ---------------------------------------------------------- save --
+
+    def _save_actions(self) -> None:
+        if not self.summary or not self.run_dir:
+            QMessageBox.warning(self, "저장 불가",
+                                "먼저 분석 결과를 불러오세요.")
+            return
+        actions = []
+        for i in range(self.table.rowCount()):
+            chk = self.table.cellWidget(i, 4)
+            if not (chk and chk.isChecked()):
+                continue
+            label_item = self.table.item(i, 0)
+            reason_item = self.table.item(i, 5)
+            actor_item = self.table.item(i, 6)
+            actions.append({
+                "run_id": self.summary["run_id"],
+                "image_key": self.summary["image"]["path"],
+                "grain_label": label_item.data(Qt.UserRole),
+                "action": "exclude",
+                "reason": reason_item.text() if reason_item else "",
+                "review_actor": actor_item.text() if actor_item else "",
+            })
+        path = os.path.join(self.run_dir, ACTIONS_FILENAME)
+        with open(path, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=ACTION_COLUMNS)
+            w.writeheader()
+            w.writerows(actions)
+        excluded = {a["grain_label"] for a in actions}
+        blocks = recompute_ecd_blocks(self.grain_rows, excluded)
+        audited = dict(self.summary)
+        audited["audit"] = {
+            "pre": self.summary["ecd"],
+            "post": {k: v["post"] for k, v in blocks.items()},
+            "n_excluded": len(excluded),
+            "excluded_labels": sorted(excluded),
+        }
+        with open(os.path.join(self.run_dir, "summary_audited.json"),
+                  "w", encoding="utf-8") as f:
+            json.dump(audited, f, ensure_ascii=False, indent=2)
+        self._refresh_stats(excluded)
+        QMessageBox.information(
+            self, "저장 완료",
+            f"감사 액션 {len(actions)}건을 저장하고 ECD를 재계산했습니다 "
+            f"(원본 summary.json은 보존됩니다).")

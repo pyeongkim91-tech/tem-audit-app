@@ -1,0 +1,2 @@
+/spike/g1_baseline_run/fixtures/g1_600nm_1.0nmpx_s42.boundary.tif filter=lfs diff=lfs merge=lfs -text
+/spike/g1_baseline_run/fixtures/g1_600nm_1.0nmpx_s42.gt.tif filter=lfs diff=lfs merge=lfs -text

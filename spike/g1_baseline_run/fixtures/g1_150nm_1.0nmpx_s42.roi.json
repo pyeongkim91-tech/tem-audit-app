@@ -1,0 +1,13 @@
+{
+ "annotation_free_confirmed": true,
+ "annotation_strip_bbox": null,
+ "eligibility": {
+  "full_coverage": true,
+  "grooves_continuous": true
+ },
+ "image_height": 1024,
+ "image_sha256": "37af919495a2c822a4648a7fd5216fb56083f5cdedae6854073c01b07ed21860",
+ "image_width": 1024,
+ "modality": "SE-SEM-top-view",
+ "roi": null
+}

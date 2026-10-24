@@ -1,0 +1,415 @@
+{
+ "audit": {
+  "n_excluded": 0,
+  "post": {
+   "border_excluded": {
+    "N": 32,
+    "mean": 254.77421591548654,
+    "median": 272.4954351133093,
+    "sd": 64.74095874273442,
+    "status": "ok"
+   },
+   "border_included": {
+    "N": 55,
+    "mean": 267.6463509610512,
+    "median": 282.7597517534003,
+    "sd": 68.1989078351376,
+    "status": "ok"
+   }
+  },
+  "pre": {
+   "border_excluded": {
+    "N": 32,
+    "mean": 254.77421591548654,
+    "median": 272.4954351133093,
+    "sd": 64.74095874273442,
+    "status": "ok"
+   },
+   "border_included": {
+    "N": 55,
+    "mean": 267.6463509610512,
+    "median": 282.7597517534003,
+    "sd": 68.1989078351376,
+    "status": "ok"
+   }
+  }
+ },
+ "calibration": {
+  "bar_px": null,
+  "effective_hash": "149a1466a27841cbcaccd1e0df4a26edf069f53602aa35aaff202c3a7c3756fc",
+  "file_sha256": "aa217b71a2cca743ca664c733e17fa528a3eee4039526ec83852b81ade090bf4",
+  "method": "direct",
+  "nm_per_px": 1.0,
+  "u": 0.01
+ },
+ "config": {
+  "bg_sigma_frac": 0.08,
+  "core_tau_frac": 0.35,
+  "d_expected_nm": 300.0,
+  "gate_frac": 0.3,
+  "peak_min_distance": 3,
+  "prior_upper_nm": 2000.0,
+  "smooth_sigma_px": 1.5,
+  "watershed_compactness": 0.001
+ },
+ "ecd": {
+  "border_excluded": {
+   "N": 32,
+   "mean": 254.77421591548654,
+   "median": 272.4954351133093,
+   "sd": 64.74095874273442,
+   "status": "ok"
+  },
+  "border_included": {
+   "N": 55,
+   "mean": 267.6463509610512,
+   "median": 282.7597517534003,
+   "sd": 68.1989078351376,
+   "status": "ok"
+  }
+ },
+ "experiment_identity": {
+  "config_hash": "ede5dbdc98afd42d49a90d14946a7fda08e0c2a8f3fbf6b7bf7f2b47d93b4771",
+  "core_set": {
+   "audit_app/__init__.py": "e26dd416fd0bcc9ac8668102e6bd7563e35cb389ad3d30dd14a9594695930b77",
+   "audit_app/grain_cli.py": "2e4b242c1f2b8fd596365453625fde983391e5829263a95d1a3f9ef17f904cd1",
+   "audit_app/grain_core.py": "2829e10a2d9723c4769887b88ceb2f34b4372eb9a3b2f277b419eace61830869",
+   "audit_app/grain_reference.py": "53364ced4bb604221e7b57f8c5cb4e6223ec53ff53418ef65c02268a793db9cb"
+  },
+  "core_set_hash": "2d3e813a06a6b4b74595b6b3c0f9af65fc6288344bd8d3bce41664f1cd1078c2",
+  "libraries": {
+   "Pillow": "13.0.0",
+   "imageio": "2.38.1",
+   "numpy": "2.5.4",
+   "scikit-image": "0.26.0",
+   "scipy": "1.18.1",
+   "tifffile": "2026.10.15"
+  },
+  "runtime": {
+   "hostname": "htch-runtime",
+   "implementation": "CPython",
+   "platform_tag": "linux-x86_64",
+   "python": "3.12.3"
+  }
+ },
+ "grains": [
+  {
+   "ecd_nm": 387.4828429676079,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 320.78333305511853,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 184.86487665383194,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 195.29110917550003,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 291.9341743722253,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 286.6371828326104,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 295.3035326895215,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 51.38773020654568,
+   "touches_border": false,
+   "used": false
+  },
+  {
+   "ecd_nm": 279.7970811991902,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 208.6464312516271,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 304.82740811027384,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 182.354591907767,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 434.2955367015508,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 147.73581920390924,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 289.77822764111994,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 308.96579361957544,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 308.2561714282217,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 209.2101397872865,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 218.6203696599851,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 298.31280813966856,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 175.9475668791437,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 2.763953195770684,
+   "touches_border": false,
+   "used": false
+  },
+  {
+   "ecd_nm": 237.3059456147096,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 299.1439367973575,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 353.2637835069882,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 264.9289148121168,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 234.59434366930648,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 165.959988646996,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 296.5298011320453,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 229.14155525741864,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 365.5983327741087,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 148.6936605720839,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 156.6497550131528,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 182.76956173190254,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 298.9991883493657,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 282.7597517534003,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 216.68405906216051,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 342.80634512858904,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 299.2673433841656,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 309.7806715834434,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 339.58214371064764,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 222.31360598934293,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 365.7445735058357,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 391.81250412385776,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 289.05013220118303,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 67.24988373892774,
+   "touches_border": false,
+   "used": false
+  },
+  {
+   "ecd_nm": 273.74766966119137,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 302.22241018936097,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 250.9927213972676,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 354.8604478571782,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 271.24320056542734,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 291.6570944520491,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 203.2680409365938,
+   "touches_border": false,
+   "used": true
+  },
+  {
+   "ecd_nm": 217.15363174216427,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 146.6285202557741,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 237.2603353951752,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 315.94415181751987,
+   "touches_border": true,
+   "used": true
+  },
+  {
+   "ecd_nm": 233.14618299220248,
+   "touches_border": true,
+   "used": true
+  }
+ ],
+ "groove_area_fraction": 0.04280531222131391,
+ "image": {
+  "height": 1856,
+  "path": "g1_300nm_1.0nmpx_s43.png",
+  "sha256": "5241f51653afdeb116ebe3434f580904b9ba7334e10c553e5a89678362ceb650",
+  "width": 1856
+ },
+ "labels_sha256": "53402539ae43393f02d1356a775df5b811cae2d1c987bde8f23b3455b5863c8e",
+ "lbar": {
+  "lbar_nm": 203.3972602739726,
+  "line_count": 16,
+  "line_length_total": 29696.0,
+  "segment_total": 146,
+  "status": "ok"
+ },
+ "n_all": 58,
+ "operating_range": "in_range",
+ "roi": {
+  "file_sha256": "21e6c9f69fd1eecca8c78c53893e5743a41f22dcfd3327ef3e6f3c0cee135a4f",
+  "rect": [
+   0,
+   0,
+   1856,
+   1856
+  ]
+ },
+ "run_id": "d4be8b79e2e81208ae06bc0ce2846e81fadb3423c39656f0e098abfd258222bf",
+ "status": "ok"
+}

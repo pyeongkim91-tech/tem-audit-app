@@ -169,9 +169,26 @@ rc = subprocess.run([sys.executable, "-m", "audit_app.grain_cli", "analyze",
                      "--roi", roi_path, "--out", out_ok],
                     capture_output=True, text=True,
                     cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-check("analyze valid input exits 0/2 and writes summary",
-      rc.returncode in (0, 2)
-      and os.path.isfile(os.path.join(out_ok, "summary.json")))
+# the exit-code contract is exact, not a disjunction (r68): 0 iff
+# the recorded analysis status is ok, else 2 -- and this fixture's
+# status is pinned
+_summ_ok = json.load(open(os.path.join(out_ok, "summary.json")))
+check("analyze exit code matches the recorded status exactly",
+      rc.returncode == (0 if _summ_ok["status"] == "ok" else 2)
+      and _summ_ok["status"] == "partial")  # few-grain field: ECD
+      # insufficient, intercept ok -- the pinned fixture outcome
+# run_id is the section 2.3 concatenation formula over the six
+# recorded component hashes (the GUI recomputes it the same way to
+# detect stale ledgers -- the two must never drift apart again)
+import hashlib as _hl
+_expect_rid = _hl.sha256("".join([
+    _summ_ok["image"]["sha256"], _summ_ok["roi"]["file_sha256"],
+    _summ_ok["calibration"]["effective_hash"],
+    _summ_ok["experiment_identity"]["config_hash"],
+    _summ_ok["experiment_identity"]["core_set_hash"],
+    _summ_ok["labels_sha256"]]).encode("ascii")).hexdigest()
+check("summary run_id follows the section 2.3 formula",
+      _summ_ok["run_id"] == _expect_rid)
 
 # finalize on an unusable registration package: a DEVELOPMENT record
 # or a clean error exit 1 — never a traceback (spec 2.9)
@@ -229,7 +246,7 @@ pkg_a = _write_pkg("pkg_excl_ok", [
     _blank_row(condition_id="C1"),
     _blank_row(condition_id="C2"),
 ])
-_rows, _man, probs_a = cli.load_registration(pkg_a, phase="preliminary")
+_rows, _man, probs_a, _ri = cli.load_registration(pkg_a, phase="preliminary")
 check("v51 excluded rows: blank keys do not collide",
       not any("duplicate" in p for p in probs_a))
 
@@ -237,7 +254,7 @@ pkg_b = _write_pkg("pkg_excl_dup", [
     _blank_row(condition_id="C1"),
     _blank_row(condition_id="C1"),
 ])
-_rows, _man, probs_b = cli.load_registration(pkg_b, phase="preliminary")
+_rows, _man, probs_b, _ri = cli.load_registration(pkg_b, phase="preliminary")
 check("v51 excluded condition with two rows is refused",
       any("exactly one ledger row" in p for p in probs_b))
 
@@ -245,7 +262,7 @@ pkg_c = _write_pkg("pkg_no_aspect", [
     _blank_row(condition_id="C1", role="secondary", panel_id="F1",
                image_path="missing.tif", image_sha256="0" * 64),
 ])
-_rows, _man, probs_c = cli.load_registration(pkg_c, phase="preliminary")
+_rows, _man, probs_c, _ri = cli.load_registration(pkg_c, phase="preliminary")
 check("v51 measured row without pixel_aspect is refused",
       any("pixel_aspect" in p for p in probs_c))
 
@@ -365,7 +382,7 @@ pkg_d = _write_pkg("pkg_digi_primary", [
                reported_source="digitized", reported_value="500",
                reported_precision="40", digitization_uncertainty_nm="20"),
 ])
-_rows, _man, probs_d = cli.load_registration(pkg_d, phase="preliminary")
+_rows, _man, probs_d, _ri = cli.load_registration(pkg_d, phase="preliminary")
 check("v58 digitized value on a primary row is refused",
       any("secondary-only" in p for p in probs_d))
 pkg_e = _write_pkg("pkg_digi_badunc", [
@@ -374,7 +391,7 @@ pkg_e = _write_pkg("pkg_digi_badunc", [
                reported_source="digitized", reported_value="500",
                reported_precision="40", digitization_uncertainty_nm=""),
 ])
-_rows, _man, probs_e = cli.load_registration(pkg_e, phase="preliminary")
+_rows, _man, probs_e, _ri = cli.load_registration(pkg_e, phase="preliminary")
 check("v58 digitized row without uncertainty is refused",
       any("digitization_uncertainty_nm" in p for p in probs_e))
 pkg_f = _write_pkg("pkg_digi_badprec", [
@@ -383,7 +400,7 @@ pkg_f = _write_pkg("pkg_digi_badprec", [
                reported_source="digitized", reported_value="500",
                reported_precision="99", digitization_uncertainty_nm="20"),
 ])
-_rows, _man, probs_f = cli.load_registration(pkg_f, phase="preliminary")
+_rows, _man, probs_f, _ri = cli.load_registration(pkg_f, phase="preliminary")
 check("v58 digitized precision must equal 2x uncertainty",
       any("2x digitization uncertainty" in p for p in probs_f))
 
@@ -617,7 +634,7 @@ cli.append_attempt(_log63, {"kind": "diagnostic",
 _man63 = {"attempts_log_sha256": gc.file_sha256(_log63),
           "preliminary_commit": "P_NEW2"}
 _orig_reach63 = cli.git_commit_reachable_from_remote
-cli.git_commit_reachable_from_remote = lambda repo, c: True
+cli.git_commit_reachable_from_remote = lambda repo, c, _u=None: True
 try:
     _prob63 = cli.attempts_log_problem(_log63, _man63, _pkg63, _repo63)
 finally:
@@ -718,7 +735,7 @@ _repo = os.path.join(tmp, "regrepo")
 _sp.run(["git", "init", "-q", _repo], check=True)
 _reg = os.path.join(_repo, "candidate_register.csv")
 with open(_reg, "w", encoding="utf-8") as f:
-    f.write("paper_id,decision\nPX,include\n")
+    f.write("candidate,status,reason\nPX,include,documented estimator\n")
 _sp.run(["git", "-C", _repo, "add", "-A"], check=True)
 _sp.run(["git", "-C", _repo, "-c", "user.email=t@t", "-c", "user.name=t",
          "commit", "-qm", "prelim"], check=True)
@@ -727,7 +744,7 @@ _prelim = _sp.run(["git", "-C", _repo, "rev-parse", "HEAD"],
 check("v53 register matching the preliminary commit is clean",
       cli.candidate_register_problem(_repo, _repo, _prelim, _prelim) is None)
 with open(_reg, "a", encoding="utf-8") as f:
-    f.write("PY,exclude\n")
+    f.write("PY,exclude,no scale bar\n")
 check("v53 register edited after preliminary is a problem",
       cli.candidate_register_problem(_repo, _repo, _prelim, _prelim) is not None)
 _sp.run(["git", "-C", _repo, "add", "-A"], check=True)
@@ -780,7 +797,7 @@ with open(os.path.join(_pkg54, "diagnostics.json"), "w", encoding="utf-8") as _f
 _man54 = {"preliminary_commit": "P1",
           "attempts_log_sha256": gc.file_sha256(_log)}
 _orig_reach = cli.git_commit_reachable_from_remote
-cli.git_commit_reachable_from_remote = lambda repo, c: True
+cli.git_commit_reachable_from_remote = lambda repo, c, _u=None: True
 try:
     check("v54 attempts log accepts bound log with abandonment recorded",
           cli.attempts_log_problem(_log, _man54, _pkg54, "repo") is not None)  # diag hash differs
@@ -805,6 +822,508 @@ finally:
     cli.git_commit_reachable_from_remote = _orig_reach
 check("v54 env lock hash is deterministic",
       cli.env_lock_hash() == cli.env_lock_hash() and len(cli.env_lock_hash()) == 64)
+
+# v68 component seeding (root fix for the Codex r63 unseeded class):
+# a foreground component whose DT peak stays below tau receives no
+# tau-core, but it is still a groove-bounded domain and must be
+# seeded with its DT argmax rather than absorbed by neighbours (the
+# v65-v67 fail-closed/masking fences rejected whole GT cells in the
+# G1 fixtures). The field's eight r=100 disks set the peak median
+# ~100, so tau ~ 35; an isolated r=25 disk in the central void (DT
+# peak 25 < tau) must appear as its own label, as must an r=15 disk
+# (sub-gate: labelled, but excluded from the gated populations).
+def _disk_field(extra=None):
+    img = np.full((900, 900), 0.45)
+    yy2, xx2 = np.mgrid[0:900, 0:900]
+    for cy, cx in [(180, 180), (180, 450), (180, 720), (450, 180),
+                   (450, 720), (720, 180), (720, 450), (720, 720)]:
+        img[(yy2 - cy) ** 2 + (xx2 - cx) ** 2 <= 100 ** 2] = 0.85
+    if extra == "material":
+        img[(yy2 - 450) ** 2 + (xx2 - 450) ** 2 <= 25 ** 2] = 0.85
+    elif extra == "small":
+        img[(yy2 - 450) ** 2 + (xx2 - 450) ** 2 <= 15 ** 2] = 0.85
+    elif extra == "pair":
+        img[(yy2 - 450) ** 2 + (xx2 - 450) ** 2 <= 15 ** 2] = 0.85
+        img[(yy2 - 315) ** 2 + (xx2 - 450) ** 2 <= 15 ** 2] = 0.85
+    return img
+
+res = gc.analyze_gray(_disk_field(), 2.5, gc.default_config(), (0, 0, 900, 900))
+check("v68 plain disk field yields the eight disks",
+      res["status"] != "no_grains_detected" and len(res["grains"]) == 8)
+res = gc.analyze_gray(_disk_field("material"), 2.5, gc.default_config(), (0, 0, 900, 900))
+check("v68 sub-tau component is seeded as its own grain",
+      res["status"] != "no_grains_detected"
+      and int(res["labels"][450, 450]) > 0 and len(res["grains"]) == 9)
+res = gc.analyze_gray(_disk_field("small"), 2.5, gc.default_config(), (0, 0, 900, 900))
+_small = [g for g in res["grains"]
+          if abs(g["centroid_x_px"] - 450) < 3 and abs(g["centroid_y_px"] - 450) < 3]
+check("v68 sub-gate component is labelled but not gated in",
+      int(res["labels"][450, 450]) > 0 and len(res["grains"]) == 9
+      and len(_small) == 1 and _small[0]["used"] is False
+      and _small[0]["ecd_nm"] < 90.0)
+res = gc.analyze_gray(_disk_field("pair"), 2.5, gc.default_config(), (0, 0, 900, 900))
+check("v68 two sub-tau components are each seeded",
+      len(res["grains"]) == 10)
+
+
+# ---------------------------------------------------------------
+# v69 (Codex + Kiro r66 dispositions)
+
+# error-code registry: unregistered codes are refused at construction
+try:
+    gc.GrainError("definitely_not_registered", "x")
+    check("v69 unregistered error code refused at construction", False)
+except ValueError:
+    check("v69 unregistered error code refused at construction", True)
+check("v69 registered error code constructs",
+      gc.GrainError("bad_roi", "x").code == "bad_roi")
+
+# PIL mode "I" is judged by its data, not its container: uint16-range
+# values are unsigned data; a negative value proves signed data
+from PIL import Image as _Im
+_i_path = os.path.join(tmp, "int32.tif")
+_Im.fromarray(np.full((8, 8), 32768, dtype=np.int32)).save(_i_path)
+_a = gc.load_image_gray(_i_path)
+check("v69 mode I with uint16-range data accepted",
+      abs(float(_a.max()) - 32768 / 65535.0) < 1e-9)
+_i_neg = os.path.join(tmp, "int32neg.tif")
+_arr = np.full((8, 8), 100, dtype=np.int32)
+_arr[0, 0] = -5
+_Im.fromarray(_arr).save(_i_neg)
+expect_error("v69 mode I with negative data is signed", "signed_int_image",
+             lambda: gc.load_image_gray(_i_neg))
+
+# ROI strip from a partial-contact minimal bbox (Codex r66 geometry):
+# the strip spans the longest-contact edge in full, pad applied once
+roi_partial = {"roi": [0, 0, 400, 272],
+               "annotation_strip_bbox": [300, 280, 390, 300],
+               "annotation_free_confirmed": False,
+               "modality": "SE-SEM-top-view",
+               "eligibility": {"grooves_continuous": True,
+                               "full_coverage": True}}
+_rect3, _ = gc.validate_roi_input(roi_partial, 400, 300, primary=True)
+check("v69 strip from partial-contact bbox spans the edge",
+      _rect3 == (0, 0, 400, 272))
+expect_error("v69 floating annotation bbox is not a strip", "bad_roi",
+             lambda: gc.validate_roi_input(
+                 {**roi_partial, "annotation_strip_bbox": [100, 100, 200, 150]},
+                 400, 300, primary=True))
+
+# the effective scale is validated at the single choke point, so an
+# explicit override cannot smuggle in a negative/NaN scale
+expect_error("v69 negative scale override refused", "bad_calibration",
+             lambda: cli._run_analyze_with_scale(
+                 img_path, cal_path, roi_path, gc.default_config(), -2.5,
+                 os.path.join(tmp, "out_neg")))
+expect_error("v69 NaN scale override refused", "bad_calibration",
+             lambda: cli._run_analyze_with_scale(
+                 img_path, cal_path, roi_path, gc.default_config(),
+                 float("nan"), os.path.join(tmp, "out_nan")))
+
+# run_id = SHA-256 over the plain concatenation of the six component
+# hashes recorded in the summary (spec 2.3)
+import hashlib as _hl
+summ = json.load(open(os.path.join(out_ok, "summary.json"), encoding="utf-8"))
+_expect_rid = _hl.sha256("".join([
+    summ["image"]["sha256"], summ["roi"]["file_sha256"],
+    summ["calibration"]["effective_hash"],
+    summ["experiment_identity"]["config_hash"],
+    summ["experiment_identity"]["core_set_hash"],
+    summ["labels_sha256"]]).encode("ascii")).hexdigest()
+check("v69 run_id is the concatenated-hash identity",
+      summ["run_id"] == _expect_rid)
+
+# dataset-default calibration (spec 2.2 fallback)
+ds_doc = {"scope": "dataset", "nm_per_px": 2.5,
+          "declared_uncertainty_rel": 0.01}
+_nm3, _u3, _m3, _b3 = gc.compute_dataset_calibration(ds_doc)
+check("v69 dataset calibration validates", _nm3 == 2.5 and _u3 == 0.01)
+expect_error("v69 dataset calibration rejects image binding",
+             "bad_calibration",
+             lambda: gc.compute_dataset_calibration(
+                 {**ds_doc, "image_sha256": "x"}))
+expect_error("v69 dataset calibration requires scope", "bad_calibration",
+             lambda: gc.compute_dataset_calibration(
+                 {"nm_per_px": 2.5, "declared_uncertainty_rel": 0.01}))
+ds_path = os.path.join(tmp, "dataset_cal.json")
+with open(ds_path, "w", encoding="utf-8") as f:
+    json.dump(ds_doc, f)
+# the fallback refuses when a conventional sidecar exists for the
+# image (r67) -- the few-image fixture HAS one (few.cal.json)
+expect_error("v70 dataset fallback refuses an existing sidecar",
+             "bad_calibration",
+             lambda: cli.run_analyze_dataset_default(
+                 img_path, ds_path, roi_path, gc.default_config(),
+                 os.path.join(tmp, "out_ds_blocked")))
+import shutil as _sh
+img_ds = os.path.join(tmp, "few_ds.png")
+_sh.copyfile(img_path, img_ds)
+_code_ds, summ_ds, _rds = cli.run_analyze_dataset_default(
+    img_ds, ds_path, roi_path, gc.default_config(),
+    os.path.join(tmp, "out_ds"))
+check("v69 dataset-default analyze records provenance",
+      summ_ds["calibration"]["method"] == "dataset_default")
+
+# registration enumeration contracts: a misspelled basis must not
+# silently suppress the population cap, and published distributions
+# require their sub-90 cross-check value
+epkg = os.path.join(tmp, "enum_pkg")
+os.makedirs(epkg)
+with open(os.path.join(epkg, "manifest.json"), "w", encoding="utf-8") as f:
+    json.dump({}, f)
+_erow = {c: "" for c in cli.REG_COLUMNS}
+_erow.update({"paper_id": "PX", "condition_id": "CX", "panel_id": "a",
+              "series_id": "SX", "role": "primary", "statistic": "mean_ecd",
+              "population": "border_excluded",
+              "population_basis": "documented",
+              "aggregation": "single_field", "reported_verbatim": "500",
+              "reported_value": "500", "reported_unit": "nm",
+              "reported_precision": "100", "distribution_evidence": "published",
+              "sub90_fraction_reported": "", "pixel_aspect": "square_attested",
+              "image_path": "no.png", "roi_file": "no.roi.json",
+              "calibration_file": "no.cal.json", "image_sha256": "a",
+              "roi_sha256": "b", "calibration_sha256": "c",
+              "acquisition_quote": "q", "bar_label_verbatim": "500 nm"})
+for _nm_csv in ("preliminary_registration.csv", "registration.csv"):
+    with open(os.path.join(epkg, _nm_csv), "w", encoding="utf-8", newline="") as f:
+        _w = _csv.DictWriter(f, fieldnames=cli.REG_COLUMNS)
+        _w.writeheader()
+        _w.writerow(_erow)
+_rows_e, _man_e, probs_e, _ri = cli.load_registration(epkg, phase="closing")
+check("v69 invalid population_basis is a registration problem",
+      any("population_basis" in p for p in probs_e))
+check("v69 published without sub90 value is a registration problem",
+      any("sub90_fraction_reported" in p for p in probs_e))
+
+# git-bound checks: reachability is bound to the DECLARED remote and
+# to a successful fetch; closing transitions allow only the
+# enumerated changes between the preliminary and closing trees
+import subprocess as _sp
+
+
+def _git(cwd, *a):
+    r = _sp.run(["git", "-C", cwd, *a], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return r.stdout.strip()
+
+
+grepo = os.path.join(tmp, "grepo")
+gbare = os.path.join(tmp, "gbare.git")
+pkgd = os.path.join(grepo, "pkg")
+os.makedirs(pkgd)
+_sp.run(["git", "init", "--bare", gbare], capture_output=True)
+_sp.run(["git", "init", grepo], capture_output=True)
+_git(grepo, "config", "user.email", "t@t.t")
+_git(grepo, "config", "user.name", "t")
+_git(grepo, "remote", "add", "origin", gbare)
+
+
+def _put(name, data):
+    with open(os.path.join(pkgd, name), "w", encoding="utf-8") as f:
+        f.write(data)
+
+
+_put("manifest.json", json.dumps({"core_set_hash": "x"}))
+_put("preliminary_registration.csv", "csv-bytes")
+_put("registration_index.json", json.dumps({"digest": "d0", "payload": 1}))
+_put("attempts.jsonl", "{\"kind\": \"lineage\"}\n")
+_put("img.png", "IMG1")
+_git(grepo, "add", "-A")
+_git(grepo, "commit", "-m", "preliminary content")
+PRE = _git(grepo, "rev-parse", "HEAD")
+_git(grepo, "push", "origin", "HEAD:refs/heads/main")
+check("v69 declared remote reachability after push",
+      cli.git_commit_reachable_from_remote(grepo, PRE, gbare))
+check("v69 reachability refuses an undeclared remote URL",
+      not cli.git_commit_reachable_from_remote(
+          grepo, PRE, "ssh://elsewhere.invalid/x.git"))
+_git(grepo, "remote", "set-url", "origin", "/nonexistent/x.git")
+check("v69 reachability fails closed when the fetch fails",
+      not cli.git_commit_reachable_from_remote(grepo, PRE, "/nonexistent/x.git"))
+_git(grepo, "remote", "set-url", "origin", gbare)
+_put("manifest.json", json.dumps(
+    {"core_set_hash": "x", "preliminary_commit": PRE,
+     "attempts_log_sha256": "h"}))
+_put("registration_index.json", json.dumps(
+    {"digest": "d1", "payload": 1, "diagnostics": "dh"}))
+_put("attempts.jsonl", "{\"kind\": \"lineage\"}\n{\"kind\": \"diagnostic\"}\n")
+_put("diagnostics.json", "{}")
+_put("registration.csv", "csv-bytes")
+_git(grepo, "add", "-A")
+_git(grepo, "commit", "-m", "closing")
+CLO = _git(grepo, "rev-parse", "HEAD")
+check("v69 enumerated closing transitions pass",
+      cli._closing_transition_problems(pkgd, grepo, PRE, CLO) == [])
+_put("img.png", "IMG2-CHANGED")
+_git(grepo, "add", "-A")
+_git(grepo, "commit", "-m", "tampered")
+BAD = _git(grepo, "rev-parse", "HEAD")
+_tp = cli._closing_transition_problems(pkgd, grepo, PRE, BAD)
+check("v69 image change after diagnosis is caught",
+      any("img.png" in p for p in _tp))
+
+
+# ---------------------------------------------------------------
+# v70 (Codex + Kiro r67 dispositions)
+
+def _g70(cwd, *a):
+    r = _sp.run(["git", "-C", cwd, *a], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return r.stdout.strip()
+
+
+# unknown units are refused at the conversion choke point, never
+# silently judged as nm (Kiro r67)
+expect_error("v70 unknown unit token is refused", "bad_verbatim",
+             lambda: gc.unit_factor_nm("mm"))
+check("v70 micro unit factor", gc.unit_factor_nm("µm") == 1000.0)
+
+# the candidate register is mandatory (Codex/Kiro r67): no register,
+# no confirmatory batch
+check("v70 missing candidate register is a problem",
+      cli.candidate_register_problem(tmp, tmp, None, None) is not None)
+
+# nested packages: git paths resolve package-relatively (Codex r67)
+repo70 = os.path.join(tmp, "repo70")
+os.makedirs(os.path.join(repo70, "sub"))
+_sp.run(["git", "init", repo70], capture_output=True)
+_g70(repo70, "config", "user.email", "t@t.t")
+_g70(repo70, "config", "user.name", "t")
+with open(os.path.join(repo70, "sub", "candidate_register.csv"), "w",
+          encoding="utf-8") as f:
+    f.write("candidate,status,reason\nA,include,documented estimator\n")
+_g70(repo70, "add", "-A")
+_g70(repo70, "commit", "-m", "c1")
+C70 = _g70(repo70, "rev-parse", "HEAD")
+sub70 = os.path.join(repo70, "sub")
+check("v70 nested package register matches its commits",
+      cli.candidate_register_problem(sub70, repo70, C70, C70) is None)
+# the attempts log must be committed, byte for byte, at closing
+_log70 = os.path.join(repo70, "attempts.jsonl")
+with open(_log70, "w", encoding="utf-8") as f:
+    f.write('{"kind": "lineage"}\n')
+check("v70 uncommitted attempts log is a problem",
+      cli.attempts_log_committed_problem(_log70, repo70, C70) is not None)
+# a results tree inside the same repo, committed with c2, for the
+# two-directional commit matching checks below
+rdir70 = os.path.join(repo70, "res70")
+os.makedirs(rdir70)
+for _nm70, _data70 in (("a.txt", "A"), ("b.txt", "B")):
+    with open(os.path.join(rdir70, _nm70), "w", encoding="utf-8") as f:
+        f.write(_data70)
+_g70(repo70, "add", "-A")
+_g70(repo70, "commit", "-m", "c2")
+C70b = _g70(repo70, "rev-parse", "HEAD")
+check("v70 committed attempts log matches",
+      cli.attempts_log_committed_problem(_log70, repo70, C70b) is None)
+with open(_log70, "a", encoding="utf-8") as f:
+    f.write('{"kind": "diagnostic"}\n')
+check("v70 uncommitted log append is a problem",
+      cli.attempts_log_committed_problem(_log70, repo70, C70b) is not None)
+
+# diagnose binds to the committed preliminary tree (Codex r67)
+check("v70 preliminary tree accepts the committed state",
+      cli._preliminary_tree_problems(sub70, repo70, C70) is None)
+with open(os.path.join(sub70, "candidate_register.csv"), "a",
+          encoding="utf-8") as f:
+    f.write("tampered\n")
+check("v70 preliminary tree refuses a working-tree edit",
+      cli._preliminary_tree_problems(sub70, repo70, C70) is not None)
+
+# commit matching is two-directional (Kiro r67): a committed file
+# deleted from the results tree is a mismatch
+check("v70 complete results tree matches its commit",
+      cli._package_files_match_commit(rdir70, repo70, C70b) == [])
+os.remove(os.path.join(rdir70, "b.txt"))
+_pm70 = cli._package_files_match_commit(rdir70, repo70, C70b)
+check("v70 committed file missing from disk is caught",
+      any("b.txt" in p for p in _pm70))
+
+# row-level input deviation separation (Codex r67): a wrong image
+# hash is a row_input deviation, not a frame problem
+ipkg = os.path.join(tmp, "input_pkg")
+os.makedirs(ipkg)
+with open(os.path.join(ipkg, "manifest.json"), "w", encoding="utf-8") as f:
+    json.dump({}, f)
+_irow = {c: "" for c in cli.REG_COLUMNS}
+_irow.update({"paper_id": "PI", "condition_id": "CI", "panel_id": "a",
+              "series_id": "SI", "role": "primary", "statistic": "mean_ecd",
+              "population": "border_excluded",
+              "population_basis": "confirmed",
+              "aggregation": "single_field", "reported_verbatim": "500",
+              "reported_value": "500", "reported_unit": "nm",
+              "reported_precision": "100",
+              "distribution_evidence": "none",
+              "pixel_aspect": "square_attested",
+              "image_path": os.path.basename(img_path),
+              "roi_file": os.path.basename(roi_path),
+              "calibration_file": os.path.basename(cal_path),
+              "image_sha256": "0" * 64,
+              "roi_sha256": gc.file_sha256(roi_path),
+              "calibration_sha256": gc.file_sha256(cal_path),
+              "acquisition_quote": "q", "acquisition_source": "s",
+              "definition_quote": "d", "bar_label_verbatim": "500 nm"})
+for _src in (img_path, roi_path, cal_path):
+    _sh.copyfile(_src, os.path.join(ipkg, os.path.basename(_src)))
+for _nm_csv in ("preliminary_registration.csv", "registration.csv"):
+    with open(os.path.join(ipkg, _nm_csv), "w", encoding="utf-8",
+              newline="") as f:
+        _w = _csv.DictWriter(f, fieldnames=cli.REG_COLUMNS)
+        _w.writeheader()
+        _w.writerow(_irow)
+_rows_i, _man_i, probs_i, rowin_i = cli.load_registration(
+    ipkg, phase="closing")
+check("v70 changed image is a row_input deviation, not a frame problem",
+      rowin_i.get("PI/CI/a", (None,))[0] == "image_changed"
+      and not any("hash mismatch" in p for p in probs_i))
+
+
+# ---------------------------------------------------------------
+# v71 (Codex + Kiro r68 dispositions)
+
+# TSA accuracy: "unspecified" is unknown accuracy, not zero -- with
+# no policy accuracy either, a 1-second separation establishes no
+# ordering; a stated 1-second accuracy with a 5-second separation does
+import types as _types
+
+
+class _FakeRun:
+    def __init__(self, text):
+        self._text = text
+
+    def __call__(self, cmd, capture_output=True, text=True):
+        out = "Verification: OK" if "-verify" in cmd else self._text
+        return _types.SimpleNamespace(returncode=0, stdout=out, stderr="")
+
+
+def _token_info(text):
+    fake = _FakeRun(text)
+    orig = cli.subprocess.run
+    cli.subprocess.run = fake.__call__
+    try:
+        for _nm in ("tok.tsr", "data.bin", "tsa.pem"):
+            with open(os.path.join(tmp, _nm), "wb") as f:
+                f.write(b"x")
+        ok, info = cli.verify_rfc3161_token_for_file(
+            os.path.join(tmp, "tok.tsr"), os.path.join(tmp, "data.bin"),
+            os.path.join(tmp, "tsa.pem"))
+    finally:
+        cli.subprocess.run = orig
+    assert ok
+    return info
+
+
+_T1 = ("Time stamp: Oct 25 00:00:00 2026 GMT\n"
+       "Accuracy: unspecified\nOrdering: no\n")
+_T2 = ("Time stamp: Oct 25 00:00:01 2026 GMT\n"
+       "Accuracy: unspecified\nOrdering: no\n")
+_i1, _i2 = _token_info(_T1), _token_info(_T2)
+check("v71 unspecified TSA accuracy stays unknown",
+      _i1["accuracy_s"] is None
+      and not cli.token_order_established(_i1, _i2, None))
+_T3 = _T2.replace("00:00:01", "00:00:05").replace("unspecified", "1 seconds")
+_T1a = _T1.replace("unspecified", "1 seconds")
+_i1a, _i3 = _token_info(_T1a), _token_info(_T3)
+check("v71 stated accuracy with wide separation orders tokens",
+      _i1a["accuracy_s"] == 1.0
+      and cli.token_order_established(_i1a, _i3, None))
+
+
+def _reg_pkg(dirname, row_over, manifest_over=None, extra_files=None):
+    d = os.path.join(tmp, dirname)
+    os.makedirs(d)
+    man = {}
+    if manifest_over:
+        man.update(manifest_over)
+    with open(os.path.join(d, "manifest.json"), "w", encoding="utf-8") as f:
+        json.dump(man, f)
+    r = {c: "" for c in cli.REG_COLUMNS}
+    r.update({"paper_id": "PI", "condition_id": "CI", "panel_id": "a",
+              "series_id": "SI", "role": "primary",
+              "statistic": "mean_ecd", "population": "border_excluded",
+              "population_basis": "confirmed",
+              "aggregation": "single_field", "reported_verbatim": "500",
+              "reported_value": "500", "reported_unit": "nm",
+              "reported_precision": "100", "distribution_evidence": "none",
+              "pixel_aspect": "square_attested",
+              "image_path": os.path.basename(img_path),
+              "roi_file": os.path.basename(roi_path),
+              "calibration_file": os.path.basename(cal_path),
+              "image_sha256": gc.file_sha256(img_path),
+              "roi_sha256": gc.file_sha256(roi_path),
+              "calibration_sha256": gc.file_sha256(cal_path),
+              "acquisition_quote": "q", "acquisition_source": "s",
+              "definition_quote": "d", "bar_label_verbatim": "500 nm"})
+    r.update(row_over)
+    for _src in (img_path, roi_path, cal_path):
+        _sh.copyfile(_src, os.path.join(d, os.path.basename(_src)))
+    if extra_files:
+        for name, data in extra_files.items():
+            with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                f.write(data)
+    for _nm_csv in ("preliminary_registration.csv", "registration.csv"):
+        with open(os.path.join(d, _nm_csv), "w", encoding="utf-8",
+                  newline="") as f:
+            _w = _csv.DictWriter(f, fieldnames=cli.REG_COLUMNS)
+            _w.writeheader()
+            _w.writerow(r)
+    return d
+
+
+# a NaN reported SD is refused at registration (Codex r68): with the
+# finite-parsing _f it can no longer slip past the derivation check
+_pk = _reg_pkg("nan_pkg", {"reported_sd_verbatim": "5",
+                           "reported_sd": "nan"})
+_r, _m, _pr, _ri = cli.load_registration(_pk, phase="closing")
+check("v71 NaN reported_sd is a registration problem",
+      any("reported_sd" in p for p in _pr))
+
+# all_labels is intercept-only (Kiro/Codex r68)
+_pk = _reg_pkg("combo_pkg", {"population": "all_labels"})
+_r, _m, _pr, _ri = cli.load_registration(_pk, phase="closing")
+check("v71 mean_ecd + all_labels is refused at registration",
+      any("all_labels" in p for p in _pr))
+
+# every registered condition must appear in the inventory (r68)
+_pk = _reg_pkg("inv_pkg", {}, extra_files={
+    "condition_inventory.csv":
+        "paper_id,condition_id,axis_label,exclusion_reason\n"
+        "PI,OTHER,x,\n"})
+_r, _m, _pr, _ri = cli.load_registration(_pk, phase="closing")
+check("v71 registered condition missing from inventory is refused",
+      any("missing from condition_inventory" in p for p in _pr))
+
+# an out-of-bounds panel_bbox cannot slice-validate a crop (Kiro r68)
+_parent_sha = gc.file_sha256(img_path)
+_pk = _reg_pkg("bbox_pkg",
+               {"parent_sha256": _parent_sha,
+                "panel_bbox": "[-5, 0, 10, 10]"},
+               manifest_over={"parent_files":
+                              {_parent_sha: os.path.basename(img_path)}})
+_r, _m, _pr, _ri = cli.load_registration(_pk, phase="closing")
+check("v71 negative panel_bbox is refused at registration",
+      any("panel_bbox" in p for p in _pr))
+
+# a header-only candidate register authenticates nothing (r68)
+_regdir = os.path.join(tmp, "regonly")
+os.makedirs(_regdir)
+with open(os.path.join(_regdir, "candidate_register.csv"), "w",
+          encoding="utf-8") as f:
+    f.write("candidate,status,reason\n")
+check("v71 header-only candidate register is a problem",
+      cli.candidate_register_problem(_regdir, _regdir, None, None)
+      is not None)
+
+# hand-computed intercept oracle (Codex r68): 64x64 vertical stripes
+# of width 8 -- spacing rhu(64/8)=8, offset 4; horizontal lines
+# (y=4,12,...,60) cross 7 boundaries each (8 segments x 8 lines = 64),
+# vertical lines sit inside stripes (1 segment x 8 = 8); total 72
+# segments over 16 lines x 64 px = 1024 px of test line
+_stripes = np.tile(np.repeat(np.arange(1, 9, dtype=np.int32), 8), (64, 1))
+_lb = gc.intercept_lbar(_stripes, 2.0)
+check("v71 intercept matches the hand-computed oracle",
+      _lb["segment_total"] == 72
+      and abs(_lb["lbar_nm"] - 2048.0 / 72) < 1e-9)
 
 # --- FINAL GATE: blocks appended after the mid-file banner are gated too
 print()

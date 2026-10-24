@@ -23,7 +23,7 @@ def check(name, cond, extra=""):
 
 def row(paper="P1", cond="C1", panel="a", series="S1", statistic="mean_ecd",
         population="border_excluded", aggregation="multi_field_pooled",
-        role="primary", reported="500", precision="1", sd="", basis="documented",
+        role="primary", reported="500", precision="1", sd="", basis="confirmed",
         sub90=""):
     return {"paper_id": paper, "condition_id": cond, "panel_id": panel,
             "series_id": series, "statistic": statistic, "population": population,
@@ -404,13 +404,16 @@ check("v58 primary with the same numbers still caps",
 # gate, so its N varies 19-20 with scale. The loose independent-extrema
 # bound for the pooled condition is [152.4, 177.6] and would flip
 # against the partner (lo 174.3); the exact joint envelope
-# [157.6, 171.6] preserves the reported order.
+# [152.9, 171.5] preserves the reported order. (Panel a carries 11
+# grains so every pooled branch stays at N >= 30: with 10, the pooled
+# total would dip to 29 on one branch and the v66 B2 reportability
+# rule would cap the condition before the trend property is tested.)
 x32a = row(cond="C1", panel="a", reported="150", precision="10"); x32a["_u"] = 0.05
 x32b = row(cond="C1", panel="b", reported="150", precision="10"); x32b["_u"] = 0.05
 y32 = row(cond="C2", reported="210", precision="10"); y32["_u"] = 0.05
 conds, _ = judge([x32a, x32b, y32],
-                 {row_id_of(x32a): ecd_summary(100.0, n=10, u=0.05,
-                      grains=_grains([(100.0, 10)])),
+                 {row_id_of(x32a): ecd_summary(100.0, n=11, u=0.05,
+                      grains=_grains([(100.0, 11)])),
                   row_id_of(x32b): ecd_summary(194.55, n=20, u=0.05,
                       grains=_grains([(91.0, 1), (200.0, 19)])),
                   row_id_of(y32): ecd_summary(183.0, n=40, u=0.05)})
@@ -597,6 +600,232 @@ check("43 single-panel intercept interval flip is demonstrated",
       conds43["P1/C1"]["status"] == "INCONCLUSIVE"
       and "calibration_sensitive" in conds43["P1/C1"]["codes"],
       str(conds43["P1/C1"]))
+
+# 44 — v65 B2 branch-awareness (Codex r63 counterexample): 270 grains
+# at 90.1 nm + 30 at 200 nm (mean 101.09), reported 150.0 (p=0.1),
+# u=0.10. Stage B interval [0.612, 0.749] is a definite FAIL. The
+# attainable branches under calibration are [181.8, 199.8] (only the
+# large grains survive the 90 nm gate) and [101.0, 112.3] (all 300) --
+# NEITHER reaches the acceptance band [120, 180], so B2 must not
+# rescue through the min-max hull [101.0, 199.8].
+_g44 = ([{"ecd_nm": 90.1, "touches_border": False, "used": True}] * 270
+        + [{"ecd_nm": 200.0, "touches_border": False, "used": True}] * 30)
+_r44 = row(reported="150", precision="0.1")
+_r44["_u"] = 0.10
+conds, batch = judge([_r44], {row_id_of(_r44): ecd_summary(
+    101.09, n=300, grains=_g44, u=0.10)})
+check("44 B2 disjoint branches do not rescue a definite FAIL",
+      conds["P1/C1"]["status"] == "FAIL", str(conds["P1/C1"]))
+
+# 45 — v65 B2 rescue-positive control: same population, reported 190
+# (stage B FAIL), but the large-grain branch [181.8, 199.8] DOES reach
+# the band [152, 228] in ratio terms -> INCONCLUSIVE, demonstrated.
+_r45 = row(reported="190", precision="0.1")
+_r45["_u"] = 0.10
+conds, batch = judge([_r45], {row_id_of(_r45): ecd_summary(
+    101.09, n=300, grains=_g44, u=0.10)})
+check("45 B2 attainable branch rescues to INCONCLUSIVE",
+      conds["P1/C1"]["status"] == "INCONCLUSIVE"
+      and "calibration_sensitive" in conds["P1/C1"]["codes"],
+      str(conds["P1/C1"]))
+
+# 46 — v65 B2 PASS-side: same population against reported 101 is a
+# stage B PASS, but the large-grain branch sits at ratio ~1.8-2.0,
+# far outside the band -> INCONCLUSIVE (calibration_sensitive).
+_r46 = row(reported="101", precision="1")
+_r46["_u"] = 0.10
+conds, batch = judge([_r46], {row_id_of(_r46): ecd_summary(
+    101.09, n=300, grains=_g44, u=0.10)})
+check("46 B2 PASS candidate with out-of-band branch is inconclusive",
+      conds["P1/C1"]["status"] == "INCONCLUSIVE"
+      and "calibration_sensitive" in conds["P1/C1"]["codes"],
+      str(conds["P1/C1"]))
+
+# 47 — v65 B2 non-fire control: uniform 150 nm grains, u=0.10, single
+# attainable branch well inside the band -> PASS stands.
+_r47 = row(reported="150", precision="1")
+_r47["_u"] = 0.10
+conds, batch = judge([_r47], {row_id_of(_r47): ecd_summary(
+    150.0, n=120, u=0.10)})
+check("47 B2 single in-band branch leaves PASS standing",
+      conds["P1/C1"]["status"] == "PASS", str(conds["P1/C1"]))
+
+# 48 — v66 B2 reportability (Codex r64 counterexample): 29 grains at
+# 90.1 nm + 1 at 200 nm, reported 180.0. Stage B FAILs; the branch
+# that reaches the band has N=1, which has no reportable mean under
+# section 2.3, so it must NOT rescue -> FAIL stands (v65 code rescued
+# to INCONCLUSIVE).
+_g48 = ([{"ecd_nm": 90.1, "touches_border": False, "used": True}] * 29
+        + [{"ecd_nm": 200.0, "touches_border": False, "used": True}])
+_r48 = row(reported="180", precision="0.1")
+_r48["_u"] = 0.10
+conds, batch = judge([_r48], {row_id_of(_r48): ecd_summary(
+    93.7633, n=30, grains=_g48, u=0.10)})
+check("48 B2 branch below reporting threshold does not rescue FAIL",
+      conds["P1/C1"]["status"] == "FAIL", str(conds["P1/C1"]))
+
+# 49 — v66 B2 PASS-side reportability: 29 grains at 200 nm + 2 at
+# 90.1 nm, reported 193. Stage B PASSes and every branch mean stays
+# in band, but the N=29 branch is below the reporting threshold --
+# under that calibration the condition reports insufficient_grains,
+# not a PASS -> INCONCLUSIVE (calibration_sensitive).
+_g49 = ([{"ecd_nm": 200.0, "touches_border": False, "used": True}] * 29
+        + [{"ecd_nm": 90.1, "touches_border": False, "used": True}] * 2)
+_r49 = row(reported="193", precision="1")
+_r49["_u"] = 0.10
+conds, batch = judge([_r49], {row_id_of(_r49): ecd_summary(
+    192.9097, n=31, grains=_g49, u=0.10)})
+check("49 B2 PASS with unreportable branch is inconclusive",
+      conds["P1/C1"]["status"] == "INCONCLUSIVE"
+      and "calibration_sensitive" in conds["P1/C1"]["codes"],
+      str(conds["P1/C1"]))
+
+# 50 — v66 diagnostic failure caps a primary (Codex r64): the
+# diagnostic run terminated without labels (gate-dependent
+# unseeded_foreground) while the primary produced a passing number.
+# Null ratios must not leave the condition uncapped.
+_r50 = row(reported="500")
+conds, batch = judge([_r50], {row_id_of(_r50): ecd_summary(505.0)},
+                     diagnostics={"P1/C1": {
+                         "cap": False, "diagnostic_failed": True,
+                         "diagnostic_failure_reasons": ["unseeded_foreground"]}})
+check("50 failed diagnostic caps primary as population_mismatch",
+      conds["P1/C1"]["status"] == "INCONCLUSIVE"
+      and "population_mismatch" in conds["P1/C1"]["codes"],
+      str(conds["P1/C1"]))
+
+# 51 — v66 diagnostic failure on a secondary is a note, not a cap
+# (the v58 secondaries rule applies to this cap too).
+_r51 = row(role="secondary", reported="500")
+conds, batch = judge([_r51], {row_id_of(_r51): ecd_summary(505.0)},
+                     diagnostics={"P1/C1": {
+                         "cap": False, "diagnostic_failed": True,
+                         "diagnostic_failure_reasons": ["unseeded_foreground"]}})
+check("51 failed diagnostic on secondary records a note only",
+      conds["P1/C1"]["status"] == "PASS"
+      and "population_mismatch_note" in conds["P1/C1"]["codes"],
+      str(conds["P1/C1"]))
+
+# 54 -- v69 B2 vanish on a FAIL candidate (Codex r66): 30 grains at
+# 92 nm, reported 180.0, u=0.10. Stage B FAILs, but at scale 1/1.1
+# every grain drops below the 90 nm gate -- the population the FAIL
+# rests on can vanish inside the calibration envelope, so the spec's
+# vanish rule (stated for candidates generally) makes it
+# INCONCLUSIVE (calibration_sensitive), not FAIL.
+_g54 = [{"ecd_nm": 92.0, "touches_border": False, "used": True}] * 30
+_r54 = row(reported="180", precision="0.1")
+_r54["_u"] = 0.10
+conds, batch = judge([_r54], {row_id_of(_r54): ecd_summary(
+    92.0, n=30, grains=_g54, u=0.10)})
+check("54 B2 FAIL with vanishing population is inconclusive",
+      conds["P1/C1"]["status"] == "INCONCLUSIVE"
+      and "calibration_sensitive" in conds["P1/C1"]["codes"],
+      str(conds["P1/C1"]))
+
+# 55 -- v69 trend record (Codex r66): two secondaries whose reported
+# values are TIED evaluate no ordering pair at all -- both records
+# must be not_evaluated (the old rule reported conform merely
+# because the series held two candidates).
+_r55 = [row(cond="C1", reported="500", role="secondary"),
+        row(cond="C2", reported="500", role="secondary")]
+conds, batch = judge(_r55, {row_id_of(_r55[0]): ecd_summary(480.0),
+                            row_id_of(_r55[1]): ecd_summary(520.0)})
+check("55 tied secondaries have no trend evaluation",
+      conds["P1/C1"]["trend_conform"] == "not_evaluated"
+      and conds["P1/C2"]["trend_conform"] == "not_evaluated",
+      str(conds))
+
+# 56 -- v69 trend record, corrected at r67: a secondary whose
+# ordering CONFORMS in every run but whose numerical CATEGORY flips
+# in a variant (105 -> 150 against a reported 100, still below the
+# partner's 210) keeps trend_conform=conform -- a category flip is
+# not ordering evidence (spec 4.3). (The original r66-era version of
+# this case used a variant of 700, which reverses the pair order and
+# belongs to case 58.)
+_r56 = [row(cond="C1", reported="100", role="secondary"),
+        row(cond="C2", reported="200", role="secondary")]
+_p56 = {row_id_of(_r56[0]): ecd_summary(105.0),
+        row_id_of(_r56[1]): ecd_summary(210.0)}
+_v56 = {(row_id_of(_r56[0]), "sensitivity_0.7"): ecd_summary(150.0)}
+conds, batch = judge(_r56, _p56, variants=_v56)
+check("56 category flip alone does not make a trend non_conform",
+      conds["P1/C1"]["status"] == "INCONCLUSIVE"
+      and "sensitivity_flip" in conds["P1/C1"]["codes"]
+      and conds["P1/C1"]["trend_conform"] == "conform"
+      and conds["P1/C2"]["trend_conform"] == "conform",
+      str(conds))
+
+# 58 -- v70 trend record (Codex r67): a variant run that REVERSES
+# the pair order (105 -> 700 against the partner's 210) is ordering
+# evidence -- both endpoints record non_conform even though the
+# nominal ordering conforms.
+_r58 = [row(cond="C1", reported="100", role="secondary"),
+        row(cond="C2", reported="200", role="secondary")]
+_p58 = {row_id_of(_r58[0]): ecd_summary(105.0),
+        row_id_of(_r58[1]): ecd_summary(210.0)}
+_v58 = {(row_id_of(_r58[0]), "perturb_plus"): ecd_summary(700.0)}
+conds, batch = judge(_r58, _p58, variants=_v58)
+check("58 variant order reversal marks both trends non_conform",
+      conds["P1/C1"]["trend_conform"] == "non_conform"
+      and conds["P1/C2"]["trend_conform"] == "non_conform",
+      str(conds))
+
+# 59 -- v70 B2 pooled empty-panel attainable state (Codex r67):
+# panels A (30 @ 92 nm) and B (30 @ 200 nm), both u=0.10, reported
+# 220. Nominal pooled mean 146 FAILs, but the attainable state
+# "A empty, B nominal" pools to 200 (ratio 0.909, N=30) -- the FAIL
+# must not stand.
+_g59a = [{"ecd_nm": 92.0, "touches_border": False, "used": True}] * 30
+_g59b = [{"ecd_nm": 200.0, "touches_border": False, "used": True}] * 30
+_r59a = row(cond="C1", panel="a", reported="220", precision="1")
+_r59b = row(cond="C1", panel="b", reported="220", precision="1")
+_r59a["_u"] = 0.10
+_r59b["_u"] = 0.10
+conds, batch = judge([_r59a, _r59b],
+                     {row_id_of(_r59a): ecd_summary(92.0, n=30, grains=_g59a, u=0.10),
+                      row_id_of(_r59b): ecd_summary(200.0, n=30, grains=_g59b, u=0.10)})
+check("59 pooled FAIL rescued by an attainable empty-panel state",
+      conds["P1/C1"]["status"] == "INCONCLUSIVE",
+      str(conds["P1/C1"]))
+
+# 57 -- v69 trend record: an evaluated reversal marks both secondary
+# endpoints non_conform.
+_r57 = [row(cond="C1", reported="100", role="secondary"),
+        row(cond="C2", reported="200", role="secondary")]
+conds, batch = judge(_r57, {row_id_of(_r57[0]): ecd_summary(210.0),
+                            row_id_of(_r57[1]): ecd_summary(105.0)})
+check("57 evaluated reversal marks secondaries non_conform",
+      conds["P1/C1"]["trend_conform"] == "non_conform"
+      and conds["P1/C2"]["trend_conform"] == "non_conform",
+      str(conds))
+
+
+# 60 -- v71 pooled reportability (Codex r68): production summaries
+# suppress a sub-30 panel block, but the panel statistic exists in
+# the grain list -- two N=20 panels pool to a reportable N=40, while
+# a single N=20 panel stays stage-A no_result.
+def _suppressed_summary(mean, n, u=0.02):
+    grains = [{"ecd_nm": mean, "touches_border": False, "used": True}] * n
+    s = ecd_summary(mean, n=n, grains=grains, u=u)
+    for pop in ("border_excluded", "border_included"):
+        s["ecd"][pop] = {"status": "insufficient_grains", "mean": None,
+                         "median": None, "sd": None, "N": n, "N_all": n}
+    return s
+
+
+_r60a = row(cond="CP", panel="a", reported="500", precision="1")
+_r60b = row(cond="CP", panel="b", reported="500", precision="1")
+conds, batch = judge([_r60a, _r60b],
+                     {row_id_of(_r60a): _suppressed_summary(500.0, 20),
+                      row_id_of(_r60b): _suppressed_summary(500.0, 20)})
+check("60 pooled sub-floor panels report on the pooled total",
+      conds["P1/CP"]["status"] == "PASS", str(conds["P1/CP"]))
+_r60c = row(cond="CS", reported="500", precision="1")
+conds, batch = judge([_r60c],
+                     {row_id_of(_r60c): _suppressed_summary(500.0, 20)})
+check("60 single sub-floor panel is stage-A no_result",
+      conds["P1/CS"]["status"] == "INCONCLUSIVE"
+      and "no_result" in conds["P1/CS"]["codes"], str(conds["P1/CS"]))
 
 print()
 if FAILURES:

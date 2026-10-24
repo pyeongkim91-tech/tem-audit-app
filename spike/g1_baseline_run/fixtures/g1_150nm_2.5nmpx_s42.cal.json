@@ -1,0 +1,8 @@
+{
+ "image_height": 1024,
+ "image_sha256": "0682aaf65c4881c36222de92ecb4db538be4c81fddbab760541190d488e6b6af",
+ "image_width": 1024,
+ "nm_per_px": 2.5,
+ "source": "fixture",
+ "uncertainty_rel": 0.01
+}

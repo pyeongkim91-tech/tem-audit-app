@@ -152,8 +152,14 @@ def installed_file_manifest():
                     if os.path.basename(os.path.dirname(str(p))) in ("bin", "Scripts"):
                         continue
                     files[rel] = gc.file_sha256(str(p))
-                except Exception:
-                    continue
+                except Exception as e:
+                    # an environment lock that silently omits a file
+                    # it could not inspect would later "match" an
+                    # equally partial lock -- fail closed instead
+                    raise gc.GrainError(
+                        "bad_config",
+                        f"environment manifest cannot inspect {name} "
+                        f"payload file {f}: {e}")
         manifest[name] = {"version": dist.version, "files": files}
     return manifest
 
@@ -183,6 +189,17 @@ def package_set(manifest):
 
 # ------------------------------------------------------------- git + tokens
 
+def _repo_rel(path, repo):
+    """Repo-relative path for git operations. Both sides go through
+    realpath: git reports resolved paths (e.g. /private/var/... on
+    macOS for a /var/... input), while caller paths keep their
+    unresolved spelling -- a relpath across that seam produces ../..
+    escapes and every git show lookup fails. Canonicalizing here is
+    what makes the git-bound checks platform-portable."""
+    return os.path.relpath(os.path.realpath(path),
+                           os.path.realpath(repo)).replace(os.sep, "/")
+
+
 def _git(repo, *args, check=True):
     r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
     if check and r.returncode != 0:
@@ -190,10 +207,33 @@ def _git(repo, *args, check=True):
     return r
 
 
-def git_commit_reachable_from_remote(repo, commit):
-    _git(repo, "fetch", "--all", "--quiet", check=False)
+def git_commit_reachable_from_remote(repo, commit, remote_url=None):
+    """Spec 4.2 reachability, bound to the DECLARED remote: the commit
+    must be contained in the tracking refs of the remote whose URL is
+    the declared one, after a fetch from that remote that SUCCEEDED.
+    A failed fetch proves nothing (stale tracking refs are not
+    evidence of current reachability), and containment under some
+    other remote's refs says nothing about the declared endpoint."""
+    names = _git(repo, "remote", check=False).stdout.split()
+    target = None
+    for name in names:
+        url = _git(repo, "remote", "get-url", name, check=False).stdout.strip()
+        if remote_url is None or url == remote_url:
+            target = name
+            if remote_url is not None:
+                break
+    if target is None:
+        return False
+    # --prune: a branch deleted on the remote must stop counting as
+    # reachability evidence -- without it the stale tracking ref
+    # would authenticate a commit the remote no longer holds
+    if _git(repo, "fetch", "--quiet", "--prune", target,
+            check=False).returncode != 0:
+        return False
     r = _git(repo, "branch", "-r", "--contains", commit, check=False)
-    return bool(r.stdout.strip())
+    prefix = target + "/"
+    return any(line.strip().startswith(prefix)
+               for line in r.stdout.splitlines())
 
 
 def git_is_ancestor(repo, ancestor, descendant):
@@ -421,9 +461,8 @@ def attempts_log_problem(log_path, manifest, pkg, repo):
     if repo and prev_batches:
         root_r = _git(repo, "rev-parse", "--show-toplevel", check=False)
         if root_r.returncode == 0:
-            rel = os.path.relpath(
-                os.path.abspath(os.path.join(pkg, "manifest.json")),
-                root_r.stdout.strip())
+            rel = _repo_rel(os.path.join(pkg, "manifest.json"),
+                            root_r.stdout.strip())
             for pb, rc in lineage_pairs:
                 info = {"prelim": None, "hash": None, "terminal": False}
                 if rc:
@@ -470,8 +509,7 @@ def attempts_log_problem(log_path, manifest, pkg, repo):
     if repo and prev_batches:
         root_r = _git(repo, "rev-parse", "--show-toplevel", check=False)
         if root_r.returncode == 0:
-            log_rel = os.path.relpath(os.path.abspath(log_path),
-                                      root_r.stdout.strip())
+            log_rel = _repo_rel(log_path, root_r.stdout.strip())
             try:
                 with open(log_path, "rb") as f:
                     disk_bytes = f.read()
@@ -500,7 +538,7 @@ def attempts_log_problem(log_path, manifest, pkg, repo):
 
     if repo:
         for c in seen | prev_batches:
-            if c and not git_commit_reachable_from_remote(repo, c):
+            if c and not git_commit_reachable_from_remote(repo, c, manifest.get("remote_url")):
                 return ("attempts log references a preliminary commit that is "
                         "not remote-reachable")
     return None
@@ -528,11 +566,10 @@ def attestation_problem(token_path, att_path, cert_path, expected):
 
 def expansion_protocol_problem(manifest, pkg_dir, repo=None, prelim_commit=None):
     """Spec 4.1: pool-expansion parameters are frozen by including the
-    protocol document's bytes in the protocol freeze commit — an
-    ancestor of the preliminary registration commit (the manifest's
-    expansion_protocol.commit when declared, else the preliminary
-    commit itself). Returns a problem string or None (also None when
-    no expansion was declared)."""
+    protocol document's bytes in the protocol freeze commit — a strict
+    ancestor of the preliminary registration commit, named in the
+    manifest (there is no fallback). Returns a problem string or None
+    (also None when no expansion was declared)."""
     proto = manifest.get("expansion_protocol")
     if not proto:
         return None
@@ -543,17 +580,28 @@ def expansion_protocol_problem(manifest, pkg_dir, repo=None, prelim_commit=None)
     if gc.file_sha256(path) != proto.get("sha256"):
         return "expansion protocol file hash mismatch"
     if repo and prelim_commit:
-        freeze_commit = proto.get("commit") or prelim_commit
-        r = subprocess.run(["git", "-C", repo, "show", f"{freeze_commit}:{rel}"],
+        # the freeze commit must be NAMED and must be a STRICT ancestor
+        # of the preliminary commit (spec 4.1, v59): falling back to the
+        # preliminary commit itself, or accepting equality, would let
+        # the protocol be "frozen" at or after the registration it is
+        # supposed to precede -- the timeline would not exist
+        freeze_commit = proto.get("commit")
+        if not freeze_commit:
+            return "expansion protocol does not name its freeze commit"
+        pkg_rel = _repo_rel(pkg_dir, repo)
+        git_rel = rel if pkg_rel in ("", ".") else f"{pkg_rel}/{rel}"
+        r = subprocess.run(["git", "-C", repo, "show", f"{freeze_commit}:{git_rel}"],
                            capture_output=True)
         if r.returncode != 0 or hashlib.sha256(r.stdout).hexdigest() != proto.get("sha256"):
             return "expansion protocol was not frozen in its freeze commit"
-        if freeze_commit != prelim_commit:
-            a = subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor",
-                                freeze_commit, prelim_commit], capture_output=True)
-            if a.returncode != 0:
-                return ("protocol freeze commit is not an ancestor of the "
-                        "preliminary registration commit")
+        if freeze_commit == prelim_commit:
+            return ("protocol freeze commit must be a strict ancestor of "
+                    "the preliminary registration commit, not the commit itself")
+        a = subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor",
+                            freeze_commit, prelim_commit], capture_output=True)
+        if a.returncode != 0:
+            return ("protocol freeze commit is not an ancestor of the "
+                    "preliminary registration commit")
     return None
 
 
@@ -561,19 +609,44 @@ def candidate_register_problem(pkg_dir, repo, preliminary_commit, closing_commit
     """Spec 4.2 (v53): the candidate register is frozen as bytes in the
     PRELIMINARY registration commit — the closing commit and the disk
     copy must match it byte for byte, so no screened candidate can be
-    silently dropped after diagnostic results are known. Returns a
-    problem string or None (None also when no register file exists —
-    its absence is handled by the digest/attestation path)."""
+    silently dropped after diagnostic results are known. The register
+    is MANDATORY for a confirmatory batch (spec 4.2: a batch whose
+    preliminary commit holds no register cannot be confirmatory), so
+    absence — on disk or in either commit — is a problem, not a pass.
+    """
     rel = "candidate_register.csv"
     path = os.path.join(pkg_dir, rel)
     if not os.path.isfile(path):
-        return None
+        return ("candidate register missing from the registration "
+                "package (spec 4.2: no register, no confirmatory batch)")
+    # minimal content contract (spec 4.2): an existing-but-empty or
+    # header-only register authenticates nothing -- every screened
+    # candidate needs a row with an include/exclude decision and its
+    # reason
+    try:
+        with open(path, newline="", encoding="utf-8-sig") as f:
+            reg_rows = [dict(r) for r in csv.DictReader(f)]
+    except Exception:
+        return "candidate register is not readable CSV (spec 4.2)"
+    if not reg_rows:
+        return "candidate register has no candidate rows (spec 4.2)"
+    for i, rr in enumerate(reg_rows):
+        if not (rr.get("candidate") or "").strip():
+            return f"candidate register row {i + 2}: empty candidate"
+        if (rr.get("status") or "").strip() not in (
+                "include", "exclude", "included", "excluded"):
+            return (f"candidate register row {i + 2}: status must be "
+                    f"include or exclude (spec 4.2)")
+        if not (rr.get("reason") or "").strip():
+            return f"candidate register row {i + 2}: empty reason"
     disk_hash = gc.file_sha256(path)
+    pkg_rel = _repo_rel(pkg_dir, repo)
+    git_rel = rel if pkg_rel in ("", ".") else f"{pkg_rel}/{rel}"
     for label, commit in (("preliminary", preliminary_commit),
                           ("closing", closing_commit)):
         if not commit:
             continue
-        r = subprocess.run(["git", "-C", repo, "show", f"{commit}:{rel}"],
+        r = subprocess.run(["git", "-C", repo, "show", f"{commit}:{git_rel}"],
                            capture_output=True)
         if r.returncode != 0:
             return (f"candidate register missing from the {label} "
@@ -583,6 +656,30 @@ def candidate_register_problem(pkg_dir, repo, preliminary_commit, closing_commit
                     f"registration commit (spec 4.2 freeze)")
     return None
 
+
+
+def attempts_log_committed_problem(log_path, repo, closing_commit):
+    """Spec 4.2 (r67): the finalized attempts log is the file as
+    committed in the closing commit -- its bytes IN that commit must
+    equal the disk bytes (whose hash the closing manifest declares).
+    Appending locally and leaving the append uncommitted does not
+    finalize anything."""
+    if not closing_commit:
+        return "no closing registration commit for the attempts log check"
+    if not os.path.isfile(log_path):
+        return "attempts log missing on disk"
+    raw = _git_show_bytes(repo, closing_commit, _repo_rel(log_path, repo))
+    if raw is None:
+        return ("attempts log is not present in the closing "
+                "registration commit (spec 4.2)")
+    try:
+        cur = open(log_path, "rb").read()
+    except OSError:
+        return "attempts log missing on disk"
+    if raw != cur:
+        return ("attempts log bytes differ from the closing "
+                "registration commit (spec 4.2)")
+    return None
 
 
 def attempts_prefix_problem(log_path, repo, preliminary_commit):
@@ -596,7 +693,7 @@ def attempts_prefix_problem(log_path, repo, preliminary_commit):
     r = _git(repo, "rev-parse", "--show-toplevel", check=False)
     if r.returncode != 0:
         return "cannot determine the registration repo root"
-    rel = os.path.relpath(os.path.abspath(log_path), r.stdout.strip())
+    rel = _repo_rel(log_path, r.stdout.strip())
     r = subprocess.run(["git", "-C", repo, "show",
                         f"{preliminary_commit}:{rel}"], capture_output=True)
     if r.returncode != 0:
@@ -649,17 +746,26 @@ def verify_rfc3161_token_for_file(token_path, data_path, tsa_cert_path):
         if "Time stamp:" in ls:
             info["gen_time"] = ls.split("Time stamp:", 1)[1].strip()
         elif ls.startswith("Accuracy:"):
+            # OpenSSL prints "Accuracy: unspecified" when the token
+            # carries no accuracy: absence must stay None (unknown),
+            # never 0.0 (a claim of perfect accuracy) -- an unknown
+            # accuracy cannot establish token ordering (r68)
             total = 0.0
+            found = False
             m = re.search(r"(\d+)\s*second", ls)
             if m:
                 total += int(m.group(1))
+                found = True
             m = re.search(r"(\d+)\s*milli", ls)
             if m:
                 total += int(m.group(1)) / 1000.0
+                found = True
             m = re.search(r"(\d+)\s*micro", ls)
             if m:
                 total += int(m.group(1)) / 1e6
-            info["accuracy_s"] = total
+                found = True
+            if found:
+                info["accuracy_s"] = total
         elif ls.startswith("Ordering:"):
             info["ordering"] = ls.split(":", 1)[1].strip().lower() == "yes"
     return True, info
@@ -707,6 +813,32 @@ def run_analyze(image_path, cal_path, roi_path, cfg, out_dir, primary=True):
     nm_per_px, _u, _m, _b = gc.compute_calibration(cal_doc, image_sha, W, H)
     return _run_analyze_with_scale(image_path, cal_path, roi_path, cfg,
                                    nm_per_px, out_dir, primary=primary)
+
+
+def run_analyze_dataset_default(image_path, dataset_cal_path, roi_path, cfg,
+                                out_dir, primary=True):
+    """Analyze with the dataset-default calibration (spec 2.2): the
+    fallback that applies ONLY when the image has no sidecar. The
+    summary records method "dataset_default" and the dataset file's
+    hash, so the provenance shows which calibration governed the run.
+    Batch never uses this path (registration pins per-row sidecars)."""
+    for pth in (image_path, dataset_cal_path, roi_path):
+        if not os.path.isfile(pth):
+            raise gc.GrainError("missing_input", f"input file not found: {pth}")
+    for cand in (image_path + ".cal.json",
+                 os.path.splitext(image_path)[0] + ".cal.json"):
+        if os.path.isfile(cand):
+            raise gc.GrainError(
+                "bad_calibration",
+                f"dataset-default fallback unavailable: a per-image "
+                f"sidecar exists at {cand} (spec 2.2 -- the fallback "
+                f"applies only when no sidecar exists, so an existing "
+                f"broken sidecar surfaces instead of being bypassed)")
+    cal_doc = _load_json(dataset_cal_path)
+    nm_per_px, u, _m, bar_px = gc.compute_dataset_calibration(cal_doc)
+    return _run_analyze_with_scale(
+        image_path, dataset_cal_path, roi_path, cfg, nm_per_px, out_dir,
+        primary=primary, cal_values=(u, "dataset_default", bar_px))
 
 
 def io_module_bytes(labels):
@@ -787,31 +919,54 @@ def cmd_fixture(args):
                            "roi_path": roi_path})
 
     gen_src = core_file_set()
-    baseline = {"artifacts": artifacts, "generator_sources": gen_src,
-                "conditions": conditions_meta,
-                "config_hash": gc.config_hash(cfg)}
-    if os.path.isfile(BASELINE_PATH):
-        committed = _load_json(BASELINE_PATH)
-        if committed["artifacts"] != artifacts or committed["generator_sources"] != gen_src \
-                or committed.get("conditions") != conditions_meta:
-            report = {"verdict": "INVALID", "reason": "fixture artifacts differ from FIXTURE_BASELINE"}
-            _write_json(report, os.path.join(out_dir, "g1_report.json"))
-            print(json.dumps(report, ensure_ascii=False))
-            return 1
-        baseline_hash = gc.file_sha256(BASELINE_PATH)
-    elif getattr(args, "write_baseline", False):
-        # baseline creation is an explicit act (a baseline-update
-        # commit), never a side effect of a G1 run
-        _write_json(baseline, BASELINE_PATH)
-        baseline_hash = gc.file_sha256(BASELINE_PATH)
-        print(f"FIXTURE_BASELINE created at {BASELINE_PATH}", file=sys.stderr)
-    else:
-        report = {"verdict": "INVALID",
-                  "reason": "FIXTURE_BASELINE.json is absent; create it deliberately "
-                            "with --write-baseline and commit it before gating"}
+    # Fixture baselines are PER-PLATFORM (spec 2.6, v68): the image
+    # synthesis passes through floating-point blur, whose last-bit
+    # results differ across CPU architectures, so PNG bytes are not
+    # portable even though the GT labels, boundary masks and
+    # condition metadata are (integer-exact). The baseline document
+    # therefore keys artifact sets by platform tag; creating an entry
+    # is an explicit act per platform, never a side effect of a run.
+    tag = runtime_record()["platform_tag"]
+    entry = {"artifacts": artifacts, "generator_sources": gen_src,
+             "conditions": conditions_meta}
+    cfg_hash = gc.config_hash(cfg)
+
+    def _invalid(reason):
+        report = {"verdict": "INVALID", "reason": reason}
         _write_json(report, os.path.join(out_dir, "g1_report.json"))
         print(json.dumps(report, ensure_ascii=False))
         return 1
+
+    if os.path.isfile(BASELINE_PATH):
+        doc = _load_json(BASELINE_PATH)
+        platforms = doc.get("platforms") if isinstance(doc, dict) else None
+        committed = platforms.get(tag) if platforms else None
+        if committed is None:
+            if not getattr(args, "write_baseline", False):
+                return _invalid(f"FIXTURE_BASELINE has no entry for platform {tag}; "
+                                "create it deliberately with --write-baseline")
+            platforms[tag] = entry
+            doc["config_hash"] = cfg_hash
+            os.makedirs(os.path.dirname(BASELINE_PATH), exist_ok=True)
+            _write_json(doc, BASELINE_PATH)
+            print(f"FIXTURE_BASELINE entry for {tag} created at {BASELINE_PATH}",
+                  file=sys.stderr)
+        elif committed["artifacts"] != artifacts \
+                or committed["generator_sources"] != gen_src \
+                or committed.get("conditions") != conditions_meta \
+                or doc.get("config_hash") != cfg_hash:
+            return _invalid("fixture artifacts differ from FIXTURE_BASELINE "
+                            f"for platform {tag}")
+        baseline_hash = gc.file_sha256(BASELINE_PATH)
+    elif getattr(args, "write_baseline", False):
+        os.makedirs(os.path.dirname(BASELINE_PATH), exist_ok=True)
+        _write_json({"schema": 2, "config_hash": cfg_hash,
+                     "platforms": {tag: entry}}, BASELINE_PATH)
+        baseline_hash = gc.file_sha256(BASELINE_PATH)
+        print(f"FIXTURE_BASELINE created at {BASELINE_PATH}", file=sys.stderr)
+    else:
+        return _invalid("FIXTURE_BASELINE.json is absent; create it deliberately "
+                        "with --write-baseline and commit it before gating")
 
     per_image = []
     all_pass = True
@@ -823,6 +978,15 @@ def cmd_fixture(args):
         run_dir = os.path.join(out_dir, "runs", im["name"])
         code, summary, res = run_analyze(im["img_path"], im["cal_path"], im["roi_path"],
                                          cfg, run_dir)
+        if res["status"] == "no_grains_detected" or "population_ids" not in res:
+            # a fixture whose analysis terminates without statistics
+            # FAILS the gate with the termination reason recorded --
+            # it is a result, not a crash (spec 2.6, v68)
+            per_image.append({"name": im["name"], "pass": False,
+                              "reason": res.get("reason") or res["status"],
+                              "exit_code": code})
+            all_pass = False
+            continue
         labels = res["labels"]
         gt = gr.reference_ecd_populations(im["gt_labels"], im["boundary"],
                                           im["nm_per_px"], gc.DEFAULT_D_EXPECTED_NM)
@@ -851,8 +1015,21 @@ def cmd_fixture(args):
         all_pass = all_pass and ok
         per_image.append(entry)
 
-    report = {"verdict": "PASS" if all_pass else "FAIL",
-              "per_image": per_image,
+    # G1 is the fixture results AND the two suites together (spec 6):
+    # a fixture PASS on its own does not establish the gate, so the
+    # suites run here and their outcomes are part of this report
+    suites = {}
+    for name, script in (("units", "test_grain_units.py"),
+                         ("judge", "test_grain_judge.py")):
+        r = subprocess.run([sys.executable,
+                            os.path.join(REPO_ROOT, "tests", script)],
+                           capture_output=True, text=True,
+                           cwd=REPO_ROOT)
+        suites[name] = {"exit_code": r.returncode,
+                        "passed": r.returncode == 0}
+    suites_pass = all(s["passed"] for s in suites.values())
+    report = {"verdict": "PASS" if (all_pass and suites_pass) else "FAIL",
+              "per_image": per_image, "suites": suites,
               "core_set": core_file_set(), "core_set_hash": core_set_hash(core_file_set()),
               "env_lock_sha256": env_lock_hash(),
               "config_hash": gc.config_hash(cfg),
@@ -862,7 +1039,7 @@ def cmd_fixture(args):
     print(json.dumps({"verdict": report["verdict"],
                       "passed": sum(1 for e in per_image if e.get("pass")),
                       "total": len(per_image)}, ensure_ascii=False))
-    return 0 if all_pass else 2
+    return 0 if (all_pass and suites_pass) else 2
 
 
 
@@ -919,17 +1096,34 @@ def row_id_of(row):
 
 
 def _f(x):
-    return float(x) if x not in ("", None) else None
+    """Parse a numeric field: a finite float, or None. NaN and the
+    infinities parse as floats in Python but are not numbers a
+    registration may carry -- every comparison against NaN is False,
+    which once let a NaN reported SD slip past the stage-D check and
+    turn an INCONCLUSIVE into a PASS (r68). Unparseable text is None
+    too, so malformed fields surface as registration problems, not
+    crashes."""
+    if x in ("", None):
+        return None
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) else None
 
 
 def load_registration(pkg_dir, phase="closing", bar_only=False):
-    """Validate a registration package. Returns (rows, manifest, problems).
+    """Validate a registration package. Returns (rows, manifest,
+    problems, row_input): frame-level problems in `problems`, and
+    row-level input-binding deviations in `row_input` mapping row_id
+    to (code, detail) (spec 4.4).
 
     phase: 'preliminary' reads preliminary_registration.csv and skips
     closing-only requirements; 'closing' reads registration.csv and also
     enforces byte equality with the preliminary CSV.
     """
     problems = []
+    row_input = {}
     manifest_path = os.path.join(pkg_dir, "manifest.json")
     if not os.path.isfile(manifest_path):
         raise gc.GrainError("missing_input",
@@ -944,7 +1138,7 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
         reader = csv.DictReader(f)
         if reader.fieldnames is None or any(c not in reader.fieldnames for c in REG_COLUMNS):
             problems.append("registration CSV is missing required columns")
-            return [], manifest, problems
+            return [], manifest, problems, {}
         rows = [dict(r) for r in reader]
 
     if phase == "closing":
@@ -955,6 +1149,10 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
     seen_img, seen_panel = set(), set()
     for row in rows:
         rid = row_id_of(row)
+        row["role"] = (row["role"] or "").strip()  # canonical token
+        if row["role"] not in ("primary", "secondary", "excluded"):
+            problems.append(f"{rid}: unknown role {row['role']!r}")
+            continue
         if row["role"] == "excluded":
             continue
         if row["image_sha256"] in seen_img:
@@ -979,7 +1177,55 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
             if first["aggregation"] not in AGGREGATIONS:
                 problems.append(f"{key}: unknown aggregation token "
                                 f"{first['aggregation']!r}")
-            elif first["aggregation"] == "single_field" and len(grows) > 1:
+            # enumeration contracts (spec 2.9): the judge's caps key
+            # off these tokens, so a misspelling must be a registration
+            # failure, never a silently skipped safeguard (a basis of
+            # "documented" once suppressed the population cap)
+            for field, allowed in (
+                    ("statistic", {"mean_ecd", "intercept"}),
+                    ("population", {"border_excluded", "border_included",
+                                    "all_labels"}),
+                    ("population_basis", {"confirmed", "defaulted"}),
+                    ("distribution_evidence", {"published", "none"}),
+                    ("reported_source", {"printed", "digitized"})):
+                val = (first.get(field) or "").strip()
+                if field == "reported_source" and val == "":
+                    val = "printed"  # spec: omitted means printed
+                if val not in allowed:
+                    problems.append(f"{key}: {field} {val!r} is not one of "
+                                    f"{sorted(allowed)}")
+                else:
+                    # canonicalize in place: validation strips for the
+                    # check, but dispatch later compares the stored
+                    # string -- the two must be the same token (r68)
+                    for grow in grows:
+                        grow[field] = val
+            # combination contract (spec 2.9): all_labels is an
+            # intercept-only population -- an ECD row naming it would
+            # reach execution and crash on the missing summary block
+            if (first.get("statistic") or "").strip() == "mean_ecd" \
+                    and (first.get("population") or "").strip() == "all_labels":
+                problems.append(f"{key}: population all_labels is "
+                                f"intercept-only (spec 2.9)")
+            if (first.get("distribution_evidence") or "").strip() == "published":
+                # the section 4.1 cross-check is mandatory when a
+                # distribution is published: the sub-90 fraction must
+                # be recorded (a number in [0, 1] or "indeterminate"),
+                # otherwise the condition could claim distribution
+                # backing with no cross-check ever performed
+                sub = (first.get("sub90_fraction_reported") or "").strip()
+                ok_sub = sub == "indeterminate"
+                if not ok_sub:
+                    try:
+                        ok_sub = 0.0 <= float(sub) <= 1.0
+                    except (TypeError, ValueError):
+                        ok_sub = False
+                if not ok_sub:
+                    problems.append(
+                        f"{key}: distribution_evidence=published requires "
+                        f"sub90_fraction_reported in [0, 1] or "
+                        f"'indeterminate', got {sub!r}")
+            if first["aggregation"] == "single_field" and len(grows) > 1:
                 problems.append(f"{key}: single_field condition has "
                                 f"{len(grows)} panels (cardinality mismatch)")
             pfc = (first.get("paper_field_count") or "").strip()
@@ -1002,6 +1248,10 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
 
     series = {}
     for row in rows:
+        if row["role"] == "excluded":
+            continue  # excluded rows carry only paper/condition/reason
+            # (spec 2.9); their empty statistic/population/series
+            # fields must not pollute series consistency (r67)
         series.setdefault((row["paper_id"], row["series_id"]), []).append(row)
     for sid, srows in series.items():
         if len({r["statistic"] for r in srows}) > 1 or len({r["population"] for r in srows}) > 1:
@@ -1017,15 +1267,23 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
         if (row.get("pixel_aspect") or "") != "square_attested":
             problems.append(f"{rid}: measured row lacks "
                             "pixel_aspect=square_attested (spec 2.2)")
-        # file bindings
-        for path_key, hash_key in (("image_path", "image_sha256"),
-                                   ("roi_file", "roi_sha256"),
-                                   ("calibration_file", "calibration_sha256")):
+        # file bindings: a row-level input deviation, NOT a frame
+        # problem (spec 4.4) -- the batch records it as that row's
+        # deviation entry and proceeds; diagnose alone refuses on it
+        # (its precondition requires every binding intact)
+        for path_key, hash_key, code in (
+                ("image_path", "image_sha256", "image_changed"),
+                ("roi_file", "roi_sha256", "roi_changed"),
+                ("calibration_file", "calibration_sha256",
+                 "calibration_changed")):
+            if rid in row_input:
+                break
             p = os.path.join(base, row[path_key])
             if not os.path.isfile(p):
-                problems.append(f"{rid}: missing file {row[path_key]}")
+                row_input[rid] = ("input_missing",
+                                  f"missing file {row[path_key]}")
             elif gc.file_sha256(p) != row[hash_key]:
-                problems.append(f"{rid}: {path_key} hash mismatch")
+                row_input[rid] = (code, f"{path_key} hash mismatch")
         # reported value / precision mechanical checks
         digitized = (row.get("reported_source") or "printed").strip() == "digitized"
         try:
@@ -1051,6 +1309,15 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
                                     "2x digitization uncertainty")
             else:
                 value, vunit, _ = parse_verbatim(row["reported_verbatim"])
+                col_unit = (row["reported_unit"] or "").strip()
+                if col_unit and col_unit not in ("nm",) + gc.MICRO_UNITS:
+                    problems.append(f"{rid}: reported_unit {col_unit!r} is "
+                                    f"not nm or a micro-unit spelling")
+                if vunit and col_unit and \
+                        gc.unit_factor_nm(vunit) != gc.unit_factor_nm(col_unit):
+                    problems.append(
+                        f"{rid}: reported_unit {col_unit!r} disagrees with "
+                        f"the unit printed in reported_verbatim {vunit!r}")
                 factor = gc.unit_factor_nm(vunit or row["reported_unit"])
                 parsed_nm = value * factor
                 if _f(row["reported_value"]) is None or abs(parsed_nm - _f(row["reported_value"])) > 1e-6:
@@ -1108,9 +1375,17 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
             if (row["sub90_fraction_reported"] or "").strip() \
                     and not (row["sub90_source"] or "").strip():
                 problems.append(f"{rid}: sub90_fraction_reported without sub90_source")
-        # calibration recomputation
+        # calibration recomputation (skipped for a row whose inputs
+        # already deviated: its content checks are moot, and letting
+        # them append frame problems would defeat the row-level
+        # isolation of spec 4.4)
+        row["_nm_per_px"] = None
+        row["_u"] = None
+        row["_cal_method"] = None
         cal_path = os.path.join(base, row["calibration_file"])
         img_path = os.path.join(base, row["image_path"])
+        if rid in row_input:
+            continue
         if os.path.isfile(cal_path) and os.path.isfile(img_path):
             try:
                 gray_head = Image.open(img_path)
@@ -1181,26 +1456,53 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
                 elif not (row["panel_bbox"] or "").strip():
                     problems.append(f"{rid}: panel_bbox is mandatory when a parent figure exists")
                 else:
-                    bbox = json.loads(row["panel_bbox"])
+                    try:
+                        bbox = json.loads(row["panel_bbox"])
+                    except ValueError:
+                        bbox = None
                     parent = np.asarray(Image.open(parent_path))
                     panel = np.asarray(Image.open(img_path))
-                    crop = parent[bbox[1]:bbox[3], bbox[0]:bbox[2]]
-                    if crop.shape != panel.shape or not np.array_equal(crop, panel):
-                        problems.append(f"{rid}: panel pixels differ from parent crop")
+                    # the bbox must be four integer coordinates inside
+                    # the parent -- unvalidated values would slice
+                    # with NumPy wrap-around semantics and could
+                    # "validate" an unintended crop (r68)
+                    if not (isinstance(bbox, list) and len(bbox) == 4
+                            and all(isinstance(v, int)
+                                    and not isinstance(v, bool)
+                                    for v in bbox)
+                            and 0 <= bbox[0] < bbox[2] <= parent.shape[1]
+                            and 0 <= bbox[1] < bbox[3] <= parent.shape[0]):
+                        problems.append(f"{rid}: panel_bbox {row['panel_bbox']!r} "
+                                        f"is not an in-bounds integer box")
+                    else:
+                        crop = parent[bbox[1]:bbox[3], bbox[0]:bbox[2]]
+                        if crop.shape != panel.shape or not np.array_equal(crop, panel):
+                            problems.append(f"{rid}: panel pixels differ from parent crop")
 
-    # condition inventory completeness
+    # condition inventory completeness: the inventory is the frozen
+    # ledger of ALL conditions (spec 4.1) -- every registered
+    # condition must appear in it, and every inventory entry must be
+    # registered or carry its exclusion. A header-only inventory
+    # therefore fails, it does not pass vacuously (r68)
     inv_path = os.path.join(pkg_dir, "condition_inventory.csv")
     if os.path.isfile(inv_path):
         with open(inv_path, newline="", encoding="utf-8-sig") as f:
             inv = [dict(r) for r in csv.DictReader(f)]
         registered = {(r["paper_id"], r["condition_id"]) for r in rows}
+        inv_keys = {(i.get("paper_id"), i.get("condition_id")) for i in inv}
         for item in inv:
-            key = (item["paper_id"], item["condition_id"])
+            key = (item.get("paper_id"), item.get("condition_id"))
             if key not in registered and not item.get("exclusion_reason"):
                 problems.append(f"inventory condition {key} neither registered nor excluded")
+        for key in sorted(registered):
+            if key not in inv_keys:
+                problems.append(f"registered condition {key} is missing "
+                                f"from condition_inventory.csv (spec 4.1)")
         axis_series = {}
         series_axes = {}
         for r in rows:
+            if r["role"] == "excluded":
+                continue  # minimal excluded rows carry no series (2.9)
             inv_match = [i for i in inv if (i["paper_id"], i["condition_id"])
                          == (r["paper_id"], r["condition_id"])]
             if inv_match:
@@ -1216,7 +1518,7 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
     else:
         problems.append("condition_inventory.csv missing")
 
-    return rows, manifest, problems
+    return rows, manifest, problems, row_input
 
 
 def verify_g1_report(manifest, pkg_dir):
@@ -1329,7 +1631,8 @@ def run_diagnostics(rows, pkg_dir, cfg_diag):
     for row in ecd_rows:
         key = (row["paper_id"], row["condition_id"])
         acc = per_condition.setdefault(key, {"retained": 0, "band": 0,
-                                             "subgate_area": 0.0, "total_area": 0.0})
+                                             "subgate_area": 0.0, "total_area": 0.0,
+                                             "failed_reasons": []})
         img_path = os.path.join(base, row["image_path"])
         gray = gc.load_image_gray(img_path)
         H, W = gray.shape
@@ -1342,6 +1645,13 @@ def run_diagnostics(rows, pkg_dir, cfg_diag):
         rect, _ = gc.validate_roi_input(roi_doc, W, H, primary=(row["role"] == "primary"))
         res = gc.analyze_gray(gray, nm_per_px, cfg_diag, rect,
                               roi_offset=(rect[0], rect[1]))
+        if res["status"] == "no_grains_detected":
+            # a diagnostic run that terminates without labels is a
+            # FAILED diagnostic for the condition (spec 4.1, v66):
+            # gate-dependent terminations (unseeded_foreground) can
+            # fire here while the primary run succeeds, so silently
+            # recording null ratios would leave the condition uncapped
+            acc["failed_reasons"].append(res.get("reason") or "no_grains_detected")
         row_labels[row_id_of(row)] = gc.labels_canonical_hash(res["labels"])
         labels = res["labels"]
         groove = res["groove_mask"]
@@ -1375,20 +1685,24 @@ def run_diagnostics(rows, pkg_dir, cfg_diag):
         cap = (band_ratio is not None and band_ratio > 0.10) or \
               (area_ratio is not None and area_ratio > 0.10)
         out[f"{paper}/{cond}"] = {"band_ratio": band_ratio, "subgate_area_ratio": area_ratio,
-                                  "retained_n": acc["retained"], "cap": bool(cap)}
+                                  "retained_n": acc["retained"], "cap": bool(cap),
+                                  "diagnostic_failed": bool(acc["failed_reasons"]),
+                                  "diagnostic_failure_reasons":
+                                      sorted(set(acc["failed_reasons"]))}
     return out, row_labels
 
 
 def cmd_diagnose(args):
     pkg = args.registration
-    rows, manifest, problems = load_registration(pkg, phase="preliminary", bar_only=True)
+    rows, manifest, problems, row_input = load_registration(pkg, phase="preliminary", bar_only=True)
     problems += verify_g1_report(manifest, pkg)
     problems += verify_lock(manifest, pkg)
     if manifest.get("config_set", {}).get("diagnostic") != config_set_hashes()["diagnostic"]:
         problems.append("diagnostic config hash mismatch")
     repo = _repo_root(pkg)
     prelim_commit = manifest.get("preliminary_commit")
-    if not prelim_commit or not git_commit_reachable_from_remote(repo, prelim_commit):
+    if not prelim_commit or not git_commit_reachable_from_remote(
+            repo, prelim_commit, manifest.get("remote_url")):
         problems.append("preliminary registration commit is not reachable from a remote")
     rh_problem = remote_host_problem(manifest)
     if rh_problem:
@@ -1400,6 +1714,19 @@ def cmd_diagnose(args):
     cr_problem = candidate_register_problem(pkg, repo, prelim_commit, prelim_commit)
     if cr_problem:
         problems.append(cr_problem)
+    # diagnose measures exactly the committed preliminary package:
+    # the working tree must match that commit's tree file for file,
+    # the one allowed difference being the manifest's recorded
+    # preliminary_commit field itself (added by the record commit)
+    tp = _preliminary_tree_problems(pkg, repo, prelim_commit)
+    if tp:
+        problems.append(tp)
+    if row_input:
+        # diagnose's own precondition: every row binding intact --
+        # the batch's deviation disposition does not apply here
+        problems.append("diagnose requires intact row inputs: "
+                        + "; ".join(f"{rid} ({d})"
+                                    for rid, (_c, d) in row_input.items()))
     if problems:
         print(json.dumps({"diagnose": "refused", "problems": problems}, ensure_ascii=False))
         return 1
@@ -1485,21 +1812,35 @@ def _run_variants(row, pkg_dir, out_root):
 
 
 def _run_analyze_with_scale(image_path, cal_path, roi_path, cfg, nm_per_px, out_dir,
-                            primary=True):
+                            primary=True, cal_values=None):
     """run_analyze with an explicit nm_per_px (perturbation variants).
 
     The sidecar is still validated for binding; the scale override is the
     frozen perturbation mechanism, recorded in the summary's calibration.
+    cal_values=(u, method, bar_px) replaces the sidecar computation for
+    the dataset-default path, whose file has no image binding to check.
     """
     for pth in (image_path, cal_path, roi_path):
         if not os.path.isfile(pth):
             raise gc.GrainError("missing_input", f"input file not found: {pth}")
     os.makedirs(out_dir, exist_ok=True)
+    # the effective scale must satisfy the section 2.2 rule (finite,
+    # positive) no matter which path supplied it -- sidecar, dataset
+    # default, or an explicit override (an unchecked override of -2.5
+    # otherwise yields a negative Lbar reported as ok)
+    if not (isinstance(nm_per_px, (int, float))
+            and math.isfinite(float(nm_per_px)) and float(nm_per_px) > 0):
+        raise gc.GrainError("bad_calibration",
+                            f"effective nm_per_px must be finite and "
+                            f"positive, got {nm_per_px!r}")
     image_sha = gc.file_sha256(image_path)
     gray = gc.load_image_gray(image_path)
     H, W = gray.shape
     cal_doc = _load_json(cal_path)
-    _nm, u, method, bar_px = gc.compute_calibration(cal_doc, image_sha, W, H)
+    if cal_values is not None:
+        u, method, bar_px = cal_values
+    else:
+        _nm, u, method, bar_px = gc.compute_calibration(cal_doc, image_sha, W, H)
     roi_doc = _load_json(roi_path)
     if roi_doc.get("image_sha256") != image_sha or roi_doc.get("image_width") != W \
             or roi_doc.get("image_height") != H:
@@ -1517,8 +1858,12 @@ def _run_analyze_with_scale(image_path, cal_path, roi_path, cfg, nm_per_px, out_
     eff_cal = {"nm_per_px": nm_per_px, "u": u, "method": method}
     eff_cal_h = gc.sha256_hex(gc.canonical_json_bytes(eff_cal))
     roi_h = gc.file_sha256(roi_path)
-    run_id = gc.sha256_hex(gc.canonical_json_bytes(
-        [image_sha, roi_h, eff_cal_h, cfg_h, core_h, labels_hash]))
+    # run_id (spec 2.3): SHA-256 over the plain concatenation of the
+    # six component hashes -- each is a fixed-length 64-char hex
+    # string, so the concatenation is unambiguous without separators
+    run_id = gc.sha256_hex("".join(
+        [image_sha, roi_h, eff_cal_h, cfg_h, core_h, labels_hash]
+    ).encode("ascii"))
     summary = {
         "run_id": run_id,
         "experiment_identity": {"core_set": core_file_set(), "core_set_hash": core_h,
@@ -1577,19 +1922,205 @@ def _condition_panel_value(summary, row):
     return block["lbar_nm"] if block["status"] == "ok" else None
 
 
-def _package_files_match_commit(pkg_dir, repo, commit):
+def _package_files_match_commit(pkg_dir, repo, commit, exclude_paths=()):
     problems = []
+    excluded = {os.path.abspath(p) for p in exclude_paths if p}
+    pkg_rel = _repo_rel(pkg_dir, repo)
+    prefix = "" if pkg_rel in ("", ".") else pkg_rel + "/"
+    seen_repo = set()
     for dirpath, dirs, files in os.walk(pkg_dir):
         dirs[:] = [d for d in dirs if d != ".git"]
         for fn in files:
             full = os.path.join(dirpath, fn)
-            rel_repo = os.path.relpath(full, repo).replace(os.sep, "/")
+            if os.path.abspath(full) in excluded:
+                continue
+            rel_repo = _repo_rel(full, repo)
+            seen_repo.add(rel_repo)
             r = subprocess.run(["git", "-C", repo, "show", f"{commit}:{rel_repo}"],
                                capture_output=True)
             if r.returncode != 0:
                 problems.append(f"{rel_repo}: not present in commit {commit[:8]}")
             elif hashlib.sha256(r.stdout).hexdigest() != gc.file_sha256(full):
                 problems.append(f"{rel_repo}: content differs from commit {commit[:8]}")
+    # the reverse direction: a file committed in the tree but deleted
+    # from the submitted directory is equally a mismatch -- a
+    # one-directional walk certified incomplete artifact sets (r67)
+    excluded_repo = {_repo_rel(p, repo) for p in exclude_paths if p}
+    r = subprocess.run(["git", "-C", repo, "ls-tree", "-r", "--name-only",
+                        commit], capture_output=True, text=True)
+    if r.returncode != 0:
+        problems.append(f"cannot list commit {commit[:8]} tree")
+    else:
+        for line in r.stdout.splitlines():
+            if prefix and not line.startswith(prefix):
+                continue
+            if line in seen_repo or line in excluded_repo:
+                continue
+            problems.append(f"{line}: present in commit {commit[:8]} "
+                            f"but missing from the submitted tree")
+    return problems
+
+
+def _attestation_fields(path):
+    """Load an attestation JSON document (it lives OUTSIDE the package
+    it certifies). Returns the dict, or None when unreadable."""
+    if not path or not os.path.isfile(path):
+        return None
+    try:
+        doc = _load_json(path)
+    except Exception:
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
+def _git_show_bytes(repo, commit, rel_repo):
+    r = subprocess.run(["git", "-C", repo, "show", f"{commit}:{rel_repo}"],
+                       capture_output=True)
+    return r.stdout if r.returncode == 0 else None
+
+
+def _preliminary_tree_problems(pkg_dir, repo, prelim_content_commit):
+    """Diagnose-time binding (spec 4.1, r67): diagnosis measures the
+    committed preliminary registration, not whatever the working
+    tree happens to hold -- every package file must equal the
+    preliminary content commit's bytes, with one allowed difference:
+    the disk manifest may carry the preliminary_commit field the
+    record commit added. Returns a problem string or None."""
+    if not prelim_content_commit:
+        return "no preliminary commit recorded for the diagnose binding"
+    pkg_rel = _repo_rel(pkg_dir, repo)
+    prefix = "" if pkg_rel in ("", ".") else pkg_rel + "/"
+    committed = {}
+    r = subprocess.run(["git", "-C", repo, "ls-tree", "-r", "--name-only",
+                        prelim_content_commit], capture_output=True, text=True)
+    if r.returncode != 0:
+        return "cannot list the preliminary commit tree"
+    for line in r.stdout.splitlines():
+        if line.startswith(prefix):
+            committed[line[len(prefix):]] = line
+    seen = set()
+    for root, _dirs, files in os.walk(pkg_dir):
+        for name in files:
+            full = os.path.join(root, name)
+            rel = os.path.relpath(full, pkg_dir).replace(os.sep, "/")
+            seen.add(rel)
+            data = open(full, "rb").read()
+            raw = _git_show_bytes(repo, prelim_content_commit,
+                                  prefix + rel)
+            if raw is None:
+                return (f"package file {rel} is not in the preliminary "
+                        f"commit -- diagnose measures the committed "
+                        f"registration only (spec 4.1)")
+            if rel == "manifest.json":
+                try:
+                    d_disk = json.loads(data.decode("utf-8"))
+                    d_com = json.loads(raw.decode("utf-8"))
+                except (ValueError, UnicodeDecodeError):
+                    return "manifest.json is not valid JSON"
+                d_disk.pop("preliminary_commit", None)
+                d_com.pop("preliminary_commit", None)
+                if d_disk != d_com:
+                    return ("manifest.json differs from the preliminary "
+                            "commit beyond the recorded preliminary_commit "
+                            "field (spec 4.1)")
+            elif data != raw:
+                return (f"package file {rel} differs from the preliminary "
+                        f"commit (spec 4.1)")
+    for rel in committed:
+        if rel not in seen:
+            return (f"committed package file {rel} is missing from the "
+                    f"working tree (spec 4.1)")
+    return None
+
+
+def _closing_transition_problems(pkg_dir, repo, prelim_commit, closing_commit):
+    """Spec 4.2 enumerated closing transitions, enforced tree-to-tree
+    between the preliminary CONTENT commit and the closing commit:
+    the package may change ONLY by (i) diagnostics.json added,
+    (ii) manifest.json gaining attempts_log_sha256 (its
+    preliminary_commit field was added by the record commit, between
+    the two), (iii) registration_index.json gaining the diagnostics
+    (and candidate-register) digest entries, (iv) attempts.jsonl
+    growing by prefix extension, plus registration.csv appearing with
+    bytes identical to preliminary_registration.csv. Every other file
+    -- images, ROIs, calibrations, roles, reported values -- must be
+    byte-identical; any other difference means the closing
+    registration is not the registration that was diagnosed."""
+    problems = []
+    if not prelim_commit or not closing_commit:
+        return ["closing transition check needs both the preliminary "
+                "and the closing commit"]
+    pkg_rel = _repo_rel(pkg_dir, repo)
+    if pkg_rel == ".":
+        pkg_rel = ""
+
+    def tree_files(commit):
+        r = subprocess.run(["git", "-C", repo, "ls-tree", "-r", "--name-only",
+                            commit], capture_output=True, text=True)
+        if r.returncode != 0:
+            return None
+        prefix = (pkg_rel + "/") if pkg_rel else ""
+        return {line[len(prefix):] for line in r.stdout.splitlines()
+                if line.startswith(prefix)}
+
+    def show(commit, rel):
+        path = f"{pkg_rel}/{rel}" if pkg_rel else rel
+        return _git_show_bytes(repo, commit, path)
+
+    pre, clo = tree_files(prelim_commit), tree_files(closing_commit)
+    if pre is None or clo is None:
+        return ["cannot list the preliminary or closing tree"]
+    added = clo - pre
+    removed = pre - clo
+    allowed_added = {"diagnostics.json", "registration.csv"}
+    for rel in sorted(added - allowed_added):
+        problems.append(f"closing adds an unlisted file: {rel}")
+    for rel in sorted(removed):
+        problems.append(f"closing removes a preliminary file: {rel}")
+    for rel in sorted(pre & clo):
+        a, b = show(prelim_commit, rel), show(closing_commit, rel)
+        if a is None or b is None:
+            problems.append(f"{rel}: unreadable in one of the two commits")
+            continue
+        if a == b:
+            continue
+        if rel == "attempts.jsonl":
+            if not b.startswith(a):
+                problems.append("attempts.jsonl is not a prefix extension "
+                                "of the preliminary log")
+        elif rel == "manifest.json":
+            try:
+                ma, mb = json.loads(a), json.loads(b)
+                mb2 = {k: v for k, v in mb.items()
+                       if k not in ("attempts_log_sha256", "preliminary_commit")}
+                ma2 = {k: v for k, v in ma.items()
+                       if k != "preliminary_commit"}
+                if ma2 != mb2:
+                    problems.append("manifest.json changes beyond the "
+                                    "enumerated closing transitions")
+            except Exception:
+                problems.append("manifest.json differs and is not parseable")
+        elif rel == "registration_index.json":
+            try:
+                ia, ib = json.loads(a), json.loads(b)
+                ib2 = {k: v for k, v in ib.items()
+                       if k not in ("diagnostics", "candidate_register", "digest")}
+                ia2 = {k: v for k, v in ia.items() if k != "digest"}
+                if ia2 != ib2:
+                    problems.append("registration_index.json changes beyond "
+                                    "the diagnostics digest addition")
+            except Exception:
+                problems.append("registration_index.json differs and is "
+                                "not parseable")
+        else:
+            problems.append(f"{rel}: differs between the preliminary and "
+                            f"closing commits (not an enumerated transition)")
+    if "registration.csv" in added:
+        a = show(prelim_commit, "preliminary_registration.csv")
+        b = show(closing_commit, "registration.csv")
+        if a is None or b is None or a != b:
+            problems.append("registration.csv is not byte-identical to "
+                            "preliminary_registration.csv")
     return problems
 
 
@@ -1621,18 +2152,43 @@ def cmd_batch(args):
             raise gc.GrainError("batch_config_not_frozen",
                                 "batch executes only the frozen standard "
                                 "config set; the supplied config differs")
-    rows, manifest, problems = load_registration(pkg, phase="closing", bar_only=True)
+    rows, manifest, problems, row_input = load_registration(pkg, phase="closing", bar_only=True)
     problems += verify_g1_report(manifest, pkg)
     problems += verify_lock(manifest, pkg)
     problems += verify_config_set(manifest)
     repo = _repo_root(pkg)
-    reg_commit = manifest.get("registration_commit")
+    # registration_commit is sourced from the registration ATTESTATION,
+    # never from the package manifest: the closing manifest sits
+    # inside the closing commit's tree and cannot name that commit (a
+    # commit cannot contain its own hash), and the enumerated closing
+    # transitions (spec 4.2) include no such field. The attestation
+    # lives outside the package precisely to carry the identity.
+    att_doc = _attestation_fields(getattr(args, "registration_attestation", None))
+    reg_commit = att_doc.get("registration_commit") if att_doc else None
+    expected_idx_sha = None
     if not reg_commit:
-        problems.append("manifest has no registration_commit")
+        problems.append("registration attestation does not name a "
+                        "registration_commit")
     else:
-        if not git_commit_reachable_from_remote(repo, reg_commit):
+        if not git_commit_reachable_from_remote(repo, reg_commit, manifest.get("remote_url")):
             problems.append("registration commit is not reachable from a remote")
-        problems += _package_files_match_commit(pkg, repo, reg_commit)
+        # row input files are governed by the row-level deviation
+        # disposition (spec 4.4), not by the frame tree match: a
+        # changed image is that row's deviation, not a batch refusal
+        _row_inputs = [os.path.join(pkg, r[f]) for r in rows
+                       for f in ("image_path", "roi_file",
+                                 "calibration_file",
+                                 "second_calibration_file")
+                       if (r.get(f) or "").strip()]
+        problems += _package_files_match_commit(
+            pkg, repo, reg_commit, exclude_paths=_row_inputs)
+        problems += _closing_transition_problems(
+            pkg, repo, manifest.get("preliminary_commit"), reg_commit)
+        idx_rel = _repo_rel(os.path.join(pkg, "registration_index.json"),
+                            repo)
+        committed_idx = _git_show_bytes(repo, reg_commit, idx_rel)
+        if committed_idx is not None:
+            expected_idx_sha = hashlib.sha256(committed_idx).hexdigest()
     rh_problem = remote_host_problem(manifest)
     if rh_problem:
         problems.append(rh_problem)
@@ -1660,7 +2216,7 @@ def cmd_batch(args):
     att_prob, _t = attestation_problem(
         tok_path, att_path, cert_path,
         {"registration_commit": reg_commit,
-         "index_sha256": gc.file_sha256(idx_path) if os.path.isfile(idx_path) else None})
+         "index_sha256": expected_idx_sha})
     if att_prob:
         problems.append(f"registration attestation: {att_prob}")
     att_log_prob = attempts_log_problem(attempts_log_path(args, pkg), manifest, pkg, repo)
@@ -1670,6 +2226,10 @@ def cmd_batch(args):
         attempts_log_path(args, pkg), repo, manifest.get("preliminary_commit"))
     if att_prefix_prob:
         problems.append(att_prefix_prob)
+    att_commit_prob = attempts_log_committed_problem(
+        attempts_log_path(args, pkg), repo, reg_commit)
+    if att_commit_prob:
+        problems.append(att_commit_prob)
     if problems:
         print(json.dumps({"batch": "refused", "problems": problems}, ensure_ascii=False))
         return 1
@@ -1684,6 +2244,14 @@ def cmd_batch(args):
     deviations = []
     for row in rows:
         if row["role"] == "excluded":
+            continue
+        if row_id_of(row) in row_input:
+            # row-level input deviation (spec 4.4): recorded for the
+            # judge as this row's single deviation entry; the batch
+            # proceeds with the remaining rows
+            code, detail = row_input[row_id_of(row)]
+            deviations.append({"row_id": row_id_of(row), "code": code,
+                               "detail": detail})
             continue
         try:
             entries += _run_variants(row, pkg, out_root)
@@ -1803,13 +2371,29 @@ def cmd_findings(args):
 def _panel_measurement(summary, row):
     if row["statistic"] == "mean_ecd":
         out = {}
+        grains = summary.get("grains") or []
         for pop in ("border_excluded", "border_included"):
             b = summary["ecd"][pop]
-            out[pop] = {"mean": b["mean"] if b["status"] == "ok" else None,
-                        "n": b["N"]}
+            if b["status"] == "ok":
+                mean = b["mean"]
+            else:
+                # the summary block suppresses a sub-threshold
+                # population, but the PANEL statistic exists whenever
+                # grains do -- pooled conditions report on the pooled
+                # total (spec 4.3 B2), so the panel mean is derived
+                # from the grain list here and the N >= 30 decision is
+                # made once, at the condition level (stage A)
+                vals = [g["ecd_nm"] for g in grains
+                        if g["used"] and (pop == "border_included"
+                                          or not g["touches_border"])]
+                mean = (sum(vals) / len(vals)) if vals else None
+            out[pop] = {"mean": mean, "n": b["N"]}
         return out
     b = summary["lbar"]
-    return {"lbar": b["lbar_nm"] if b["status"] == "ok" else None,
+    val = b["lbar_nm"] if b["status"] == "ok" else (
+        b["line_length_total"] / b["segment_total"]
+        if b["segment_total"] else None)
+    return {"lbar": val,
             "segments": b["segment_total"], "length": b["line_length_total"]}
 
 
@@ -2000,6 +2584,165 @@ def _condition_calibration_envelope(c, summaries):
     return (sum(e[0] for e in envs) / len(envs),
             sum(e[1] for e in envs) / len(envs), False, True)
 
+
+def _row_attainable_branches(summary, row):
+    """(branches, can_vanish) for one row, or None when no scale model
+    applies. branches is a list of (mean_lo, mean_hi, sum_lo, sum_hi, n)
+    -- one entry per gate-population branch (spec 4.3 B2, v65). The
+    registered population is nested in the scale factor and its size
+    changes only at gate breakpoints; within a branch the population
+    is fixed and the mean is monotone in s, so the branch's attainable
+    mean set is the closed interval between its bounding candidate
+    evaluations. Candidate scales already sample both sides of every
+    breakpoint, so grouping candidate evaluations by population size
+    recovers the branches. The min-max hull over all branches is NOT
+    attainable when branches are disjoint -- B2 must test the union."""
+    model = _row_scale_model(summary, row)
+    if model is None:
+        return None
+    cand, _at = model
+    evals = []
+    vanish = False
+    for s_ in cand:
+        r = _at(s_)
+        if r is None:
+            vanish = True
+            continue
+        evals.append((r[0], r[1], r[2]))
+    if not evals:
+        return ([], True)
+    branches = []
+    cur_n = None
+    cur = []
+    for mean_, sum_, n_ in evals:
+        if n_ != cur_n:
+            if cur:
+                branches.append(cur)
+            cur = []
+            cur_n = n_
+        cur.append((mean_, sum_))
+    if cur:
+        branches.append(cur)
+    out = []
+    idx = 0
+    for br in branches:
+        n_ = evals[idx][2]
+        idx += len(br)
+        out.append((min(m for m, _s in br), max(m for m, _s in br),
+                    min(s for _m, s in br), max(s for _m, s in br), n_))
+    return (out, vanish)
+
+
+def _condition_attainable_branches(c, summaries):
+    """(branches, can_vanish, can_unreportable, exact) in mean space
+    for stage B2, or None when no ECD envelope applies (spec 4.3,
+    v65 branches, v66 reportability). branches is a list of
+    (lo, hi, reportable) attainable-mean intervals under the
+    registered aggregation: pooled conditions combine per-panel
+    branches over their Cartesian product and mean-of-means averages
+    branch combinations (same 200,000 combination budget as stage E;
+    beyond it, the outer-bound hull as a single inexact branch), a
+    single row contributes its own branches. A branch is reportable
+    when its population meets the section 2.3 reporting threshold
+    (pooled total N >= 30; every row N >= 30 for an average) -- a
+    branch below it has no reportable mean and can never rescue a
+    FAIL. can_unreportable marks that some attainable population
+    drops below the threshold (for the hull fallback, that the
+    attainable N range reaches below it). can_vanish follows the
+    envelope semantics: pooled empties only when every panel can
+    empty at once; an averaged aggregate is undefined when any row
+    can vanish."""
+    if c["meta"]["statistic"] != "mean_ecd":
+        return None
+    per_row = []
+    for r in c["rows"]:
+        rb = _row_attainable_branches(
+            summaries[(row_id_of(r), "primary")], r)
+        if rb is None:
+            return None
+        per_row.append(rb)
+    import itertools
+
+    def _fallback():
+        env = _condition_calibration_envelope(c, summaries)
+        if env is None:
+            return None
+        if env[0] is None:
+            return ([], True, True, False)
+        # reportability range from the per-row envelopes: pooled
+        # totals add, an averaged aggregate needs every row >= 30
+        unrep = False
+        for r in c["rows"]:
+            renv = _row_calibration_envelope(
+                summaries[(row_id_of(r), "primary")], r)
+            if renv is None:
+                unrep = True
+                break
+            if c["meta"]["aggregation"] == "multi_field_pooled" \
+                    and len(per_row) > 1:
+                continue  # pooled range decided below from the sums
+            if renv[5] < 30:
+                unrep = True
+        if c["meta"]["aggregation"] == "multi_field_pooled" \
+                and len(per_row) > 1:
+            n_min = 0
+            for r in c["rows"]:
+                renv = _row_calibration_envelope(
+                    summaries[(row_id_of(r), "primary")], r)
+                if renv is None:
+                    unrep = True
+                    break
+                n_min += renv[5]
+            else:
+                unrep = n_min < 30
+        return ([(env[0], env[1], True)], env[2], unrep, False)
+
+    if c["meta"]["aggregation"] == "multi_field_pooled" and len(per_row) > 1:
+        vanish = all(v for _b, v in per_row)
+        total = 1
+        for branches, v in per_row:
+            total *= max(1, len(branches) + (1 if v else 0))
+        if total <= 200000:
+            out = []
+            unrep = False
+            # a panel that can vanish contributes its EMPTY outcome
+            # to the product as a zero branch -- omitting it loses
+            # attainable pooled states (the surviving panels' pooled
+            # mean at total N >= 30), which once let a pooled FAIL
+            # stand against an in-band attainable value (r67)
+            for combo in itertools.product(
+                    *[(b + [(0.0, 0.0, 0.0, 0.0, 0)]) if v else b
+                      for b, v in per_row]):
+                n_tot = sum(br[4] for br in combo)
+                if n_tot == 0:
+                    continue
+                if n_tot < 30:
+                    unrep = True
+                out.append((sum(br[2] for br in combo) / n_tot,
+                            sum(br[3] for br in combo) / n_tot,
+                            n_tot >= 30))
+            if not out:
+                return ([], True, True, True)
+            return (out, vanish, unrep, True)
+        return _fallback()
+    if any(v for _b, v in per_row):
+        return ([], True, True, True)
+    total = 1
+    for branches, _v in per_row:
+        total *= max(1, len(branches))
+    if total > 200000:
+        return _fallback()
+    out = []
+    unrep = False
+    for combo in itertools.product(*[b for b, _v in per_row]):
+        k = len(combo)
+        rep = all(br[4] >= 30 for br in combo)
+        if not rep:
+            unrep = True
+        out.append((sum(br[0] for br in combo) / k,
+                    sum(br[1] for br in combo) / k, rep))
+    return (out, False, unrep, True)
+
 def judge_batch(rows, summaries, diagnostics, deviations=None):
     """summaries: {(row_id, run_kind): summary}. deviations: {(paper,
     condition): code} protocol deviations recorded at execution (spec
@@ -2016,7 +2759,7 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
             conds[key] = {"meta": meta, "rows": crows, "m": None,
                           "v": _f(meta["reported_value"]),
                           "p": _f(meta["reported_precision"]),
-                          "u": max(r["_u"] for r in crows), "panels": None,
+                          "u": max((r["_u"] for r in crows if r["_u"] is not None), default=None), "panels": None,
                           "codes": [], "status": None, "candidate": None}
             continue
         panels = {kind: [_panel_measurement(summaries[(row_id_of(r), kind)], r)
@@ -2025,7 +2768,7 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
         m = _aggregate(panels["primary"], meta)
         v = _f(meta["reported_value"])
         p = _f(meta["reported_precision"])
-        u = max(r["_u"] for r in crows)
+        u = max((r["_u"] for r in crows if r["_u"] is not None), default=None)
         conds[key] = {"meta": meta, "rows": crows, "m": m, "v": v, "p": p, "u": u,
                       "panels": panels, "codes": [], "status": None,
                       "candidate": None}
@@ -2049,6 +2792,28 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
         if c["m"] is None:
             c["status"] = "INCONCLUSIVE"; c["codes"].append("no_result")
             continue
+        # the reporting floor is a CONDITION-level rule (spec 2.3/2.4
+        # via 4.3 stage A): a pooled condition reports on its pooled
+        # total; any other aggregation needs every panel at the floor.
+        # Panel statistics are derived from the grain lists even
+        # below the floor (see _panel_measurement), so the floor is
+        # enforced here, once -- a sub-floor condition is stage-A
+        # no_result, exactly as a suppressed summary was.
+        if meta["statistic"] == "mean_ecd":
+            _pop = meta["population"]
+            _ns = [p[_pop]["n"] for p in c["panels"]["primary"]]
+            _rep = sum(_ns) if meta["aggregation"] == "multi_field_pooled" \
+                else (min(_ns) if _ns else 0)
+            if _rep < 30:
+                c["status"] = "INCONCLUSIVE"; c["codes"].append("no_result")
+                continue
+        else:
+            _segs = [p["segments"] for p in c["panels"]["primary"]]
+            _rep = sum(_segs) if meta["aggregation"] == "multi_field_pooled" \
+                else (min(_segs) if _segs else 0)
+            if _rep < 50:
+                c["status"] = "INCONCLUSIVE"; c["codes"].append("no_result")
+                continue
         caps = []
         if meta["statistic"] == "mean_ecd":
             diag = diagnostics.get(f"{key[0]}/{key[1]}") or {}
@@ -2057,7 +2822,8 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
                 sub90_num = _f(sub90)
             except (TypeError, ValueError):
                 sub90_num = None  # registration rejects this; never crash the judge
-            if diag.get("cap") or sub90 == "indeterminate" or \
+            if diag.get("cap") or diag.get("diagnostic_failed") or \
+                    sub90 == "indeterminate" or \
                     (sub90_num is not None and sub90_num > 0.10):
                 caps.append("population_mismatch")
             if meta["population_basis"] == "defaulted":
@@ -2101,6 +2867,11 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
                 if abs(a["v"] - b["v"]) <= max(a["p"] or 0.0, b["p"] or 0.0):
                     continue  # reported tie: excluded
                 ran = True
+                # per-condition trend evidence (spec 4.3): a secondary's
+                # trend record may rest ONLY on ordering comparisons
+                # that were actually evaluated for a pair involving it
+                a["trend_evaluated"] = True
+                b["trend_evaluated"] = True
                 if a["meta"]["role"] == "primary" and b["meta"]["role"] == "primary":
                     ran_pp = True
                 # sign comparison (spec 2.9/4.3): a measured tie against
@@ -2116,6 +2887,7 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
                                 and partner["meta"]["role"] != "primary"):
                             continue
                         c["candidate"] = "FAIL"
+                        c["trend_reversed_eval"] = True
                         if "trend_reversed" not in c["codes"]:
                             c["codes"].append("trend_reversed")
         trend_pp_run[sid] = ran_pp
@@ -2129,14 +2901,17 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
     env_map = {key: _condition_calibration_envelope(conds[key], summaries)
                for key in survivors}
     flip_map = {}
+    order_flip_map = {}
     for key in survivors:
         c = conds[key]
         flip_kinds = set()
+        order_kinds = set()
         if c["m"] is not None:
             if env_map.get(key) is not None and env_map[key][2]:
                 # the condition's own value can vanish inside its
                 # calibration envelope (gate membership empties it)
                 flip_kinds.add("perturb_oppose")
+                order_kinds.add("perturb_oppose")
             base_cat = _point_category(c["m"], c["v"])
             for kind in RUN_KINDS[1:]:
                 mv = _aggregate(c["panels"][kind], c["meta"])
@@ -2158,14 +2933,17 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
                 if abs(c["v"] - o["v"]) <= max(c["p"] or 0.0, o["p"] or 0.0):
                     continue
                 rel_p = _sign(c["m"] - o["m"])
+                c["trend_evaluated"] = True
                 for kind in RUN_KINDS[1:]:
                     mv_c = _aggregate(c["panels"][kind], c["meta"])
                     mv_o = _aggregate(o["panels"][kind], o["meta"])
                     if mv_c is None or mv_o is None:
                         flip_kinds.add(kind)
+                        order_kinds.add(kind)
                         continue
                     if _sign(mv_c - mv_o) != rel_p:
                         flip_kinds.add(kind)
+                        order_kinds.add(kind)
                 # pair calibration check (spec 4.3 stage E; envelope
                 # form v57): the perturbation runs move every row in
                 # the same direction, so opposing per-condition errors
@@ -2177,6 +2955,7 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
                 if env_c is not None and env_o is not None:
                     if env_c[2] or env_o[2]:
                         flip_kinds.add("perturb_oppose")
+                        order_kinds.add("perturb_oppose")
                     elif (_sign(env_c[0] - env_o[1]) != rel_p
                           or _sign(env_c[1] - env_o[0]) != rel_p):
                         # a flip shown only by the conservative outer
@@ -2184,6 +2963,8 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
                         # demonstrated reversal (spec 4.3, v60)
                         flip_kinds.add("perturb_oppose" if (env_c[3] and env_o[3])
                                        else "perturb_oppose_inexact")
+                        if env_c[3] and env_o[3]:
+                            order_kinds.add("perturb_oppose")
                 else:
                     uc, uo = c["u"] or 0.0, o["u"] or 0.0
                     if uc < 1.0 and uo < 1.0:
@@ -2200,48 +2981,73 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
                                 if len(c["rows"]) == 1
                                 and len(o["rows"]) == 1
                                 else "perturb_oppose_inexact")
+                            if len(c["rows"]) == 1 and len(o["rows"]) == 1:
+                                order_kinds.add("perturb_oppose")
         flip_map[key] = flip_kinds
+        order_flip_map[key] = order_kinds
     for key in survivors:
         c = conds[key]
         cand = c["candidate"]
-        # stage B2 (spec 4.3, v61): numerical acceptance envelope for
-        # ECD primaries. The two perturbation runs act in a common
-        # direction on every panel, so opposite per-panel calibration
-        # errors escape them; with gate nonlinearity they can move the
-        # pooled mean outside the acceptance band while the nominal
-        # comparison, the priors and both common endpoints pass. The
-        # gate-aware condition envelope (independent per-panel scales)
-        # is therefore applied to numerical acceptance as well: a PASS
-        # candidate whose envelope ratio range leaves the band, a FAIL
-        # candidate whose range intersects it, or a population that can
-        # vanish under allowed calibration cannot stand.
+        # stage B2 (spec 4.3, v61; branch-aware v65): numerical
+        # acceptance envelope for ECD primaries. The two perturbation
+        # runs act in a common direction on every panel, so opposite
+        # per-panel calibration errors escape them; with gate
+        # nonlinearity they can move the pooled mean outside the
+        # acceptance band while the nominal comparison, the priors and
+        # both common endpoints pass. The gate-aware attainable set
+        # (independent per-panel scales) is therefore applied to
+        # numerical acceptance as well: a PASS candidate with an
+        # attainable branch outside the band, a FAIL candidate with an
+        # attainable branch reaching it, or a population that can
+        # vanish under allowed calibration cannot stand. The attainable
+        # set is a union of branch intervals, not its min-max hull
+        # (r63 counterexample: disjoint branches straddling the band
+        # rescued a definite FAIL through the hull alone).
         if (c["meta"]["role"] == "primary"
                 and c["meta"]["statistic"] == "mean_ecd"
                 and cand in ("PASS", "FAIL")
                 and "trend_reversed" not in c["codes"]):
-            env = env_map.get(key)
-            if env is not None:
+            cb = _condition_attainable_branches(c, summaries)
+            if cb is not None:
+                branches, b2_vanish, b2_unrep, b2_exact = cb
+                # ratio interval per attainable branch, against the
+                # reported-value interval (the same denominators as
+                # the stage B comparison, spec 4.3 v62). The attainable
+                # set is the UNION of branch intervals (v65): a FAIL
+                # candidate is rescued only when an actually attainable
+                # branch reaches the band -- the min-max hull fills
+                # gaps between disjoint branches and must not rescue;
+                # a PASS candidate falls when any branch leaves it.
+                # Branch reportability (v66): a branch whose population
+                # is below the section 2.3 reporting threshold has no
+                # reportable mean -- it never rescues a FAIL, and its
+                # existence defeats a PASS (under that calibration the
+                # condition reports insufficient_grains, not a number).
+                _p = c["p"] or 0.0
+                den_hi = c["v"] + _p / 2
+                den_lo = c["v"] - _p / 2
                 b2_fire = False
-                if env[2]:
-                    b2_fire = True
-                elif env[0] is not None:
-                    # ratio range against the reported-value interval,
-                    # the same denominators as the stage B comparison:
-                    # [M_lo/(v+p/2), M_hi/(v-p/2)] (spec 4.3, v62)
-                    _p = c["p"] or 0.0
-                    lo_r = env[0] / (c["v"] + _p / 2)
-                    hi_r = env[1] / (c["v"] - _p / 2)
-                    if cand == "PASS":
-                        b2_fire = lo_r < 0.80 or hi_r > 1.20
-                    else:
-                        b2_fire = lo_r <= 1.20 and hi_r >= 0.80
+                if cand == "PASS":
+                    b2_fire = b2_vanish or b2_unrep or any(
+                        blo / den_hi < 0.80 or bhi / den_lo > 1.20
+                        for blo, bhi, _rep in branches)
+                else:
+                    # a FAIL candidate is just as calibration-dependent
+                    # when the population can vanish inside the envelope
+                    # (spec 4.3 B2 states the vanish rule for candidates
+                    # generally): the measured value the FAIL rests on
+                    # is not robust to the calibration either
+                    b2_fire = b2_vanish or any(
+                        rep and blo / den_hi <= 1.20
+                        and bhi / den_lo >= 0.80
+                        for blo, bhi, rep in branches)
                 if b2_fire:
                     c["status"] = "INCONCLUSIVE"
                     # a crossing shown only by the conservative outer
                     # bound is unresolved, not demonstrated (stage E
                     # discipline); a vanishing population is
                     # demonstrated either way
-                    if not env[2] and not env[3]:
+                    if not b2_vanish and not b2_exact:
                         c["codes"].append("calibration_unresolved")
                     else:
                         c["codes"].append("calibration_sensitive")
@@ -2264,11 +3070,6 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
             continue
         c["status"] = cand
 
-    _series_candidates = {}
-    for c in conds.values():
-        if c.get("candidate") is not None:
-            k = (c["meta"]["paper_id"], c["meta"]["series_id"])
-            _series_candidates[k] = _series_candidates.get(k, 0) + 1
     conditions_out = {}
     for (paper, cond), c in conds.items():
         entry = {
@@ -2280,13 +3081,21 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
             # the secondary record separates the numerical outcome
             # (status) from trend conformity (spec 4.3, v60): a
             # secondary can FAIL numerically while its ordering
-            # conforms exactly, and only the latter is its claim
-            if any(code in c["codes"] for code in
-                   ("trend_reversed", "calibration_sensitive",
-                    "calibration_unresolved", "sensitivity_flip")):
+            # conforms exactly, and only the latter is its claim.
+            # Conformity rests ONLY on ordering comparisons actually
+            # evaluated for pairs involving this condition -- numerical
+            # category flips (sensitivity/calibration codes) are not
+            # ordering evidence, and a series whose pairs were all
+            # reported ties evaluated nothing.
+            if c.get("trend_evaluated") and (
+                    c.get("trend_reversed_eval")
+                    or order_flip_map.get((paper, cond))):
+                # a demonstrated ORDER reversal -- at nominal, in a
+                # variant run, or under opposing calibrations -- is
+                # ordering evidence against conformity (spec 4.3);
+                # a merely numerical category flip is not (r66)
                 entry["trend_conform"] = "non_conform"
-            elif c.get("candidate") is not None and \
-                    _series_candidates.get((paper, c["meta"]["series_id"]), 0) > 1:
+            elif c.get("trend_evaluated"):
                 entry["trend_conform"] = "conform"
             else:
                 entry["trend_conform"] = "not_evaluated"
@@ -2405,14 +3214,45 @@ def _sensitivity_report(rows, summaries, pair_store, deviated_conditions):
                         summaries[(row_id_of(r), "primary")]["lbar"]["segment_total"]
                         for r in crows),
                     "lbar_ratio": (s_all / p_all) if (s_all is not None and p_all) else None}
-        u = max(r["_u"] for r in crows)
         pert = {}
         for kind in ("perturb_plus", "perturb_minus"):
             v_all = agg(kind)
-            factor = gc.perturb_nm_per_px(1.0, u, kind)
             ratio = (v_all / p_all) if (v_all is not None and p_all) else None
-            pert[kind] = {"ratio": ratio, "factor": factor,
-                          "normalized_ratio": (ratio / factor) if ratio is not None else None}
+            # normalization is PER PANEL (spec 4.4): the perturbation
+            # was injected per row with that row's own u, so each
+            # panel's perturbed value is divided by its own factor
+            # before the registered aggregation. Dividing the
+            # condition ratio by one (max) panel factor misreports
+            # heterogeneous conditions (r68). ECD means, intercept
+            # lengths and Lbar all scale linearly with nm_per_px, so
+            # the per-panel division is exact.
+            def agg_norm(_crows=crows, _meta=meta, _kind=kind):
+                panels = []
+                for r in _crows:
+                    pm = _panel_measurement(
+                        summaries[(row_id_of(r), _kind)], r)
+                    f_r = gc.perturb_nm_per_px(1.0, r["_u"], _kind) \
+                        if r["_u"] is not None else 1.0
+                    if _meta["statistic"] == "mean_ecd":
+                        pop = _meta["population"]
+                        pm = {**pm, pop: {
+                            "mean": (pm[pop]["mean"] / f_r
+                                     if pm[pop]["mean"] is not None
+                                     else None),
+                            "n": pm[pop]["n"]}}
+                    else:
+                        pm = {**pm,
+                              "lbar": (pm["lbar"] / f_r
+                                       if pm["lbar"] is not None
+                                       else None),
+                              "length": pm["length"] / f_r}
+                    panels.append(pm)
+                return _aggregate(panels, _meta)
+            v_norm = agg_norm()
+            pert[kind] = {"ratio": ratio,
+                          "normalized_ratio": (v_norm / p_all)
+                          if (v_norm is not None and p_all) else None,
+                          "normalization": "per_panel"}
         entry["perturbations"] = pert
         report[f"{key[0]}/{key[1]}"] = entry
     return report
@@ -2421,7 +3261,7 @@ def _sensitivity_report(rows, summaries, pair_store, deviated_conditions):
 def cmd_finalize(args):
     pkg = args.registration
     refusals = []
-    rows, manifest, problems = load_registration(pkg, phase="closing", bar_only=True)
+    rows, manifest, problems, row_input = load_registration(pkg, phase="closing", bar_only=True)
     refusals += problems
     if core_set_hash(core_file_set()) != manifest.get("core_set_hash"):
         refusals.append("running core set differs from the registered core set (DEVELOPMENT)")
@@ -2431,16 +3271,41 @@ def cmd_finalize(args):
 
     results_dir = os.path.dirname(os.path.abspath(args.results_manifest))
     results = _load_json(args.results_manifest)
-    reg_commit = results.get("registration_commit") or manifest.get("registration_commit")
+    # as in batch, the registration commit's identity comes from the
+    # registration attestation; the results manifest (written by batch
+    # after the attestation existed) must AGREE with it, and the
+    # package manifest never sources it (spec 4.2)
+    reg_att = _attestation_fields(getattr(args, "registration_attestation", None))
+    reg_commit = reg_att.get("registration_commit") if reg_att else None
+    if not reg_commit:
+        refusals.append("registration attestation does not name a "
+                        "registration_commit")
+    elif results.get("registration_commit") not in (None, reg_commit):
+        refusals.append("results manifest names a different registration "
+                        "commit than the registration attestation")
     repo = _repo_root(pkg)
     results_repo = _repo_root(results_dir)
     head = subprocess.run(["git", "-C", results_repo, "rev-parse", "HEAD"],
                           capture_output=True, text=True).stdout.strip()
     results_commit = args.results_commit or head
+    if reg_commit and results_commit:
+        # the certified results must BE the committed results: every
+        # file of the results tree on disk must match its bytes in
+        # results_commit (the attestation/token inputs themselves are
+        # finalize inputs, not results artifacts, and are excluded)
+        refusals += _package_files_match_commit(
+            results_dir, results_repo, results_commit,
+            exclude_paths=(getattr(args, "results_attestation", None),
+                           getattr(args, "results_token", None),
+                           getattr(args, "registration_attestation", None),
+                           getattr(args, "registration_token", None)))
+    if reg_commit:
+        refusals += _closing_transition_problems(
+            pkg, repo, manifest.get("preliminary_commit"), reg_commit)
     if not reg_commit or not git_is_ancestor(repo, reg_commit, results_commit):
         refusals.append("results commit is not a descendant of the registration commit")
     for commit, what in ((reg_commit, "registration"), (results_commit, "results")):
-        if commit and not git_commit_reachable_from_remote(repo, commit):
+        if commit and not git_commit_reachable_from_remote(repo, commit, manifest.get("remote_url")):
             refusals.append(f"{what} commit is not reachable from a remote")
     rh_problem = remote_host_problem(manifest)
     if rh_problem:
@@ -2458,7 +3323,13 @@ def cmd_finalize(args):
     if cr_problem:
         refusals.append(cr_problem)
     if reg_commit:
-        refusals += _package_files_match_commit(pkg, repo, reg_commit)
+        _row_inputs = [os.path.join(pkg, r[f]) for r in rows
+                       for f in ("image_path", "roi_file",
+                                 "calibration_file",
+                                 "second_calibration_file")
+                       if (r.get(f) or "").strip()]
+        refusals += _package_files_match_commit(
+            pkg, repo, reg_commit, exclude_paths=_row_inputs)
 
     # tokens
     fp_problem = tsa_fingerprint_problem(manifest, pkg)
@@ -2482,11 +3353,19 @@ def cmd_finalize(args):
         attempts_log_path(args, pkg), repo, manifest.get("preliminary_commit"))
     if att_prefix_prob:
         refusals.append(att_prefix_prob)
+    att_commit_prob = attempts_log_committed_problem(
+        attempts_log_path(args, pkg), repo, reg_commit)
+    if att_commit_prob:
+        refusals.append(att_commit_prob)
+    _committed_idx = _git_show_bytes(
+        repo, reg_commit,
+        _repo_rel(idx_path, repo)) if reg_commit else None
     prob_r, info_reg = attestation_problem(
         args.registration_token, getattr(args, "registration_attestation", None),
         cert_path,
         {"registration_commit": reg_commit,
-         "index_sha256": gc.file_sha256(idx_path) if os.path.isfile(idx_path) else None})
+         "index_sha256": hashlib.sha256(_committed_idx).hexdigest()
+         if _committed_idx is not None else None})
     prob_s, info_res = attestation_problem(
         args.results_token, getattr(args, "results_attestation", None),
         cert_path,
@@ -2570,6 +3449,24 @@ def cmd_finalize(args):
                     s["labels_sha256"] != e["labels_sha256"] or \
                     s["experiment_identity"]["config_hash"] != e["config_hash"]:
                 refusals.append(f"{rid}/{kind}: summary identity fields mismatch")
+            # labels_sha256 is DEFINED as the canonical hash of the
+            # accompanying labels.tif array (spec 2.3) -- decode the
+            # submitted artifact and verify that identity instead of
+            # trusting the JSON field alone (r67)
+            lab_path = os.path.join(results_dir, e["dir"], "labels.tif")
+            if not os.path.isfile(lab_path):
+                refusals.append(f"{rid}/{kind}: labels.tif missing")
+            else:
+                try:
+                    import tifffile as _tf
+                    if gc.labels_canonical_hash(_tf.imread(lab_path)) \
+                            != s["labels_sha256"]:
+                        refusals.append(
+                            f"{rid}/{kind}: labels.tif array does not "
+                            f"match the summary labels_sha256")
+                except Exception as ex:
+                    refusals.append(f"{rid}/{kind}: labels.tif unreadable "
+                                    f"({type(ex).__name__})")
             nm_expected = row["_nm_per_px"]
             if kind in ("perturb_plus", "perturb_minus"):
                 nm_expected = gc.perturb_nm_per_px(nm_expected, row["_u"], kind)
@@ -2577,15 +3474,33 @@ def cmd_finalize(args):
                 refusals.append(f"{rid}/{kind}: summary calibration scale mismatch")
 
     # deviation re-derivation: a recorded deviation reaches the judge
-    # only if re-attempting the row's primary run reproduces the same
-    # deviation class from the registered inputs
+    # only if it reproduces from the registered inputs -- for a
+    # row-level INPUT deviation (spec 4.4) reproduction is the load
+    # comparison itself (the registered binding no longer matches the
+    # package files); for the rest it is re-attempting the primary run
     judge_deviations = {}
+    for rid, (code, _detail) in row_input.items():
+        if rid not in dev_by_row:
+            refusals.append(f"{rid}: row input changed against the "
+                            f"registration but no deviation is recorded")
+        elif dev_by_row[rid]["code"] != code:
+            refusals.append(f"{rid}: recorded deviation "
+                            f"{dev_by_row[rid]['code']} != load-derived "
+                            f"input deviation {code}")
+        else:
+            row = next(r for r in rows if row_id_of(r) == rid)
+            key = (row["paper_id"], row["condition_id"])
+            if key in judge_deviations and \
+                    judge_deviations[key] != code:
+                refusals.append(f"{rid}: rows of one condition derive "
+                                f"conflicting deviation codes")
+            judge_deviations.setdefault(key, code)
     if not refusals and dev_by_row:
         import tempfile
         tmp_dev = tempfile.mkdtemp(prefix="grain_finalize_dev_")
         for row in live_rows:
             rid = row_id_of(row)
-            if rid not in dev_by_row:
+            if rid not in dev_by_row or rid in row_input:
                 continue
             try:
                 _run_analyze_with_scale(
@@ -2686,6 +3601,12 @@ def cmd_finalize(args):
                     if kind not in row_res:
                         continue
                     rv = row_res[kind]
+                    if "population_ids" not in rp or "population_ids" not in rv:
+                        # a no-result run has no populations to match;
+                        # the decomposition records this kind through
+                        # its aggregation path (not_decomposable), it
+                        # must not crash the verdict (spec 4.4)
+                        continue
                     v_ecd = {g["grain_label"]: g["ecd_nm"] for g in rv["grains"]}
                     pairs = gc.matched_label_pairs(
                         rp["labels"], rv["labels"],
@@ -2712,8 +3633,20 @@ def cmd_finalize(args):
             if not isinstance(rec_labels, dict):
                 refusals.append("recorded diagnostics lack row label bindings")
             else:
+                # deviated rows are outside the diagnostic's scope at
+                # finalize: their recorded diagnostic evidence is
+                # superseded by the stage-C deviation disposition, and
+                # re-executing them (their inputs changed -- that IS
+                # the deviation) could only manufacture a mismatch
+                _dev_rids = set(dev_by_row) | set(row_input)
+                _live_diag_rows = [r for r in rows
+                                   if row_id_of(r) not in _dev_rids]
+                _dev_conds = {(r["paper_id"], r["condition_id"])
+                              for r in rows
+                              if row_id_of(r) in _dev_rids}
                 try:
-                    re_diag, re_labels = run_diagnostics(rows, pkg, _diagnostic_config())
+                    re_diag, re_labels = run_diagnostics(
+                        _live_diag_rows, pkg, _diagnostic_config())
                 except gc.GrainError as ge:
                     refusals.append(f"diagnostic re-execution raised {ge.code}")
                     re_diag, re_labels = None, {}
@@ -2723,9 +3656,14 @@ def cmd_finalize(args):
                     rec_diag = {}
                     rec_labels = {}
                 for key, rv in rec_labels.items():
+                    if key in _dev_rids:
+                        continue
                     if re_labels.get(key) != rv:
                         refusals.append(f"diagnostic re-execution: labels differ for {key}")
                 for key, cv in rec_diag.items():
+                    _parts = key.split("/", 1)
+                    if len(_parts) == 2 and tuple(_parts) in _dev_conds:
+                        continue
                     rv = re_diag.get(key)
                     if rv is None:
                         refusals.append(f"diagnostic re-execution: condition {key} missing")
@@ -2785,7 +3723,12 @@ def main(argv=None):
 
     p = sub.add_parser("analyze")
     p.add_argument("--image", required=True)
-    p.add_argument("--calibration", required=True)
+    p.add_argument("--calibration",
+                   help="per-image sidecar; required unless "
+                        "--dataset-calibration is given")
+    p.add_argument("--dataset-calibration",
+                   help="dataset-default calibration.json (spec 2.2 "
+                        "fallback for images without a sidecar)")
     p.add_argument("--roi", required=True)
     p.add_argument("--config")
     p.add_argument("--out", required=True)
@@ -2856,14 +3799,34 @@ def main(argv=None):
     try:
         if args.cmd == "analyze":
             cfg = _load_json(args.config) if args.config else gc.default_config()
+            if not args.calibration and not args.dataset_calibration:
+                raise gc.GrainError(
+                    "missing_input",
+                    "analyze requires --calibration (sidecar) or "
+                    "--dataset-calibration (dataset default)")
             if args.nm_per_px_override is not None:
-                code, _s, _r = _run_analyze_with_scale(
-                    args.image, args.calibration, args.roi, cfg,
-                    args.nm_per_px_override, args.out,
-                    primary=not args.secondary)
+                if args.calibration:
+                    code, _s, _r = _run_analyze_with_scale(
+                        args.image, args.calibration, args.roi, cfg,
+                        args.nm_per_px_override, args.out,
+                        primary=not args.secondary)
+                else:
+                    _dnm, _du, _dm, _dbp = gc.compute_dataset_calibration(
+                        _load_json(args.dataset_calibration))
+                    code, _s, _r = _run_analyze_with_scale(
+                        args.image, args.dataset_calibration, args.roi, cfg,
+                        args.nm_per_px_override, args.out,
+                        primary=not args.secondary,
+                        cal_values=(_du, "dataset_default", _dbp))
                 return code
-            code, _s, _r = run_analyze(args.image, args.calibration, args.roi, cfg,
-                                       args.out, primary=not args.secondary)
+            if args.calibration:
+                code, _s, _r = run_analyze(args.image, args.calibration,
+                                           args.roi, cfg, args.out,
+                                           primary=not args.secondary)
+            else:
+                code, _s, _r = run_analyze_dataset_default(
+                    args.image, args.dataset_calibration, args.roi, cfg,
+                    args.out, primary=not args.secondary)
             return code
         if args.cmd == "fixture":
             return cmd_fixture(args)

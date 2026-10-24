@@ -24,8 +24,14 @@ MICRO_UNITS = ("µm", "μm", "um")
 
 
 def unit_factor_nm(unit):
-    """nm multiplier for a parsed unit token (None means nm)."""
-    return 1000.0 if unit in MICRO_UNITS else 1.0
+    """nm multiplier for a parsed unit token (None means nm). An
+    unrecognized unit is an ERROR, never a silent nm: treating 'mm'
+    or a typo as nm would judge a value at the wrong scale (r67)."""
+    if unit is None or unit == "nm":
+        return 1.0
+    if unit in MICRO_UNITS:
+        return 1000.0
+    raise GrainError("bad_verbatim", f"unsupported unit token: {unit!r}")
 
 import numpy as np
 from PIL import Image
@@ -47,10 +53,28 @@ MIN_POPULATION_N = 30
 MIN_SEGMENTS = 50
 
 
+# The frozen error-code registry (spec 1.4): every GrainError code
+# raised anywhere in the grain modules must be a member, asserted at
+# construction time so an unregistered code can never reach a user —
+# the i18n layer renders messages by code and treats unknown codes
+# fail-closed, so a code invented at a raise site would surface as an
+# unrenderable error exactly when the user needs the message.
+ERROR_CODES = frozenset({
+    "bad_calibration", "bad_config", "bad_digitization", "bad_json",
+    "bad_roi", "bad_run_kind", "bad_verbatim", "batch_config_not_frozen",
+    "calibration_image_mismatch", "float_range", "git_failed",
+    "image_load_failed", "ineligible_image", "missing_input",
+    "missing_modality", "modality_mismatch", "roi_image_mismatch",
+    "signed_int_image", "unsupported_image_mode",
+})
+
+
 class GrainError(Exception):
     """Hard error with a stable machine-readable code."""
 
     def __init__(self, code, message):
+        if code not in ERROR_CODES:
+            raise ValueError(f"unregistered GrainError code: {code!r}")
         super().__init__(message)
         self.code = code
         self.message = message
@@ -107,9 +131,25 @@ def load_image_gray(path):
     except Exception as e:
         raise GrainError("image_load_failed", f"cannot open image: {e}")
     mode = im.mode
-    if mode in ("I", "I;16S", "I;16BS"):
+    if mode in ("I;16S", "I;16BS"):
         raise GrainError("signed_int_image",
                          f"signed integer image mode {mode} is rejected")
+    if mode == "I":
+        # PIL's plain "I" is a 32-bit signed CONTAINER that in practice
+        # carries unsigned 16-bit rasters; judge the data, not the
+        # container (spec step 0 rejects signed DATA). Values confined
+        # to the uint16 range are accepted as such; a negative value
+        # proves signed data; anything above the 16-bit range is
+        # outside the frozen input scope.
+        a = np.asarray(im)
+        if a.size and int(a.min()) < 0:
+            raise GrainError("signed_int_image",
+                             "signed integer image data is rejected")
+        if a.size and int(a.max()) > 65535:
+            raise GrainError("unsupported_image_mode",
+                             "image mode I with values above the 16-bit "
+                             "range is outside the supported input scope")
+        return a.astype(np.float64) / 65535.0
     if mode == "F":
         a = np.asarray(im, dtype=np.float64)
         if not np.all(np.isfinite(a)) or a.min() < 0.0 or a.max() > 1.0:
@@ -248,6 +288,51 @@ def compute_calibration(cal, image_sha256, image_w, image_h):
     return nm_per_px, u, method, bar_px
 
 
+def compute_dataset_calibration(cal):
+    """Validate a dataset-default calibration (spec 2.2): a separate
+    schema from the per-image sidecar -- scope must be "dataset" and
+    image-binding fields must be ABSENT (their presence means the two
+    kinds are being confused). Returns (nm_per_px, u, method, bar_px)
+    like compute_calibration, except u is the DECLARED uncertainty:
+    no bar endpoints exist at dataset level to derive it from."""
+    if not isinstance(cal, dict):
+        raise GrainError("bad_calibration",
+                         "dataset calibration must be a JSON object")
+    if cal.get("scope") != "dataset":
+        raise GrainError("bad_calibration",
+                         'dataset calibration must declare scope: "dataset"')
+    if any(k in cal for k in ("image_sha256", "image_width", "image_height")):
+        raise GrainError("bad_calibration",
+                         "dataset calibration must not carry image binding fields")
+    if "bar" in cal and cal["bar"] is not None:
+        bar = cal["bar"]
+        px, value, unit = bar.get("px"), bar.get("value"), bar.get("unit")
+        if not _is_finite_number(px) or px <= 0:
+            raise GrainError("bad_calibration", "bar px must be a positive finite number")
+        if not _is_finite_number(value) or value <= 0:
+            raise GrainError("bad_calibration", "bar value must be a positive finite number")
+        if unit not in ("nm",) + MICRO_UNITS:
+            raise GrainError("bad_calibration", "bar unit must be nm or µm")
+        nm_per_px = float(value) * unit_factor_nm(unit) / float(px)
+        method, bar_px = "bar", float(px)
+    elif _is_finite_number(cal.get("nm_per_px")):
+        nm_per_px = float(cal["nm_per_px"])
+        method, bar_px = "direct", None
+    else:
+        raise GrainError("bad_calibration",
+                         "dataset calibration must carry either bar or nm_per_px")
+    u = cal.get("declared_uncertainty_rel", cal.get("uncertainty_rel"))
+    if not _is_finite_number(u):
+        raise GrainError("bad_calibration",
+                         "dataset calibration requires declared_uncertainty_rel")
+    u = float(u)
+    if not (math.isfinite(nm_per_px) and nm_per_px > 0):
+        raise GrainError("bad_calibration", "nm_per_px must be finite and positive")
+    if not (0.0 <= u < 1.0) or not math.isfinite(u):
+        raise GrainError("bad_calibration", "calibration uncertainty u must satisfy 0 <= u < 1")
+    return nm_per_px, u, method, bar_px
+
+
 def perturb_nm_per_px(nm_per_px, u, kind):
     """Frozen calibration perturbation (spec 4.4): the reciprocal interval
     endpoints. perturb_plus scales sizes UP: nm / (1 - u); perturb_minus
@@ -339,18 +424,34 @@ def validate_roi_input(roi_doc, image_w, image_h, primary=True):
 
 
 def _expand_strip(srect, W, H, pad=8):
+    """Expand the stored (minimal, unexpanded) annotation bbox into the
+    strip it excludes (spec 4.2, v65 edge rule): the strip lies along
+    the panel edge with the LONGEST contact segment -- ties resolve in
+    the fixed order bottom > right > top > left -- spans that edge in
+    full, and reaches pad px inward from the bbox's inner edge. A bbox
+    touching no panel edge is not a strip and is returned unchanged
+    (the complement lookup then rejects it)."""
     x0, y0, x1, y1 = srect
-    if x0 == 0 and x1 == W:  # horizontal strip (top or bottom edge)
-        if y0 == 0:
-            return (0, 0, W, min(H, y1 + pad))
-        if y1 == H:
-            return (0, max(0, y0 - pad), W, H)
-    if y0 == 0 and y1 == H:  # vertical strip (left or right edge)
-        if x0 == 0:
-            return (0, 0, min(W, x1 + pad), H)
-        if x1 == W:
-            return (max(0, x0 - pad), 0, W, H)
-    return srect
+    contacts = []
+    if y1 == H:
+        contacts.append((x1 - x0, 0, "bottom"))
+    if x1 == W:
+        contacts.append((y1 - y0, 1, "right"))
+    if y0 == 0:
+        contacts.append((x1 - x0, 2, "top"))
+    if x0 == 0:
+        contacts.append((y1 - y0, 3, "left"))
+    if not contacts:
+        return srect
+    contacts.sort(key=lambda c: (-c[0], c[1]))
+    edge = contacts[0][2]
+    if edge == "bottom":
+        return (0, max(0, y0 - pad), W, H)
+    if edge == "right":
+        return (max(0, x0 - pad), 0, W, H)
+    if edge == "top":
+        return (0, 0, W, min(H, y1 + pad))
+    return (0, 0, min(W, x1 + pad), H)
 
 
 def _strip_complement(expanded, W, H):
@@ -452,7 +553,19 @@ def analyze_gray(gray, nm_per_px, cfg, roi_rect, roi_offset=(0, 0)):
     if not (~groove).any():
         return _no_grains("foreground_empty", groove)
 
-    # step 3: adaptive-core markers
+    # step 3: adaptive-core markers, plus one seed per foreground
+    # component (spec 2.3, v68). Tau-cores split merged domains, but
+    # a groove-bounded component whose DT peak stays below tau is
+    # still a domain of its own: without a seed the watershed would
+    # silently absorb it into neighbouring labels. The v65-v67
+    # dispositions (fail-closed, then masking) fenced that off, but
+    # the G1 probe (2026-10-24) showed 4 of the 12 frozen fixtures
+    # contain such components and they are whole legitimate GT cells
+    # (one of 55,822 px, DT max 62.3 against tau 72.3) -- the fence
+    # rejected in-regime images. Root fix: every foreground component
+    # receives at least one marker, its DT argmax when no tau-core
+    # falls inside it. The ECD gate, not the marker rule, decides
+    # which labels enter the reported populations.
     dt = ndimage.distance_transform_edt(~groove)
     peaks = peak_local_max(dt, min_distance=int(cfg["peak_min_distance"]),
                            exclude_border=False)
@@ -461,6 +574,16 @@ def analyze_gray(gray, nm_per_px, cfg, roi_rect, roi_offset=(0, 0)):
     heights = dt[peaks[:, 0], peaks[:, 1]]
     tau = float(cfg["core_tau_frac"]) * float(np.median(heights))
     markers = measure.label(dt >= tau, connectivity=1).astype(np.int32)
+    fg_components = measure.label(~groove, connectivity=1)
+    seeded = np.zeros(int(fg_components.max()) + 1, dtype=bool)
+    seeded[np.unique(fg_components[markers > 0])] = True
+    next_id = int(markers.max())
+    for cid in range(1, int(fg_components.max()) + 1):
+        if seeded[cid]:
+            continue
+        next_id += 1
+        pr, pc = ndimage.maximum_position(dt, labels=fg_components, index=cid)
+        markers[pr, pc] = next_id
     if markers.max() == 0:
         return _no_grains("no_cores", groove)
 

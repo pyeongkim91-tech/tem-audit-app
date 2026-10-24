@@ -639,3 +639,78 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - 검증 라운드 9 보충: B2가 c["p"]를 무가드로 써서 precision 없는 행에서 크래시 (등록 경로는 load_registration이 선행 거부하나 judge 자체의 비대칭 결함) → stage B와 같은 `or 0.0` 가드 + 판정표 #41. 판정표 43건 통과.
 - 검증 라운드 10 (v62 대상): B2 분모·토큰 정보 파싱·G1 플랫폼 선택·findings note 게이트·genesis 전부 CONFIRMED. 단 2(d) "finalize 순서 거부가 batch_mode 조건으로 무력화" 주장은 현재 트리에서 재현 불가 — batch_mode 식별자는 repo 전수 grep에서 부재하고, 순서 거부는 L2506에서 무조건 refusals에 추가됨. 검증자 오류로 판정, 코드 변경 없음. 5(b) (식별자형 previous_batch 거부)는 v63 명세의 의도된 동작.
 - v63 코드: attempts 종결 체인 재설계 + attempts --previous-results, 토큰 등록 기본 accuracy, 절편 다패널 bound inexact 귀속 (판정표 #42/#43), paper_field_count. 픽스처 repo60/repo61을 verdict 체인으로 재구축 + DEVELOPMENT 면제 불가 픽스처 repo63 추가.
+
+## r62 (v63 대상) → v64 (2026-10-24)
+- Codex는 사용량 한도(13:19 KST 리셋)로 최종 판정 없이 중단. 작업 노트의 지적 1건은 확정: preliminary_commit의 자기 참조 문제 — 예비 등록을 내용 커밋 + 기록 커밋으로 정의 (v64, 명세 전용 교정).
+- Kiro CRITICAL (paper_field_count 전 필드 강제): r61 부분 채택 요구의 재론 — 기각 (사유는 v64 이력에 기록).
+- Kiro HIGH (호스트 해석 실패 시 전면 거부): 기각 — 도달 가능성 + ssh -G가 경계를 정하며 전면 거부는 정당한 구성을 막는다. 문서화된 잔여로 유지.
+- 단위 80건·판정표 45건 통과 상태. Codex r63은 한도 리셋 후 v64로 재발송 예정.
+- Kiro r63: CRITICAL(사전 엿보기/원격 CI — 네 번째 재론, §4.2·§7 문서화된 잔여로 기각), HIGH(호스트 해석 fail-open + 프록시 변형 — 세 번째 재론, 기각: 프록시는 전송 계층이며 origin 도달 가능성은 별도 증명되고, 전면 거부는 정당한 프록시 환경을 막는다).
+- 이로써 Kiro 채널의 잔여 지적은 두 개의 문서화된 잔여로 수렴. Codex r63은 사용량 리셋(13:19 KST) 후 v64 대상 실행 예정.
+- 정식 G1 착수: FIXTURE_BASELINE을 VM repo에 명시 생성 중 (fixture --write-baseline). 주의: /tmp는 512MB tmpfs라 fixture 출력(508MB+)을 두면 ENOSPC — 출력은 workspace 경로로.
+
+## r63 (v64 대상) → v65 (2026-10-24, 이 세션 인수 후)
+- 세션 일원화 (사용자 지시 20:42): TEM 작업 창구를 이 세션으로 통합. 병행 세션이 v59→v64를 진행한 상태 (리뷰 r59-r62 + 검증 라운드 8-10, grain_view.py, FIXTURE_BASELINE 생성, G1 실행 9/12에서 중단)를 인수해 직접 재검증 — 단위 80건·판정표 45건 전부 통과를 이 세션 실행으로 확인. GUI는 VM에 libEGL이 없어 Qt 실행 불가 — 맥미니에서 GrainView exclude E2E (N 62→61, stale 원장 fail-closed) + MainWindow 스모크 OK로 검증.
+- Codex r63 1차 실행은 출력 정지 상태로 중단하고 재발송 (r63b)으로 완료. Kiro r63은 문서화된 잔여 2개로 수렴 (위 참조).
+- Codex r63b: NOT-READY — MAJOR 2 + MINOR 2 + MAJOR-UNVERIFIED 1. 전부 처리:
+  - (MAJOR) B2가 min-max hull로 FAIL 구제를 판정 — branch가 분리된 반례 (270개@90.1 + 30개@200, 보고 150.0, u=0.10; branch [181.8,199.8]·[101.0,112.3], 어느 쪽도 [120,180]에 닿지 않음)에서 hull만으로 INCONCLUSIVE가 됨. **채택**: B2를 branch 합집합 검사로 재구현 (_condition_attainable_branches; pooled·mean-of-means 조합 상한 200,000 + hull 폴백 시 inexact 귀속 유지). 판정표 #44 (반례 — FAIL 유지)·#45 (구제 양성)·#46 (PASS측)·#47 (비발화 대조) 추가, 49건 전부 통과.
+  - (MAJOR) τ 기반 마커 규칙이 좁고 긴 전경 성분 (DT max < τ)을 무마커로 남겨 watershed가 조용히 흡수. **채택**: §2.3 step 3 처분 신설 + grain_core에 검사 구현 — 게이트 면적 이상의 무마커 전경 성분은 unseeded_foreground로 fail-closed 종료. 단위 테스트 3건 (material 발화·sub-gate 비발화·무캡슐 비발화) 추가, 83건 전부 통과.
+  - (MINOR) previous_batch 수명주기 문장이 마감 커밋으로 표기 — 종결 커밋으로 통일 (§4.2).
+  - (MINOR) 주석 띠 모서리 경우 가장자리 선택 비결정 — 접촉 길이 + 고정 순서 (하단>우측>상단>좌측) 규칙 명시 (§4.2).
+  - (MAJOR-UNVERIFIED) G2 필수 구성 확보 가능성 — **기각 (명세 결함 아님)**: 이미 기록된 실행 상태이며 확장·강등 규칙은 유지. 단, 부수 지적 (LITERATURE_CANDIDATES의 SCPA 단락이 like-for-like primary인 것처럼 서술)은 **채택**해 §4.1 판정 (추세·secondary 전용)으로 정정.
+- v65: 명세 갱신 (B2 branch 재정의·step 3 처분·previous_batch·띠 규칙·변경 이력). r64 (Codex + Kiro) 발송 예정.
+- 주의: grain_core 변경으로 FIXTURE_BASELINE의 generator_sources 해시가 현행 코드와 달라짐 — G1 정식 실행 시 verify가 이를 잡으면 --write-baseline으로 의도적 재생성 (baseline 갱신 행위) 후 진행한다.
+
+## 정정 + r64 Kiro (2026-10-24 밤)
+- **정정**: 위 r63 항목의 "단위 83건 전부 통과"는 오류였다. v65 테스트 블록이 check()에 인자 3개를 넘겨 (이 스위트의 check는 2개) TypeError로 스위트 후반이 크래시했고 (rc=1), v65 검사 3건은 실제로 실행된 적이 없었다. 21:29 재실행에서 발견해 check 호출을 2인자로 고치고, 캡슐 지오메트리가 τ를 끌어내려 마커를 받는다는 것까지 디버그로 확인한 뒤 (캡슐 능선의 국소 최대값 22개가 중앙값을 11로 만듦) 테스트 지오메트리를 r=25/r=15 디스크로 교체했다. 현재 상태: 단위 84건 전부 통과 (rc=0, final gate 확인).
+- Kiro r64 (v65 대상): CRITICAL 1 + HIGH 2.
+  - (CRITICAL) finalize의 진단 재실행이 attempts.jsonl을 변형시킬 수 있다는 지적 — 코드는 안전하다 (finalize는 순수 함수 run_diagnostics를 직접 호출하고, append는 cmd_diagnose뿐 — grain_cli.py:2840 대 1419). 단 명세가 "재실행은 부수효과 없음"을 명시하지 않아 **채택 (명세 문장)**: v66 §4.3에 명시한다.
+  - (HIGH) sub-gate 무마커 성분의 누적 흡수 효과 — **채택**: 처분을 성분별에서 합계 기준으로 강화 (무마커 전경 면적 합 ≥ 게이트 면적이면 발화). grain_core 구현 + 단위 테스트 (r=15 2개 합계 발화) 완료.
+  - (HIGH) 확장 탐색 프로토콜을 후보 검토 전에 동결하라 — 프로토콜 문서와 동결-조상 규칙은 이미 있으나, 프로토콜 내용 (출처·쿼리·순서·예산·중단 규칙)이 동결 커밋에 바이트로 들어간다는 문장이 없어 **채택 (명세 문장)**: v66에 명시한다.
+- 출처 불명의 kiro 실행 1건 (이 VM의 /tmp에 파일 없음, 다른 환경에서 실행된 것으로 보임)의 findings 덤프가 handoff로 들어왔으나, 통제된 라운드가 아니므로 처분 대상에서 제외한다.
+
+## r64 (v65 대상) → v66 (2026-10-24 밤)
+- Codex: NOT-READY — CRITICAL 1 + MAJOR 1 + MINOR 4. Kiro: CRITICAL 1 + HIGH 2 (아래).
+- (Codex CRITICAL) 진단 무결과 + primary 성공 시 캡 부재: 진단 게이트 (0.15)가 낮아 step 3b 처분이 진단에서만 발화 가능 (60 nm 성분: 진단 게이트 면적 1,590 nm² 초과, primary 6,362 nm² 미만). §4.1의 "단계 A가 이미 종료" 전제는 이 경우 거짓. **채택**: run_diagnostics가 행 무결과를 diagnostic_failed + 사유로 기록하고, judge A2가 이를 population_mismatch 캡으로 소비 (secondary는 _note). 판정표 #50·#51.
+- (Codex MAJOR) B2 branch 보고 가능성: N=1 branch의 평균으로 FAIL 구제 (반례 29@90.1 + 1@200, 보고 180.0). **채택**: branch마다 reportable (pooled 총 N ≥ 30 / 평균형은 전 행 ≥ 30) 판정을 붙여, 비보고 branch는 구제 불가 + PASS 후보에서는 존재 자체가 발화. 판정표 #48·#49. 기존 #32 (v59 pooled 추세)는 pooled branch N이 29로 내려가 새 규칙에 걸려, 패널 a를 11개로 조정해 원래 취지 (단계 E exact envelope)를 유지함.
+- (Codex MINOR x4) branch 끝점 귀속 명시 (§4.3), locale × AI 설정 공존 왕복 게이트 (§1.2), 네이티브 대화상자 인자 검사 수용 (§1.4), 후보 5 본문 동등성 서술 정정 — 전부 **채택**.
+- (Kiro CRITICAL) finalize 진단 재실행의 attempts 변형 가능성: 코드는 순수 경로 (run_diagnostics 직접 호출, append는 cmd_diagnose뿐)라 안전하나 명세 침묵 → **채택 (명세 문장)** §4.2에 무부수효과 명시.
+- (Kiro HIGH) sub-gate 무마커 성분 누적 흡수: **채택** — step 3b를 합계 기준으로 강화 + 단위 테스트 (r=15 2개 합계 발화).
+- (Kiro HIGH) 확장 프로토콜 동결: **기각** — §2.9가 이미 프로토콜 문서를 동결 커밋 트리에 포함시키는 것을 동결점으로 규정 (인용된 절 자체가 충족).
+- 검증: 판정표 53건 전부 통과, 단위 스위트는 grain_cli 변경분 반영해 재실행 중.
+
+## r65 (v66 대상) → v67 (2026-10-24 밤)
+- Codex: NOT-READY — MAJOR 2 + MINOR 2, CRITICAL 없음. Kiro: HIGH 2.
+- (Codex MAJOR) pooled B2 보고 가능성이 §2.3(5)·§4.2 no_result와 충돌한다는 지적: 반례 (패널 A가 branch에서 N=1로 떨어져도 pooled 31이면 구제). **기각 (규칙 유지) + 채택 (명시)**: pooled 임계는 명목 단계 A에서도 풀링 총수 기준이다 (패널 단독 N<30인 pooled 조건이 정상 등록됨 — #32 설계 자체). 패널 블록의 insufficient_grains는 단독 통계의 보고 상태일 뿐이고, §4.2 no_result는 분석 종료와 다른 개념. §4.3에 이 구분을 명시했다. 코드 변경 없음.
+- (Codex MAJOR) aggregation_unmatched의 연산자/필드집합 모호성: **채택 (명시)** — 재현 대상은 집계 연산자이며, 연산자 재현 가능 + 등록 패널이 게재 부분집합이면 캡이 아니라 paper_field_count 한계 (§4.3). judge 동작과 일치 (multi_field_unknown만 캡). Kiro HIGH (부분집합 → unmatched 강제)는 같은 지점의 재론이라 이 명시로 처분하고 금지 요구 자체는 기각 (r62와 동일).
+- (Codex MINOR) §4.4 분해: 패널 개체군 상실 시 조건 수준 결과 — 코드는 이미 variant no-result면 not_decomposable, 공통 매칭만 빈 패널은 population 항이 흡수해 항등식이 닫힘. **채택 (명세 명시)**.
+- (Codex MINOR) i18n 전 표면 스모크의 OS 커버리지: **채택** — 두 OS 모두에서 실행 (§6).
+- (Kiro HIGH) sub-gate 무마커 흡수가 받는 라벨을 오염: **채택 (강화)** — 무마커 전경 픽셀을 watershed에서 마스킹 (어떤 라벨에도 속하지 않음), 합계 ≥ 게이트면 종료하는 처분은 유지, 마스킹 면적은 summary의 unseeded_area_px로 기록. 단위 85건 통과 (마스킹 검증 포함). fixture는 연결된 네트워크 구조라 마스킹이 no-op일 것으로 예상 — G1 프로브로 실측 확인 중.
+
+## G1 프로브 + v68 (2026-10-24 밤, 리뷰가 아닌 실측에서 나온 근본 수정)
+- 프로브 (v67 코드, 맥미니): fixture 12개 중 4개가 unseeded_foreground로 종료 (150/2.5/s42, 300/1.0/s43, 600/1.0/s42, 600/2.5/s43). 해부 결과 600/1.0/s42의 무마커 성분은 55,822 px 전체가 GT 셀 104 하나와 일치 — 폭 불균일 모집단에서 좁은 결정립의 DT 최고값 (62.3)이 τ (72.3) 아래로 떨어진 정상 결정립. v65-v67의 종료·마스킹 처분은 게이트가 정상 이미지를 거부하는 결과라 유지 불가.
+- 근본 수정 (v68): step 3에 component seeding — 마커 없는 전경 성분마다 DT argmax 시드 1개. 보고 여부는 ECD 게이트가 정한다. step 3b·마스킹·unseeded_area_px 폐기. §4.1 diagnostic_failed는 일반형 방어로 유지.
+- 함께 고친 결함 2건: (i) cmd_fixture가 무결과 분석에서 KeyError (population_ids)로 중단 — 무결과는 사유 기록 + G1 실패로 판정 (§2.6). (ii) FIXTURE_BASELINE 플랫폼별 항목 — PNG 바이트가 아키텍처 간 비휴대 (float 블러; GT·경계·조건은 일치 실측). baseline 문서 = platform_tag 맵, 항목 생성은 플랫폼별 명시 행위.
+- 단위 테스트 교훈: disk-field 검사의 border_excluded N 기대값이 동결 의미론 (라벨이 프레임 전체를 분할)과 충돌 — 테스트 쪽 오류로 확정하고 검사 내용을 시딩 자체의 성질 (라벨 존재·used=False·ECD < 게이트)로 교체.
+- 검증 (v68 코드): 판정표 53 · 단위 84 전부 통과. **맥미니 G1 PASS 12/12** (macosx-26.0-arm64 항목을 명시 생성한 뒤 판정). VM (linux-x86_64) 항목은 v68 코드로 재생성 중 — 사유는 본 항목이 기록.
+- r66 (v68 + 코드 첨부) Codex Sol · Kiro 실행 중.
+
+## r66 (v68 + 코드 대상) → v69 (2026-10-24-25)
+- Codex: NOT-READY — CRITICAL 2, MAJOR 11, MINOR 1. [OK] component seeding·fixture 무결과·플랫폼 기준선·구 처분 제거·추정량 분리 확인. Kiro: CRITICAL 2, HIGH 7 (1건은 패킷 누락 — grain_reference 미첨부, 내 실수; 저장소에는 존재해 기각).
+- 전수 코드 대조 후 채택·수정 (테스트로 고정): ① 등록 커밋 출처를 attestation으로 단일화 (마감 manifest의 자기 지칭 순환 제거) + 예비↔마감 열거 전이의 트리 대 트리 강제 (_closing_transition_problems, 단위 테스트로 git repo에서 검증). ② 도달 가능성을 선언 원격에 결합 (fetch 성공 + 그 원격 ref). ③ finalize 결과 트리 바이트 대조. ④ 확장 프로토콜 동결 커밋 필수 + 엄격한 조상. ⑤ 민감도 매칭 무결과 가드. ⑥ B2 소멸 규칙 FAIL 후보 적용 (판정표 54). ⑦ trend_conform은 평가된 순서 쌍만으로 (55-57). ⑧ 등록 열거형 검증 + published sub90 필수 (판정표 도우미 기본값 "documented"가 캡을 우회하던 것도 함께 적발·수정). ⑨ strip 최소 bbox + 최장 접촉 변 구현. ⑩ 유효 스케일 단일 검사점. ⑪ 데이터셋 기본값 analyze 경로 구현. ⑫ run_id 무구분자 연결로 명세 문언 정합. ⑬ GrainError 레지스트리 동결·생성 시 강제. ⑭ fixture가 두 스위트를 실행해 G1 보고서에 포함. ⑮ 환경 manifest 검사 실패 시 fail-closed. ⑯ PIL mode I는 데이터 검사로 판정. ⑰ §6 공유 fixture 말뭉치 정의.
+- 잔여로 기록: 명령 수준 E2E (진단·배치·finalize 실해피패스)는 판정 재현 세트 (§6 크로스 PC 게이트의 필수 항목)로 남아 있다 — 이번 라운드에서 git 결합부 (도달 가능성·전이·attestation 출처)는 도우미 단위 테스트로 검증했지만 전체 명령 실행은 배치 1 자체가 primary 부재로 막혀 있어 아직 돌릴 대상이 없다. Codex 12의 나머지 (게이트 증거 사슬)는 ⑭로 닫았다.
+- 스위트: 판정표 57 · 단위 104 전부 통과. 기준선은 v69 코드로 양 플랫폼 재생성 (원인은 본 항목).
+
+## r67 (v69 + 코드 대상) → v70 (2026-10-25)
+- Codex: NOT-READY — CRITICAL 3 (B2 풀링 패널 소멸 누락 / 진단의 예비 커밋 결합 부재 / 후보 등록부 부재 허용), MAJOR 10, MINOR 1. Kiro: CRITICAL 1 (등록부, Codex와 동일), HIGH 4 (단위 무검증 / 트리 단방향 대조 / labels.tif 미검증 — 전부 채택), MEDIUM 1 (cKDTree 동점 — 기각: 사이트가 연속 난수라 동점은 측도 0이고 GT는 플랫폼 간 바이트 일치를 G1 프로브에서 실측), HIGH 1 (mode I — r66과 정반대 주장; 데이터 판정 방식을 유지하고 §2.3 본문에 규칙을 명시해 종결).
+- 별건 실측: v69 G1이 맥미니에서 FAIL — fixture 12/12는 통과했으나 내장 단위 스위트의 시도 로그 검사 4건이 macOS에서 실패. 원인은 git rev-parse --show-toplevel의 실경로(/private/var)와 호출자 경로(/var)의 relpath 불일치 (심볼릭 링크 경계). _repo_rel realpath 정본화로 수정, 맥미니 스위트 104건 전수 통과로 확인. 크로스 플랫폼 실행이 실제로 잡은 결함.
+- 채택·수정 (전부 테스트로 고정): B2 풀링 소멸 분기 (판정표 59) / trend 순서 증거 규칙 정정 (56 수정·58 추가 — r66 처분이 과교정이었음을 인정) / 진단 트리 결합 (_preliminary_tree_problems) / 등록부 필수화 + 중첩 패키지 경로 / single_field 기수 elif 해제 / 제외 행 시리즈 검사 제외 / 시도 로그 마감 커밋 바이트 결합 / prune fetch / 트리 양방향 대조 + labels.tif 실독 대조 / 행 입력 이탈 분리 (load 4-tuple, 코드 image_changed·input_missing) / 데이터셋 폴백 sidecar 존재 시 거부 / 단위 토큰 엄격화 (unit_factor_nm가 GrainError).
+- §6 정정: finalize 거부 전종·명령 수준 전 과정은 G1 스위트 범위가 아니라 크로스 PC 판정 재현 세트의 몫임을 본문에 명시 (r66-12·r67-13 반복 지적에 대한 범위 확정 — 과학 판정 기준의 완화가 아니라 게이트 소재의 정정).
+- 스위트: 판정표 59 · 단위 117 (VM). 기준선은 v70 코드로 양 플랫폼 재생성 예정.
+
+## r68 (v70 + 코드 대상) → v71 (2026-10-25)
+- Codex: NOT-READY — CRITICAL 2 (TSA 정확도 파서 / NaN 우회), MAJOR 8, MINOR 2. Kiro: HIGH 3 (인벤토리 완결성 / all_labels 조합 / panel_bbox 무검증 — Codex와 중복 포함).
+- 전수 검증 후 채택: (1) openssl "Accuracy: unspecified"를 파서가 0.0으로 기록하던 결함 — 숫자 구성요소가 있을 때만 정확도를 기록하게 수정, 순서 판정은 기존대로 미상 정확도를 거부. (2) _f가 NaN을 통과시켜 보고 SD "nan"이 단계 D를 우회하던 결함 (Codex 실증: INCONCLUSIVE→PASS) — _f 한 곳에서 비유한수를 None으로 정규화. (3) 풀링 보고 하한: 요약 블록이 패널을 억제해 N=20+20 풀링이 무결과가 되던 결함 — 패널 통계를 입자 목록에서 도출하고 하한은 조건 수준에서 판정 (판정표 60). (4) 행 이탈 분리 완성: 트리 대조에서 행 입력 제외, 이탈 행의 내용 검증 스킵, _u 기본값+max 가드, finalize 진단 재실행에서 이탈 행·조건 제외. (5) 축 검사 제외 행 스킵. (6) 인벤토리 완결성 (등록 ⊆ 인벤토리) + 등록부 내용 계약 (candidate·status·reason, 헤더만으로는 불가). (7) all_labels 조합 거부 + 열거형 정본화 저장. (8) panel_bbox 정수·경계 검증 (JSON 파싱 실패도 문제로). (9) 섭동 정규화 패널별화. (10) 종료 코드 검사를 기록 상태와 정확 대응으로 강화.
+- 자체 발견 (리뷰어 아님): v69에서 run_id 공식을 연결 해시로 바꾸면서 GUI의 expected_run_id가 옛 JSON 목록 공식으로 남아, Grain 탭이 CLI 실행을 전부 stale로 거부하게 된 결함. GUI 공식을 §2.3에 맞추고 단위 테스트에 공식을 고정. 맥미니 GUI E2E 재실행이 후속 검증.
+- §6 범위 확정 2건: 원장 stale·exclude 재계산 검사는 Qt가 필요해 G1 단위 목록에서 GUI 게이트로 이동 (맥미니 E2E로 실증된 검사). 판정 재현 세트는 케이스를 열거해 (해피 패스 1 + 거부 7종 + 행 이탈 1) 오라클을 고정 — 구현은 크로스 PC 단계의 몫.
+- 스위트: 판정표 61 · 단위 126 (VM). v71 기준선 양 플랫폼 재생성 + G1 + r69 예정.

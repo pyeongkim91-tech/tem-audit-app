@@ -1,0 +1,270 @@
+{
+ "config_hash": "ede5dbdc98afd42d49a90d14946a7fda08e0c2a8f3fbf6b7bf7f2b47d93b4771",
+ "platforms": {
+  "linux-x86_64": {
+   "artifacts": {
+    "g1_150nm_1.0nmpx_s42.boundary.tif": "96b25e67480e2a3e56f54365d73e0c2de925d1a3e543e71e49a20a68e278d70e",
+    "g1_150nm_1.0nmpx_s42.cal.json": "329e6a23087c99b288344f6b536a836ca77e986a7d5dc35dc7667fdf0fc3219b",
+    "g1_150nm_1.0nmpx_s42.gt.tif": "0df15e9c19d02c58f6e6171eb143a599dd87018f48dbb3cf8324b919df4685a5",
+    "g1_150nm_1.0nmpx_s42.png": "37af919495a2c822a4648a7fd5216fb56083f5cdedae6854073c01b07ed21860",
+    "g1_150nm_1.0nmpx_s42.roi.json": "c521b5308e8ce5a8feafd2f0317d622b7bb82253f8a5476af1cb6d1f2ffe1ec6",
+    "g1_150nm_1.0nmpx_s43.boundary.tif": "3a926f2aa34e94c9c1adb2e639e35fa63cfddb8aee2c8a0d3828fb3f2bf1b99f",
+    "g1_150nm_1.0nmpx_s43.cal.json": "6dce1cedce0b0eb9086c0ae72349801205e3225cf6add4001677869d9f99a25a",
+    "g1_150nm_1.0nmpx_s43.gt.tif": "fd8f68e3bff13ef771a5caa15f7de7677e90d770f25d3fef2712805b84ae3fab",
+    "g1_150nm_1.0nmpx_s43.png": "d1189af9c189d4ca7facc8d763fb6ac3ffdafd123b329acec74460e86085a5e3",
+    "g1_150nm_1.0nmpx_s43.roi.json": "9263823b356294c8dc2c1099a23d4c50ab0b76045ddc6e12037c0af35807707c",
+    "g1_150nm_2.5nmpx_s42.boundary.tif": "0e8b6e0eb63b3a753ec262834f73fef3e64c06c63c869b83cd4ad180089ace3e",
+    "g1_150nm_2.5nmpx_s42.cal.json": "22a66489229582c951fe9c68cb74adccc66123637124c9518f92452261ac5ff4",
+    "g1_150nm_2.5nmpx_s42.gt.tif": "e5a8ef5b5a046510e7c6085c2b6e0ef3eec6e03e7663b09be0075c7a10ee01db",
+    "g1_150nm_2.5nmpx_s42.png": "0682aaf65c4881c36222de92ecb4db538be4c81fddbab760541190d488e6b6af",
+    "g1_150nm_2.5nmpx_s42.roi.json": "5fda89a4a18245ada49435360be5cd36345691ac3c94dfc6f0a20edc9e1b73a2",
+    "g1_150nm_2.5nmpx_s43.boundary.tif": "704a5d50fbd51ba02518f7f18c28278e445d3398294d80d2beb484c0eec47a32",
+    "g1_150nm_2.5nmpx_s43.cal.json": "d82fe6a4b9a39993b31f3f72bfb49a84a240c4c17329ad9dd14c0df74c4dc50e",
+    "g1_150nm_2.5nmpx_s43.gt.tif": "946e3aafa738c45184794bd3ed2f5373b2901e24f69595b30ac9c51fca08ff45",
+    "g1_150nm_2.5nmpx_s43.png": "b5439c7e64245b24e69c8ccaee240a8aaca69b63dfd5f1fcf0c17efb4b4f4ae5",
+    "g1_150nm_2.5nmpx_s43.roi.json": "9c006e161ec172708bd0a6c56bce882a460980beaa10dad55ae0a090eebdaf39",
+    "g1_300nm_1.0nmpx_s42.boundary.tif": "eecb56434eeaa6036059db56ac26c08f6baa8c5968ea9bca4dc50b107f24233b",
+    "g1_300nm_1.0nmpx_s42.cal.json": "273df52165ebd52a21a246dba403460877065b1c36b1d6ad2cfdf2fa03093e04",
+    "g1_300nm_1.0nmpx_s42.gt.tif": "6e42dbc9485e149237995f5d70dac60ac9b7bce4193673a051dc3df23f93bf33",
+    "g1_300nm_1.0nmpx_s42.png": "d866290a8d7c7866f8d3e5927be750197adfbb27fd4e81de04935f705cdd5c2e",
+    "g1_300nm_1.0nmpx_s42.roi.json": "6a1582e0df8a28785225b23d5493666a7d3a6b93c16c4b46a557a6ce0f3cda70",
+    "g1_300nm_1.0nmpx_s43.boundary.tif": "764165ab7daad4972914a1a4ed946c7a86a579e367e24173094c4378ca0f8235",
+    "g1_300nm_1.0nmpx_s43.cal.json": "aa217b71a2cca743ca664c733e17fa528a3eee4039526ec83852b81ade090bf4",
+    "g1_300nm_1.0nmpx_s43.gt.tif": "47eeb8fe1550204985cb302b6fd53fc8f9a9bb61cf009047ae65a6874b8f7c64",
+    "g1_300nm_1.0nmpx_s43.png": "5241f51653afdeb116ebe3434f580904b9ba7334e10c553e5a89678362ceb650",
+    "g1_300nm_1.0nmpx_s43.roi.json": "21e6c9f69fd1eecca8c78c53893e5743a41f22dcfd3327ef3e6f3c0cee135a4f",
+    "g1_300nm_2.5nmpx_s42.boundary.tif": "08201b0584543ec0836c9f1d8221dff737df7580e36d61355161ffa6e3f0a0d0",
+    "g1_300nm_2.5nmpx_s42.cal.json": "d4173c39bcd6ad2589784cfbad38dd92296019988b48adff804adfe1258c7158",
+    "g1_300nm_2.5nmpx_s42.gt.tif": "34a4698b784b9b7f492b7bc8a0cf01227fe54af523560cc29a7d518c4b88447c",
+    "g1_300nm_2.5nmpx_s42.png": "dfb4b75ee8b802385c6cf0055779a28022b28bf3bb28c9af1cc6400941f5863f",
+    "g1_300nm_2.5nmpx_s42.roi.json": "ec0a9a0a0d7dc696f151e6b56319b65dfd516edefc6dc76fe654fde8e7209b78",
+    "g1_300nm_2.5nmpx_s43.boundary.tif": "97fdf126700bc69d68d93cd4c8c8ef8b29555a1a4ed4105e62d63f9aafe5e9bf",
+    "g1_300nm_2.5nmpx_s43.cal.json": "de17c718cfab111e400bca4a07bebfb3c054c75b871f706dedc3cba0410009df",
+    "g1_300nm_2.5nmpx_s43.gt.tif": "70139ece55bfcdb96da077918e52b43410a1a7494aafaaf6de79db1b8dcdfd3d",
+    "g1_300nm_2.5nmpx_s43.png": "243f5d728a2274b92599d4e5740b873e01eee767852489c92e305a29de099946",
+    "g1_300nm_2.5nmpx_s43.roi.json": "577ccff5628ee4886e592a7295fb93049c22499d8eedca43912372a5fc8affb0",
+    "g1_600nm_1.0nmpx_s42.boundary.tif": "740f008e604c5734f79148dba2c97a81290a32a9dad65be0b0b28b8ad21b0f28",
+    "g1_600nm_1.0nmpx_s42.cal.json": "bf4b24106f445cb842c63c1c41c6558e5abfcf99b0a6907933e8de2d045d8d9e",
+    "g1_600nm_1.0nmpx_s42.gt.tif": "bf68166ecaacb555e68bbd103b0dd1459eccf8174d9264e2cbd5404d713ecd17",
+    "g1_600nm_1.0nmpx_s42.png": "bb71d61f5f7ec899de62f264c0dcf2f56875abd757a725de9d37ea8ca60b0b94",
+    "g1_600nm_1.0nmpx_s42.roi.json": "aee231908884d41f82b253a492a2464f2d42c809bb8bf25f9cf73a3ec37913bb",
+    "g1_600nm_1.0nmpx_s43.boundary.tif": "f4e620ffc34e180114e26d184b6e56cc93e349ac3f21449cb2e98502028a5453",
+    "g1_600nm_1.0nmpx_s43.cal.json": "372f25629db0d9fbdd02b102e5bdc44a4ed96cb7c37b25edd30defbf54da5f29",
+    "g1_600nm_1.0nmpx_s43.gt.tif": "88980b4a73ea75316ab670a1160fab33a690d4c6be8029da569a4472a97ddbe6",
+    "g1_600nm_1.0nmpx_s43.png": "40dea711ceb7303054a10da0450f63776e038c2af63fe99537a93b6358145113",
+    "g1_600nm_1.0nmpx_s43.roi.json": "677d65729a7a7a3c1d07551045688658f7bd785b3d3302b1d935dff3427b3a88",
+    "g1_600nm_2.5nmpx_s42.boundary.tif": "306cd2d9d4b33231a2ce8cfbff73b0f3a3a68c4718feeec2f9597660e3bf92c8",
+    "g1_600nm_2.5nmpx_s42.cal.json": "fe323bf92b3e4d766e196ef6fd52c269301fd35c95650bc1f9a67e609e21f6b8",
+    "g1_600nm_2.5nmpx_s42.gt.tif": "893be3b98b15355711ee2ea62223f8962ad60fd0c2395399f9c219f6e5751b92",
+    "g1_600nm_2.5nmpx_s42.png": "02df5f6f67897dabd8c21213684fb30529878b593c2ca8c6dd309de72207d6d0",
+    "g1_600nm_2.5nmpx_s42.roi.json": "f07e3a83212aa7c114d6efab13656f7e2bfcc0e74a594f1028a1f80cca5e6da6",
+    "g1_600nm_2.5nmpx_s43.boundary.tif": "010c052e57b0b9b08aee201718b716abb6a1cf3c011a865056c2ce2571f428d6",
+    "g1_600nm_2.5nmpx_s43.cal.json": "e9d5272c1309bfc9754a69e313727249635439f131d43d42a74d561b5ae9dfe3",
+    "g1_600nm_2.5nmpx_s43.gt.tif": "6ee99dc01ea893e38ce5350eaaa929095d2333e1a5fb33fef63c7e67df2a527e",
+    "g1_600nm_2.5nmpx_s43.png": "8c36836a866a4dc29cdb57f56b94f48d3b128d22da0f8773145f9cabf444cea2",
+    "g1_600nm_2.5nmpx_s43.roi.json": "931a69e7103f9d0efadb7dd681cdc78cc392612cb752ce9c60814ca0155b6f1f"
+   },
+   "conditions": {
+    "g1_150nm_1.0nmpx_s42": {
+     "F": 1024,
+     "enlargement_steps": 0,
+     "n_sites": 59
+    },
+    "g1_150nm_1.0nmpx_s43": {
+     "F": 1024,
+     "enlargement_steps": 0,
+     "n_sites": 68
+    },
+    "g1_150nm_2.5nmpx_s42": {
+     "F": 1024,
+     "enlargement_steps": 0,
+     "n_sites": 371
+    },
+    "g1_150nm_2.5nmpx_s43": {
+     "F": 1024,
+     "enlargement_steps": 0,
+     "n_sites": 427
+    },
+    "g1_300nm_1.0nmpx_s42": {
+     "F": 1856,
+     "enlargement_steps": 0,
+     "n_sites": 49
+    },
+    "g1_300nm_1.0nmpx_s43": {
+     "F": 1856,
+     "enlargement_steps": 0,
+     "n_sites": 56
+    },
+    "g1_300nm_2.5nmpx_s42": {
+     "F": 1024,
+     "enlargement_steps": 0,
+     "n_sites": 93
+    },
+    "g1_300nm_2.5nmpx_s43": {
+     "F": 1024,
+     "enlargement_steps": 0,
+     "n_sites": 107
+    },
+    "g1_600nm_1.0nmpx_s42": {
+     "F": 5504,
+     "enlargement_steps": 1,
+     "n_sites": 107
+    },
+    "g1_600nm_1.0nmpx_s43": {
+     "F": 3648,
+     "enlargement_steps": 0,
+     "n_sites": 54
+    },
+    "g1_600nm_2.5nmpx_s42": {
+     "F": 1472,
+     "enlargement_steps": 0,
+     "n_sites": 48
+    },
+    "g1_600nm_2.5nmpx_s43": {
+     "F": 1472,
+     "enlargement_steps": 0,
+     "n_sites": 55
+    }
+   },
+   "generator_sources": {
+    "audit_app/__init__.py": "e26dd416fd0bcc9ac8668102e6bd7563e35cb389ad3d30dd14a9594695930b77",
+    "audit_app/grain_cli.py": "6dbcfc32727349f4a7b3b1895a6cb7a3d59940fbf8fa70a7b2d3810ef6f6c0cc",
+    "audit_app/grain_core.py": "6f419a8e724acf3df238bbd620653359653cb0ce9ca54d2b0b2c9a35902ad6e3",
+    "audit_app/grain_reference.py": "53364ced4bb604221e7b57f8c5cb4e6223ec53ff53418ef65c02268a793db9cb"
+   }
+  },
+  "macosx-26.0-arm64": {
+   "artifacts": {
+    "g1_150nm_1.0nmpx_s42.boundary.tif": "96b25e67480e2a3e56f54365d73e0c2de925d1a3e543e71e49a20a68e278d70e",
+    "g1_150nm_1.0nmpx_s42.cal.json": "6048e492f88e352f0d29b48191982a843976b87a592712bc4010a3b8c258d948",
+    "g1_150nm_1.0nmpx_s42.gt.tif": "0df15e9c19d02c58f6e6171eb143a599dd87018f48dbb3cf8324b919df4685a5",
+    "g1_150nm_1.0nmpx_s42.png": "19360a7ccba5314a6c7404ca72a2f4e4e1a66af02227b4beaed8a66f4face8f0",
+    "g1_150nm_1.0nmpx_s42.roi.json": "b8df57292726d17e3e8949e78f58d6c4e5103d086099bfed132dbad353c39eed",
+    "g1_150nm_1.0nmpx_s43.boundary.tif": "3a926f2aa34e94c9c1adb2e639e35fa63cfddb8aee2c8a0d3828fb3f2bf1b99f",
+    "g1_150nm_1.0nmpx_s43.cal.json": "6dea806c94c7cb4dcedbd7a9765a343d19ed2585adab23649cadb6846595bbf3",
+    "g1_150nm_1.0nmpx_s43.gt.tif": "fd8f68e3bff13ef771a5caa15f7de7677e90d770f25d3fef2712805b84ae3fab",
+    "g1_150nm_1.0nmpx_s43.png": "e809fbd0f86bcb1b7d4978f55e846905566777f339853b1bc4bf364128db5ae7",
+    "g1_150nm_1.0nmpx_s43.roi.json": "2023f3f4bbde4ffe7868c7161829e7d66d0b96686f1bf3d05e5bf900d61cdf4e",
+    "g1_150nm_2.5nmpx_s42.boundary.tif": "0e8b6e0eb63b3a753ec262834f73fef3e64c06c63c869b83cd4ad180089ace3e",
+    "g1_150nm_2.5nmpx_s42.cal.json": "0fae937bb35ff9c24b34dad89c7e31148829dbb4e9767a86cc770bb7c03afc88",
+    "g1_150nm_2.5nmpx_s42.gt.tif": "e5a8ef5b5a046510e7c6085c2b6e0ef3eec6e03e7663b09be0075c7a10ee01db",
+    "g1_150nm_2.5nmpx_s42.png": "8ed4ebbef769fb8db8b2bed33f36dc4bf0ddf0105503ff6dd9042ec641e71b32",
+    "g1_150nm_2.5nmpx_s42.roi.json": "c5aeb522137da2ea2c09e1267598933c2935ce9fe9d6f3bf3c72689d3f22d7f7",
+    "g1_150nm_2.5nmpx_s43.boundary.tif": "704a5d50fbd51ba02518f7f18c28278e445d3398294d80d2beb484c0eec47a32",
+    "g1_150nm_2.5nmpx_s43.cal.json": "582177a17ef4b65461fa8e3c16bbc2a7a3bbb068568ba9c3f69ef4842bd73344",
+    "g1_150nm_2.5nmpx_s43.gt.tif": "946e3aafa738c45184794bd3ed2f5373b2901e24f69595b30ac9c51fca08ff45",
+    "g1_150nm_2.5nmpx_s43.png": "5c0489e495c95ed967a4b4aee8f98af234ab17f4b112d2fa27ba2f7d937c1fda",
+    "g1_150nm_2.5nmpx_s43.roi.json": "564301944923ecb697737a016c265b253481b7dbcea19d0c29e473345a8c6f98",
+    "g1_300nm_1.0nmpx_s42.boundary.tif": "eecb56434eeaa6036059db56ac26c08f6baa8c5968ea9bca4dc50b107f24233b",
+    "g1_300nm_1.0nmpx_s42.cal.json": "7d7ab115259e0d9ec2c23aea93faacc03aef2ec1c2a0359a5c1032dc43ec38c9",
+    "g1_300nm_1.0nmpx_s42.gt.tif": "6e42dbc9485e149237995f5d70dac60ac9b7bce4193673a051dc3df23f93bf33",
+    "g1_300nm_1.0nmpx_s42.png": "7a7c3407cdcf296df121af360ca8b8054213cf3040afb984f95586d9dc29fc4f",
+    "g1_300nm_1.0nmpx_s42.roi.json": "e705bfb0d0710811ce7f349ee04a12182e4ca4e6cd5158d7d6622a691ff470d2",
+    "g1_300nm_1.0nmpx_s43.boundary.tif": "764165ab7daad4972914a1a4ed946c7a86a579e367e24173094c4378ca0f8235",
+    "g1_300nm_1.0nmpx_s43.cal.json": "fd978397e35458c5cc67e5ecf2d9bdcffd002944dd8082fdbea6f494b3cd8f8b",
+    "g1_300nm_1.0nmpx_s43.gt.tif": "47eeb8fe1550204985cb302b6fd53fc8f9a9bb61cf009047ae65a6874b8f7c64",
+    "g1_300nm_1.0nmpx_s43.png": "873c81f60ec8620869bb494d318724861fe0bb705f556a257c37cc9be8f64211",
+    "g1_300nm_1.0nmpx_s43.roi.json": "6960fe55319a1f6659200ec465a744f3d144f2515e0464e4e55bf56e3afaa201",
+    "g1_300nm_2.5nmpx_s42.boundary.tif": "08201b0584543ec0836c9f1d8221dff737df7580e36d61355161ffa6e3f0a0d0",
+    "g1_300nm_2.5nmpx_s42.cal.json": "51624b7186e2e6d16b8893bcc802343af5d0b9331b24e8d8a30bf0183432ae87",
+    "g1_300nm_2.5nmpx_s42.gt.tif": "34a4698b784b9b7f492b7bc8a0cf01227fe54af523560cc29a7d518c4b88447c",
+    "g1_300nm_2.5nmpx_s42.png": "3b17fab0984b9d71fb5f1c8e12bcc2b241fde31e38ad18d8fef6218b15c0d897",
+    "g1_300nm_2.5nmpx_s42.roi.json": "ea70ed84fa3457c2cf76df581bfa8fec45114fe74391364880f7343cabf92e72",
+    "g1_300nm_2.5nmpx_s43.boundary.tif": "97fdf126700bc69d68d93cd4c8c8ef8b29555a1a4ed4105e62d63f9aafe5e9bf",
+    "g1_300nm_2.5nmpx_s43.cal.json": "39f8e78ba4ee0617342617e844238991961e7e8fcffd51fa6a995d70d3f62349",
+    "g1_300nm_2.5nmpx_s43.gt.tif": "70139ece55bfcdb96da077918e52b43410a1a7494aafaaf6de79db1b8dcdfd3d",
+    "g1_300nm_2.5nmpx_s43.png": "0ab595927aed128e7a5448896c3cfe0cb8784e9e45a0ad4c975518c26ce505ff",
+    "g1_300nm_2.5nmpx_s43.roi.json": "333c6ec6cdb6d14548665f617555f10ff356805326bf19b67002de70102034cc",
+    "g1_600nm_1.0nmpx_s42.boundary.tif": "740f008e604c5734f79148dba2c97a81290a32a9dad65be0b0b28b8ad21b0f28",
+    "g1_600nm_1.0nmpx_s42.cal.json": "a2db2d5584695e8359fad780d5bf4da37b1482bcf519a9704a9ba02c917444c2",
+    "g1_600nm_1.0nmpx_s42.gt.tif": "bf68166ecaacb555e68bbd103b0dd1459eccf8174d9264e2cbd5404d713ecd17",
+    "g1_600nm_1.0nmpx_s42.png": "0df4a6cefe238f3cdd74200b309201357dd841fc1aa2066642769e6079b755ee",
+    "g1_600nm_1.0nmpx_s42.roi.json": "2f712ca67224cade2d822c715bd5a3bdf0bbf9fd4a452cf75d34512994a3fd4c",
+    "g1_600nm_1.0nmpx_s43.boundary.tif": "f4e620ffc34e180114e26d184b6e56cc93e349ac3f21449cb2e98502028a5453",
+    "g1_600nm_1.0nmpx_s43.cal.json": "9e1b4633e0647d45a799af7f05c3889a2380943181a8155428b56e40210b7078",
+    "g1_600nm_1.0nmpx_s43.gt.tif": "88980b4a73ea75316ab670a1160fab33a690d4c6be8029da569a4472a97ddbe6",
+    "g1_600nm_1.0nmpx_s43.png": "a26ee710d0b7ec2900659ecc283b78b47a6b0508c309642727026c8d18181e5f",
+    "g1_600nm_1.0nmpx_s43.roi.json": "cd471a47798154d6ca419c66853cf858c9118012e98b7a197a1690e1950f9d97",
+    "g1_600nm_2.5nmpx_s42.boundary.tif": "306cd2d9d4b33231a2ce8cfbff73b0f3a3a68c4718feeec2f9597660e3bf92c8",
+    "g1_600nm_2.5nmpx_s42.cal.json": "3c3ff39d2f7e606428e6edbfdec8313d711f5dc4d5f99b15b194573c7de63d2e",
+    "g1_600nm_2.5nmpx_s42.gt.tif": "893be3b98b15355711ee2ea62223f8962ad60fd0c2395399f9c219f6e5751b92",
+    "g1_600nm_2.5nmpx_s42.png": "c26d539a93b1aeb6cde966071ceffeaf55fda6ea7952c341613ea35f9b4f23ea",
+    "g1_600nm_2.5nmpx_s42.roi.json": "c323b908d5167611a8f61e9fea9051e3522be29b3d66b7a4a90c7688dd1f1482",
+    "g1_600nm_2.5nmpx_s43.boundary.tif": "010c052e57b0b9b08aee201718b716abb6a1cf3c011a865056c2ce2571f428d6",
+    "g1_600nm_2.5nmpx_s43.cal.json": "6d206f0a5078ca4199bb84fa467ae52bac54070e2a959c547ebbe0ee538a6224",
+    "g1_600nm_2.5nmpx_s43.gt.tif": "6ee99dc01ea893e38ce5350eaaa929095d2333e1a5fb33fef63c7e67df2a527e",
+    "g1_600nm_2.5nmpx_s43.png": "1473d1dfe0962a434552d4774b735b812a12b9490f956cb48b21330d28d8b25d",
+    "g1_600nm_2.5nmpx_s43.roi.json": "e11a3f13b94fe039ffd18013ceb6a3fcd62b43fd0c28ae3bee3b248b97b655b2"
+   },
+   "conditions": {
+    "g1_150nm_1.0nmpx_s42": {
+     "F": 1024,
+     "enlargement_steps": 0,
+     "n_sites": 59
+    },
+    "g1_150nm_1.0nmpx_s43": {
+     "F": 1024,
+     "enlargement_steps": 0,
+     "n_sites": 68
+    },
+    "g1_150nm_2.5nmpx_s42": {
+     "F": 1024,
+     "enlargement_steps": 0,
+     "n_sites": 371
+    },
+    "g1_150nm_2.5nmpx_s43": {
+     "F": 1024,
+     "enlargement_steps": 0,
+     "n_sites": 427
+    },
+    "g1_300nm_1.0nmpx_s42": {
+     "F": 1856,
+     "enlargement_steps": 0,
+     "n_sites": 49
+    },
+    "g1_300nm_1.0nmpx_s43": {
+     "F": 1856,
+     "enlargement_steps": 0,
+     "n_sites": 56
+    },
+    "g1_300nm_2.5nmpx_s42": {
+     "F": 1024,
+     "enlargement_steps": 0,
+     "n_sites": 93
+    },
+    "g1_300nm_2.5nmpx_s43": {
+     "F": 1024,
+     "enlargement_steps": 0,
+     "n_sites": 107
+    },
+    "g1_600nm_1.0nmpx_s42": {
+     "F": 5504,
+     "enlargement_steps": 1,
+     "n_sites": 107
+    },
+    "g1_600nm_1.0nmpx_s43": {
+     "F": 3648,
+     "enlargement_steps": 0,
+     "n_sites": 54
+    },
+    "g1_600nm_2.5nmpx_s42": {
+     "F": 1472,
+     "enlargement_steps": 0,
+     "n_sites": 48
+    },
+    "g1_600nm_2.5nmpx_s43": {
+     "F": 1472,
+     "enlargement_steps": 0,
+     "n_sites": 55
+    }
+   },
+   "generator_sources": {
+    "audit_app/__init__.py": "e26dd416fd0bcc9ac8668102e6bd7563e35cb389ad3d30dd14a9594695930b77",
+    "audit_app/grain_cli.py": "6dbcfc32727349f4a7b3b1895a6cb7a3d59940fbf8fa70a7b2d3810ef6f6c0cc",
+    "audit_app/grain_core.py": "6f419a8e724acf3df238bbd620653359653cb0ce9ca54d2b0b2c9a35902ad6e3",
+    "audit_app/grain_reference.py": "53364ced4bb604221e7b57f8c5cb4e6223ec53ff53418ef65c02268a793db9cb"
+   }
+  }
+ },
+ "schema": 2
+}

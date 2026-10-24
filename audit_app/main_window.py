@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 
 from .audit_view import AuditView
 from .config_editor import ConfigEditor
+from .grain_view import GrainView
 from .results_view import ResultsView
 from .runner import AnalyzerRunner
 
@@ -238,7 +239,7 @@ class MainWindow(QMainWindow):
         central = QWidget()
         root = QHBoxLayout(central)
         self.nav = QListWidget()
-        self.nav.addItems(["데이터셋 / 설정", "실행", "결과", "감사"])
+        self.nav.addItems(["데이터셋 / 설정", "실행", "결과", "감사", "Grain 크기"])
         self.nav.setFixedWidth(170)
         root.addWidget(self.nav)
         self.stack = QStackedWidget()
@@ -259,6 +260,9 @@ class MainWindow(QMainWindow):
 
         self.audit_view = AuditView()
         self.stack.addWidget(self.audit_view)
+
+        self.grain_view = GrainView()
+        self.stack.addWidget(self.grain_view)
 
         self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
         self.nav.setCurrentRow(0)
