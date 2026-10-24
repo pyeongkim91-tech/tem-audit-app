@@ -341,6 +341,28 @@ def _ssh_proxy_present(host):
     return False
 
 
+def _binds_locally(addr):
+    """True when a UDP socket can bind to the concrete address, which
+    succeeds only for addresses of this machine's own interfaces --
+    a complete stdlib oracle for interface membership, unlike the
+    hostname's resolution set, which can miss interfaces (r70)."""
+    import socket as _s
+    if addr in ("0.0.0.0", "::"):
+        return False
+    try:
+        fam = _s.AF_INET6 if ":" in addr else _s.AF_INET
+        sk = _s.socket(fam, _s.SOCK_DGRAM)
+    except OSError:
+        return False
+    try:
+        sk.bind((addr, 0))
+        return True
+    except OSError:
+        return False
+    finally:
+        sk.close()
+
+
 def _host_is_local(hostname):
     """Spec 4.2 (v56): semantic local-host test for the remote policy.
     Local means: a loopback name or address (the whole 127.0.0.0/8
@@ -375,7 +397,7 @@ def _host_is_local(hostname):
         # its own interface addresses is local by the spec's semantic
         # definition -- the loopback shortcut must not bypass the
         # interface comparison (r69)
-        return h in local_ips
+        return h in local_ips or _binds_locally(h)
     if h in local_ips:
         return True
     try:
@@ -384,7 +406,8 @@ def _host_is_local(hostname):
         resolved = set()
     for addr in resolved:
         try:
-            if ipaddress.ip_address(addr).is_loopback or addr in local_ips:
+            if ipaddress.ip_address(addr).is_loopback or addr in local_ips \
+                    or _binds_locally(addr):
                 return True
         except ValueError:
             continue
@@ -646,7 +669,7 @@ def candidate_register_problem(pkg_dir, repo, preliminary_commit, closing_commit
         if not (rr.get("candidate") or "").strip():
             return f"candidate register row {i + 2}: empty candidate"
         if (rr.get("status") or "").strip() not in (
-                "include", "exclude", "included", "excluded"):
+                "include", "exclude"):
             return (f"candidate register row {i + 2}: status must be "
                     f"include or exclude (spec 4.2)")
         if not (rr.get("reason") or "").strip():
@@ -1156,8 +1179,29 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
             problems.append("closing registration differs from preliminary registration")
 
     seen_img, seen_panel = set(), set()
+    _seen_ids = {}
     for row in rows:
         rid = row_id_of(row)
+        # identifier integrity (spec 2.9): components are joined with
+        # "/" into row identities and mapped to directory names, so a
+        # component carrying the separator would merge two distinct
+        # tuples into one identity before any later encoding runs;
+        # case-only collisions are refused for the case-insensitive
+        # filesystems section 6 executes on
+        for _idf in ("paper_id", "condition_id", "panel_id"):
+            _idv = (row.get(_idf) or "").strip()
+            if not _idv or _idv in (".", "..") or "/" in _idv \
+                    or "\\" in _idv or any(ord(ch) < 32 for ch in _idv):
+                problems.append(
+                    f"{_idf}={row.get(_idf)!r}: identifier is empty or "
+                    f"contains a path separator / control character "
+                    f"(spec 2.9)")
+            _fold = (_idf, _idv.casefold())
+            if _fold in _seen_ids and _seen_ids[_fold] != _idv:
+                problems.append(
+                    f"identifiers {_seen_ids[_fold]!r} and {_idv!r} "
+                    f"differ only by case (spec 2.9)")
+            _seen_ids[_fold] = _idv
         row["role"] = (row["role"] or "").strip()  # canonical token
         if row["role"] not in ("primary", "secondary", "excluded"):
             problems.append(f"{rid}: unknown role {row['role']!r}")
@@ -1327,6 +1371,13 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
                     problems.append(
                         f"{rid}: reported_unit {col_unit!r} disagrees with "
                         f"the unit printed in reported_verbatim {vunit!r}")
+                if not vunit and not col_unit:
+                    problems.append(
+                        f"{rid}: the reported value's unit is not "
+                        f"established -- reported_unit is empty and "
+                        f"reported_verbatim carries no unit (a value "
+                        f"printed in micrometres would silently be "
+                        f"judged as nanometres)")
                 factor = gc.unit_factor_nm(vunit or row["reported_unit"])
                 parsed_nm = value * factor
                 if _f(row["reported_value"]) is None or abs(parsed_nm - _f(row["reported_value"])) > 1e-6:
@@ -1499,6 +1550,18 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
             inv = [dict(r) for r in csv.DictReader(f)]
         registered = {(r["paper_id"], r["condition_id"]) for r in rows}
         inv_keys = {(i.get("paper_id"), i.get("condition_id")) for i in inv}
+        if len(inv_keys) != len(inv):
+            problems.append("condition_inventory.csv has duplicate "
+                            "(paper_id, condition_id) rows (spec 4.1)")
+        for item in inv:
+            key = (item.get("paper_id"), item.get("condition_id"))
+            if key in registered and (
+                    not (item.get("axis_label") or "").strip()
+                    or not (item.get("axis_quote") or "").strip()):
+                problems.append(
+                    f"inventory condition {key} lacks an axis_label / "
+                    f"axis_quote citation (spec 4.1: series and trend "
+                    f"comparisons rest on this record)")
         for item in inv:
             key = (item.get("paper_id"), item.get("condition_id"))
             if key not in registered and not item.get("exclusion_reason"):
@@ -1512,10 +1575,10 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
         for r in rows:
             if r["role"] == "excluded":
                 continue  # minimal excluded rows carry no series (2.9)
-            inv_match = [i for i in inv if (i["paper_id"], i["condition_id"])
+            inv_match = [i for i in inv if (i.get("paper_id"), i.get("condition_id"))
                          == (r["paper_id"], r["condition_id"])]
             if inv_match:
-                ak = (r["paper_id"], inv_match[0]["axis_label"])
+                ak = (r["paper_id"], inv_match[0].get("axis_label"))
                 if ak in axis_series and axis_series[ak] != r["series_id"]:
                     problems.append(f"{ak}: one axis split across two series")
                 axis_series[ak] = r["series_id"]
@@ -2581,13 +2644,15 @@ def _row_scale_model(summary, row):
             b = cut / e
             if s_lo < b < s_hi:
                 cand.add(b)
-                cand.add(b * (1 - 1e-9))
-                # the explicit RIGHT side of the breakpoint too:
-                # float division does not guarantee cut / (cut / e)
-                # == e, so evaluating only at and below b can skip
-                # the population that exists immediately above it
-                # and lose a reachable branch (r69)
-                cand.add(b * (1 + 1e-9))
+                # probes on BOTH sides of the breakpoint: float
+                # division does not guarantee cut / (cut / e) == e, so
+                # evaluating only at and below b can skip the
+                # population that exists immediately above it and lose
+                # a reachable branch (r69). Probes must stay inside
+                # the admissible interval (r70).
+                for probe in (b * (1 - 1e-9), b * (1 + 1e-9)):
+                    if s_lo < probe < s_hi:
+                        cand.add(probe)
     return sorted(cand), _at
 
 
@@ -2648,9 +2713,18 @@ def _condition_calibration_envelope(c, summaries):
             if lo is None:
                 return (None, None, True, True)
             return (lo, hi, vanish_any, True)
-        return (sum(e[3] for e in envs) / sum(e[6] for e in envs),
-                sum(e[4] for e in envs) / sum(e[5] for e in envs),
-                all(e[2] for e in envs), False)
+        fb_lo = sum(e[3] for e in envs) / sum(e[6] for e in envs)
+        fb_hi = sum(e[4] for e in envs) / sum(e[5] for e in envs)
+        # the independent-extrema pairing above bounds the FULL set of
+        # panels, but a panel that can vanish also admits SUBSET
+        # states, whose pooled mean can leave that range (dropping a
+        # low panel raises the mean). Every attainable subset mean
+        # lies between the smallest and largest per-row attainable
+        # means, so the fallback takes the wider of the two bounds
+        # and stays an outer bound in all cases (r70 CRITICAL)
+        fb_lo = min(fb_lo, min(e[0] for e in envs))
+        fb_hi = max(fb_hi, max(e[1] for e in envs))
+        return (fb_lo, fb_hi, all(e[2] for e in envs), False)
     if any(e[2] for e in envs):
         return (None, None, True, True)
     return (sum(e[0] for e in envs) / len(envs),
@@ -3223,8 +3297,12 @@ def _sensitivity_report(rows, summaries, pair_store, deviated_conditions):
         entry = {}
 
         def agg(kind, _crows=crows, _meta=meta):
-            return _aggregate([_panel_measurement(summaries[(row_id_of(r), kind)], r)
-                               for r in _crows], _meta)
+            # the report obeys the same reporting floor as the judge
+            # (spec 4.4): a sub-floor variant aggregate is a variant
+            # no-result here too, not a reconstructed number (r70)
+            return _aggregate_judged(
+                [_panel_measurement(summaries[(row_id_of(r), kind)], r)
+                 for r in _crows], _meta)
 
         p_all = agg("primary")
         if meta["statistic"] == "mean_ecd":
@@ -3305,7 +3383,7 @@ def _sensitivity_report(rows, summaries, pair_store, deviated_conditions):
                                        else None),
                               "length": pm["length"] / f_r}
                     panels.append(pm)
-                return _aggregate(panels, _meta)
+                return _aggregate_judged(panels, _meta)
             v_norm = agg_norm()
             pert[kind] = {"ratio": ratio,
                           "normalized_ratio": (v_norm / p_all)
@@ -3806,6 +3884,7 @@ def main(argv=None):
     p.add_argument("--registration", required=True)
     p.add_argument("--config")
     p.add_argument("--out")
+    p.add_argument("--attempts-log")
 
     p = sub.add_parser("batch")
     p.add_argument("--registration", required=True)

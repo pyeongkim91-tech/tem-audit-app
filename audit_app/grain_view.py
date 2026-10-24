@@ -321,18 +321,53 @@ class GrainView(QWidget):
                     "used": r["used"] == "True",
                     "flags": parse_flags(r["risk_flags"]),
                 })
-        # the audit rows must describe exactly the authenticated
-        # label array: same label set, same border contact per label
+        # the audit rows must agree with the run's own authenticated
+        # records (spec 2.5): grains.csv is compared field by field
+        # with the summary's grain list (ascending label order), and
+        # both are compared against the label array itself -- its
+        # label set, border contact, region solidity, and the
+        # full-area ECD bound. Duplicating a row to inflate N, or
+        # editing a CSV value, breaks the agreement (r70)
+        sg = summary.get("grains")
         arr_labels = {int(v) for v in np.unique(labels_arr) if v != 0}
-        border_labels = {int(v) for v in np.unique(np.concatenate([
-            labels_arr[0, :], labels_arr[-1, :],
-            labels_arr[:, 0], labels_arr[:, -1]])) if v != 0}
-        if {r["grain_label"] for r in rows} != arr_labels or any(
-                r["touches_border"] != (r["grain_label"] in border_labels)
-                for r in rows):
+        bad = not isinstance(sg, list) or len(sg) != len(rows) \
+            or arr_labels != set(range(1, len(sg) + 1))
+        if not bad:
+            import math
+            from skimage import measure as _measure
+            border_labels = {int(v) for v in np.unique(np.concatenate([
+                labels_arr[0, :], labels_arr[-1, :],
+                labels_arr[:, 0], labels_arr[:, -1]])) if v != 0}
+            props = {p.label: p
+                     for p in _measure.regionprops(labels_arr)}
+            nm = float((summary.get("calibration") or {})
+                       .get("nm_per_px") or 0.0)
+            for i, (r, g) in enumerate(zip(
+                    sorted(rows, key=lambda x: x["grain_label"]), sg)):
+                pr = props.get(r["grain_label"])
+                sol = None
+                if pr is not None and pr.solidity == pr.solidity:
+                    sol = float(pr.solidity)
+                if r["grain_label"] != i + 1 or pr is None \
+                        or r["touches_border"] != (
+                            r["grain_label"] in border_labels) \
+                        or bool(g.get("touches_border")) \
+                        != r["touches_border"] \
+                        or bool(g.get("used")) != r["used"] \
+                        or abs(float(g.get("ecd_nm")) - r["ecd_nm"]) \
+                        > 1e-9 \
+                        or (sol is None) != (r["solidity"] is None) \
+                        or (sol is not None
+                            and abs(sol - r["solidity"]) > 1e-9) \
+                        or (nm > 0 and float(g.get("ecd_nm")) > 2.0
+                            * math.sqrt(pr.area * nm * nm / math.pi)
+                            + 1e-6):
+                    bad = True
+                    break
+        if bad:
             QMessageBox.critical(
                 self, "grains.csv 불일치",
-                "grains.csv의 입자 집합·경계 접촉이 labels.tif와 "
+                "grains.csv의 측정값이 summary의 입자 목록·labels.tif와 "
                 "다릅니다. 이 실행은 신뢰할 수 없어 불러오지 않습니다.")
             return
         self.summary = summary

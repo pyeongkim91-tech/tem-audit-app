@@ -1270,6 +1270,100 @@ _rt = cli.runtime_record()
 check("v72 runtime record carries ABI identity",
       "soabi" in _rt and "abiflags" in _rt)
 
+# ---------------------------------------------------------------
+# v73 (Codex + Kiro r70 dispositions)
+
+# the sensitivity report obeys the reporting floor too (Codex r70):
+# a variant that drops to N=29 is a variant no-result in the
+# decomposition, not a reconstructed 500 nm "ok"
+def _sr_summary(mean, n, grains):
+    blk = {"status": "ok" if mean is not None else "insufficient_grains",
+           "mean": mean, "median": mean, "sd": 40.0,
+           "N": n if mean is not None else 0}
+    return {"ecd": {"border_excluded": blk, "border_included": blk},
+            "lbar": {"status": "ok", "lbar_nm": 480.0, "segment_total": 120,
+                     "line_length_total": 57600.0},
+            "grains": grains, "config": {"d_expected_nm": 300},
+            "calibration": {"u": 0.02}}
+
+_sr_row = {"paper_id": "P1", "condition_id": "C1", "panel_id": "a",
+           "series_id": "S1", "statistic": "mean_ecd",
+           "population": "border_excluded",
+           "aggregation": "multi_field_pooled", "role": "primary",
+           "_u": 0.02, "_nm_per_px": 2.5}
+_sr_g = ([{"ecd_nm": 500.0, "touches_border": False, "used": True}] * 29
+         + [{"ecd_nm": 100.0, "touches_border": False, "used": True}])
+_sr_prim = _sr_summary(486.667, 30, _sr_g)
+_sr_sums = {(cli.row_id_of(_sr_row), k): _sr_prim for k in cli.RUN_KINDS}
+_sr_sums[(cli.row_id_of(_sr_row), "sensitivity_1.4")] = \
+    _sr_summary(None, 0, _sr_g[:29])
+_sr_pairs = {(cli.row_id_of(_sr_row), "sensitivity_1.4"):
+             [(500.0, 500.0)] * 29,
+             (cli.row_id_of(_sr_row), "sensitivity_0.7"):
+             [(500.0, 500.0)] * 29}
+_sr_rep = cli._sensitivity_report([_sr_row], _sr_sums, _sr_pairs, set())
+check("v73 sub-floor variant is not_decomposable in the report",
+      _sr_rep["P1/C1"]["sensitivity_1.4"]["status"] == "not_decomposable"
+      and _sr_rep["P1/C1"]["sensitivity_1.4"]["reason"] == "variant no-result")
+
+# register status tokens are exactly include/exclude (Kiro r70)
+with open(os.path.join(repo70, "sub", "candidate_register.csv"), "w",
+          encoding="utf-8") as f:
+    f.write("candidate,status,reason\nA,included,documented estimator\n")
+_g70(repo70, "add", "-A")
+_g70(repo70, "commit", "-m", "c2")
+_C70b = _g70(repo70, "rev-parse", "HEAD")
+check("v73 register status 'included' is refused",
+      cli.candidate_register_problem(sub70, repo70, _C70b, _C70b) is not None)
+
+# a measured row must establish its unit (Kiro r70)
+pkg_u = _write_pkg("pkg_unit", [
+    _blank_row(role="primary", series_id="S1", panel_id="a",
+               reported_unit="", reported_verbatim="500",
+               distribution_evidence="published",
+               sub90_fraction_reported="indeterminate",
+               statistic="mean_ecd", population="border_excluded",
+               aggregation="multi_field_pooled")])
+_rows, _man, probs_u, _ri = cli.load_registration(pkg_u, phase="preliminary")
+check("v73 unitless measured value is a registration problem",
+      any("unit is not" in x and "established" in x for x in probs_u))
+
+# identifiers cannot carry the row-identity separator (Codex r70)
+pkg_i = _write_pkg("pkg_ident", [_blank_row(paper_id="P/X")])
+_rows, _man, probs_i, _ri = cli.load_registration(pkg_i, phase="preliminary")
+check("v73 identifier with a path separator is refused",
+      any("path separator" in x for x in probs_i))
+
+# inventory: duplicate keys and uncited axis records (Kiro r70)
+pkg_v = _write_pkg("pkg_inv", [_blank_row(condition_id="C1")])
+with open(os.path.join(pkg_v, "condition_inventory.csv"), "w",
+          newline="", encoding="utf-8") as f:
+    w = _csv.writer(f)
+    w.writerow(["paper_id", "condition_id", "axis_label", "axis_quote",
+                "exclusion_reason"])
+    w.writerow(["P1", "C1", "annealing", "quoted axis", "coverage"])
+    w.writerow(["P1", "C1", "annealing", "quoted axis", "coverage"])
+_rows, _man, probs_v, _ri = cli.load_registration(pkg_v, phase="preliminary")
+check("v73 duplicate inventory rows are a problem",
+      any("duplicate" in x and "condition_inventory" in x for x in probs_v))
+pkg_w = _write_pkg("pkg_inv2", [_blank_row(condition_id="C1")])
+with open(os.path.join(pkg_w, "condition_inventory.csv"), "w",
+          newline="", encoding="utf-8") as f:
+    w = _csv.writer(f)
+    w.writerow(["paper_id", "condition_id", "axis_label", "axis_quote",
+                "exclusion_reason"])
+    w.writerow(["P1", "C1", "", "", "coverage"])
+_rows, _man, probs_w, _ri = cli.load_registration(pkg_w, phase="preliminary")
+check("v73 registered condition without an axis citation is a problem",
+      any("axis_label" in x for x in probs_w))
+
+# the documented diagnose option exists (Codex r70)
+_help = _sp.run([sys.executable, "-m", "audit_app.grain_cli",
+                 "diagnose", "--help"], capture_output=True, text=True,
+                cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+check("v73 diagnose accepts --attempts-log",
+      _help.returncode == 0 and "--attempts-log" in _help.stdout)
+
 
 def _reg_pkg(dirname, row_over, manifest_over=None, extra_files=None):
     d = os.path.join(tmp, dirname)

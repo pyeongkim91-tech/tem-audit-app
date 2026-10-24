@@ -861,6 +861,44 @@ check("62 attainable branch above the breakpoint rescues the FAIL",
       and "calibration_sensitive" in conds["P1/CB"]["codes"],
       str(conds["P1/CB"]))
 
+
+# 63 -- v73 pooled fallback outer bound (Codex r70 CRITICAL): four
+# pooled panels, combinations explode past the exact budget, and
+# panel a (1000 grains at 92 nm) can vanish at its low scale while
+# b-d shed their sub-gate grains, leaving a pooled 181.8 nm -- inside
+# the band. The fallback must remain an outer bound over subset
+# states, so the FAIL candidate cannot stand.
+def _s63(mean, n, grains, u=0.10):
+    blk = {"status": "ok", "mean": mean, "median": mean, "sd": 40.0, "N": n}
+    return {"ecd": {"border_excluded": blk, "border_included": blk},
+            "lbar": {"status": "ok", "lbar_nm": 480.0, "segment_total": 120,
+                     "line_length_total": 57600.0},
+            "grains": grains, "config": {"d_expected_nm": 300},
+            "calibration": {"u": u}}
+
+def _g63(ecd, used=True):
+    return {"ecd_nm": ecd, "touches_border": False, "used": used}
+
+_small63 = [90.1 + 0.1 * k for k in range(60)]
+_rows63, _sums63 = [], {}
+for _panel, _grains, _mean, _n in (
+        ("a", [_g63(92.0)] * 1000, 92.0, 1000),
+        ("b", [_g63(200.0)] * 300 + [_g63(e) for e in _small63],
+         65583.0 / 360.0, 360),
+        ("c", [_g63(200.0)] * 300 + [_g63(e) for e in _small63],
+         65583.0 / 360.0, 360),
+        ("d", [_g63(200.0)] * 300 + [_g63(e) for e in _small63],
+         65583.0 / 360.0, 360)):
+    _r = row(cond="CB2", panel=_panel, reported="220.0", precision="0.1")
+    _r["_u"] = 0.10
+    _rows63.append(_r)
+    _sums63[row_id_of(_r)] = _s63(_mean, _n, _grains)
+conds, batch = judge(_rows63, _sums63)
+check("63 pooled fallback keeps subset states attainable",
+      conds["P1/CB2"]["status"] == "INCONCLUSIVE"
+      and "calibration_unresolved" in conds["P1/CB2"]["codes"],
+      str(conds["P1/CB2"]))
+
 print()
 if FAILURES:
     print(f"{len(FAILURES)} JUDGE TEST(S) FAILED: {FAILURES}")

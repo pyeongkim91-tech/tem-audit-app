@@ -720,3 +720,9 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - 채택: (1) 보고 하한의 일관 적용 — v71의 패널 재구성이 변형·대안 모집단에서는 하한을 우회하던 결함. _reportable 술어를 세 경로 공용으로 (판정표 61: N=29 변형은 무결과=flip 증거). (2) 엔벨롭 중단점 오른쪽 이웃 후보 추가 (판정표 62: Codex 반례 그대로 — 부동소수점 왕복으로 N=33 분기가 누락돼 FAIL이 서던 케이스가 INCONCLUSIVE로). (3) TSA 정확도 16진수 파싱 (0x01F4 millis=500ms; 단위 테스트를 16진 표기로 교체). (4) 리터럴 자기 인터페이스 IP를 로컬로 판정. (5) 런타임 기록에 SOABI·abiflags + G1 인증 대조. (6) GUI load_run이 labels.tif 정본 해시 + grains.csv 입자 집합·경계 접촉을 대조한 뒤에만 불러온다. (7) _safe_dir 이스케이프 인코딩으로 행 ID 디렉터리 충돌 제거. (8) §1.4 레지스트리에 addRow 라벨형·setHorizontalHeaderLabels 추가.
 - Codex OK 확인: 컴포넌트 시딩, 플랫폼 기준선·무결과 처리, fixture 통계 estimand, estimand 분리, 문헌 판정 falsifiability.
 - 스위트: 판정표 63 · 단위 130 (VM). v72 기준선 재생성 + GUI E2E (labels 인증 포함) + r70 예정.
+
+## r70 (v72 + 코드 대상) → v73 (2026-10-25)
+- Codex: NOT-READY — CRITICAL 1, MAJOR 5, MINOR 1. Kiro: HIGH 3, MEDIUM 1 (+ i18n 하드코딩 재제기 — r69 처분 유지).
+- 채택: (1) pooled 캘리브레이션 fallback이 부분집합 상태를 놓쳐 거짓 FAIL이 서던 결함 — bound를 성분별 극값까지 확장 (판정표 63: Codex 반례, INCONCLUSIVE calibration_unresolved). (2) 민감도 보고서가 plain aggregate로 하한을 우회 — judged aggregate 공용화 + 단위 테스트. (3) GUI CSV 인증 강화 — 행 중복·값 편집을 summary 입자 목록과의 필드 단위 대조 + labels 재계산 solidity/면적 상한으로 차단. groove 마스크 미저장으로 인한 공동 위조 잔여는 §2.5에 문서화 (검사 목적은 손상·불일치 탐지). (4) 식별자 규율 — 구분자·제어문자·대소문자 전용 충돌을 등록에서 거부 (행 정체성 자체가 "/" 결합이라 _safe_dir만으로는 회복 불가라는 지적이 정확). (5) diagnose에 --attempts-log 추가. (6) 인터페이스 소속 판정에 바인드 검사를 오라클로 추가 (호스트 이름 해석 집합의 누락 보완). (7) 중단점 탐침을 허용 구간 안으로 클리핑.
+- Kiro 채택: 단위 미확정 측정 행 거부 / 등록부 상태 토큰 include·exclude로 한정 (코드 자신의 오류 메시지와도 일치) / 인벤토리 유일성 + axis 인용 필수.
+- 스위트: 판정표 64 · 단위 137 (VM). v73 기준선 재생성 + GUI E2E 재실행 + r71 예정.
