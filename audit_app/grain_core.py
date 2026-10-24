@@ -227,6 +227,9 @@ def compute_calibration(cal, image_sha256, image_w, image_h):
                          "sidecar image dimensions do not match the image")
     if "bar" in cal and cal["bar"] is not None:
         bar = cal["bar"]
+        if not isinstance(bar, dict):
+            raise GrainError("bad_calibration",
+                             "bar must be a JSON object")
         px = bar.get("px")
         value = bar.get("value")
         unit = bar.get("unit")

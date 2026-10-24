@@ -121,6 +121,14 @@ def load_actions(path: str) -> list[dict]:
         return list(csv.DictReader(f))
 
 
+def _action_label(a: dict):
+    """Ledger grain_label as an int, or None when unparseable."""
+    try:
+        return int(a["grain_label"])
+    except (TypeError, ValueError):
+        return None
+
+
 def excluded_labels(actions: list[dict], run_id: str) -> set[int]:
     return {int(a["grain_label"]) for a in actions
             if a["run_id"] == run_id and a["action"] == "exclude"}
@@ -386,18 +394,21 @@ class GrainView(QWidget):
                 "원장에 현재 run_id와 다른 액션이 있습니다. 원장을 "
                 "적용하지 않습니다 (fail-closed).")
             actions = []
-        def _lbl(a):
-            try:
-                return int(a["grain_label"])
-            except (TypeError, ValueError):
-                return None
-        if any(_lbl(a) not in arr_labels
+        if any(_action_label(a) not in arr_labels
                for a in actions if a["run_id"] == summary["run_id"]):
             QMessageBox.critical(
                 self, "감사 원장 라벨 불일치",
                 "원장에 이 실행에 존재하지 않는 입자 라벨의 액션이 "
                 "있습니다. 원장을 적용하지 않습니다 (fail-closed).")
             actions = []
+        if any(a.get("action") != "exclude"
+               for a in actions if a["run_id"] == summary["run_id"]):
+            QMessageBox.critical(
+                self, "감사 원장 액션 오류",
+                "원장에 지원하지 않는 액션이 있습니다. 원장을 적용하지 "
+                "않습니다 (fail-closed).")
+            actions = []
+        self._loaded_actions = actions
         excluded = excluded_labels(actions, summary["run_id"])
         self._fill_table(excluded, actions)
         self._refresh_stats(excluded)
@@ -410,6 +421,7 @@ class GrainView(QWidget):
                     if a["action"] == "exclude"}
         ranked = ranked_grains(self.grain_rows)
         flagged = [g for g in ranked if g["flags"]] or ranked
+        self._displayed_labels = {g["grain_label"] for g in flagged}
         self.table.setRowCount(len(flagged))
         for i, g in enumerate(flagged):
             lab = QTableWidgetItem(str(g["grain_label"]))
@@ -484,7 +496,15 @@ class GrainView(QWidget):
             QMessageBox.warning(self, "저장 불가",
                                 "먼저 분석 결과를 불러오세요.")
             return
-        actions = []
+        # loaded exclusions for grains NOT shown in the table (the
+        # table shows flagged grains only) survive a save verbatim:
+        # saving must never silently drop an audited exclusion the
+        # operator did not see and decide on (r72)
+        displayed = getattr(self, "_displayed_labels", set())
+        actions = [{**a, "grain_label": _action_label(a)}
+                   for a in getattr(self, "_loaded_actions", [])
+                   if a["run_id"] == self.summary["run_id"]
+                   and _action_label(a) not in displayed]
         for i in range(self.table.rowCount()):
             chk = self.table.cellWidget(i, 4)
             if not (chk and chk.isChecked()):

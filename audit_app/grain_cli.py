@@ -607,6 +607,22 @@ def expansion_protocol_problem(manifest, pkg_dir, repo=None, prelim_commit=None)
     (also None when no expansion was declared)."""
     proto = manifest.get("expansion_protocol")
     if not proto:
+        # absence of a declaration is not an exemption (spec 4.1): a
+        # register containing expansion-sourced candidates requires
+        # the frozen protocol -- the connection is checkable from
+        # the register's own source column (r72)
+        _reg = os.path.join(pkg_dir, "candidate_register.csv")
+        if os.path.isfile(_reg):
+            try:
+                with open(_reg, newline="", encoding="utf-8-sig") as f:
+                    _rows = list(csv.DictReader(f))
+            except Exception:
+                _rows = []
+            if any((r.get("source") or "").strip() == "expansion"
+                   for r in _rows):
+                return ("candidate register contains expansion-sourced "
+                        "candidates but the manifest declares no "
+                        "expansion protocol (spec 4.1)")
         return None
     rel = proto.get("file", "")
     path = os.path.join(pkg_dir, rel)
@@ -674,6 +690,9 @@ def candidate_register_problem(pkg_dir, repo, preliminary_commit, closing_commit
                     f"include or exclude (spec 4.2)")
         if not (rr.get("reason") or "").strip():
             return f"candidate register row {i + 2}: empty reason"
+        if (rr.get("source") or "").strip() not in ("pool", "expansion"):
+            return (f"candidate register row {i + 2}: source must be "
+                    f"pool or expansion (spec 4.1)")
     disk_hash = gc.file_sha256(path)
     pkg_rel = _repo_rel(pkg_dir, repo)
     git_rel = rel if pkg_rel in ("", ".") else f"{pkg_rel}/{rel}"
@@ -950,6 +969,10 @@ def cmd_fixture(args):
                            "boundary": boundary, "cal_path": cal_path,
                            "roi_path": roi_path})
 
+    baseline_path = getattr(args, "baseline_path", None) or BASELINE_PATH
+    suite_src = {name: gc.file_sha256(os.path.join(REPO_ROOT, "tests", script))
+                 for name, script in (("units", "test_grain_units.py"),
+                                      ("judge", "test_grain_judge.py"))}
     gen_src = core_file_set()
     # Fixture baselines are PER-PLATFORM (spec 2.6, v68): the image
     # synthesis passes through floating-point blur, whose last-bit
@@ -960,7 +983,7 @@ def cmd_fixture(args):
     # is an explicit act per platform, never a side effect of a run.
     tag = runtime_record()["platform_tag"]
     entry = {"artifacts": artifacts, "generator_sources": gen_src,
-             "conditions": conditions_meta}
+             "conditions": conditions_meta, "suite_sources": suite_src}
     cfg_hash = gc.config_hash(cfg)
 
     def _invalid(reason):
@@ -969,51 +992,70 @@ def cmd_fixture(args):
         print(json.dumps(report, ensure_ascii=False))
         return 1
 
-    if os.path.isfile(BASELINE_PATH):
-        doc = _load_json(BASELINE_PATH)
-        platforms = doc.get("platforms") if isinstance(doc, dict) else None
-        committed = platforms.get(tag) if platforms else None
-        if committed is None:
-            if not getattr(args, "write_baseline", False):
-                return _invalid(f"FIXTURE_BASELINE has no entry for platform {tag}; "
-                                "create it deliberately with --write-baseline")
-            platforms[tag] = entry
-            doc["config_hash"] = cfg_hash
-            os.makedirs(os.path.dirname(BASELINE_PATH), exist_ok=True)
-            _write_json(doc, BASELINE_PATH)
-            print(f"FIXTURE_BASELINE entry for {tag} created at {BASELINE_PATH}",
-                  file=sys.stderr)
-            # baseline creation is a deliberate, separate act (spec
-            # 2.6): it ends WITHOUT a gate verdict -- the baseline is
-            # committed first, and a later invocation authenticates
-            # the committed bytes and gates against them (r71)
-            report = {"verdict": "BASELINE_WRITTEN",
-                      "reason": "baseline entry created; commit it, then "
-                                "re-run without --write-baseline to gate"}
-            _write_json(report, os.path.join(out_dir, "g1_report.json"))
-            print(json.dumps(report, ensure_ascii=False))
-            return 0
-        elif committed["artifacts"] != artifacts \
-                or committed["generator_sources"] != gen_src \
-                or committed.get("conditions") != conditions_meta \
-                or doc.get("config_hash") != cfg_hash:
-            return _invalid("fixture artifacts differ from FIXTURE_BASELINE "
-                            f"for platform {tag}")
-        baseline_hash = gc.file_sha256(BASELINE_PATH)
-    elif getattr(args, "write_baseline", False):
-        os.makedirs(os.path.dirname(BASELINE_PATH), exist_ok=True)
-        _write_json({"schema": 2, "config_hash": cfg_hash,
-                     "platforms": {tag: entry}}, BASELINE_PATH)
-        print(f"FIXTURE_BASELINE created at {BASELINE_PATH}", file=sys.stderr)
+    if getattr(args, "write_baseline", False):
+        # --write-baseline is a recording act, never a gate (spec
+        # 2.6): EVERY invocation (re)writes this platform's entry from
+        # the current tree and ends BASELINE_WRITTEN -- including
+        # when an identical or differing entry already exists (r72)
+        if os.path.isfile(baseline_path):
+            doc = _load_json(baseline_path)
+            if not isinstance(doc, dict) or not isinstance(
+                    doc.get("platforms"), dict):
+                doc = {"schema": 2, "platforms": {}}
+        else:
+            doc = {"schema": 2, "platforms": {}}
+        doc.setdefault("platforms", {})[tag] = entry
+        doc["config_hash"] = cfg_hash
+        os.makedirs(os.path.dirname(baseline_path), exist_ok=True)
+        _write_json(doc, baseline_path)
+        print(f"FIXTURE_BASELINE entry for {tag} written at {baseline_path}",
+              file=sys.stderr)
         report = {"verdict": "BASELINE_WRITTEN",
-                  "reason": "baseline created; commit it, then re-run "
-                            "without --write-baseline to gate"}
+                  "reason": "baseline entry written; commit it, then "
+                            "re-run without --write-baseline to gate"}
         _write_json(report, os.path.join(out_dir, "g1_report.json"))
         print(json.dumps(report, ensure_ascii=False))
         return 0
-    else:
+    if not os.path.isfile(baseline_path):
         return _invalid("FIXTURE_BASELINE.json is absent; create it deliberately "
                         "with --write-baseline and commit it before gating")
+    doc = _load_json(baseline_path)
+    platforms = doc.get("platforms") if isinstance(doc, dict) else None
+    committed = platforms.get(tag) if platforms else None
+    if committed is None:
+        return _invalid(f"FIXTURE_BASELINE has no entry for platform {tag}; "
+                        "create it deliberately with --write-baseline")
+    if committed["artifacts"] != artifacts \
+            or committed["generator_sources"] != gen_src \
+            or committed.get("conditions") != conditions_meta \
+            or doc.get("config_hash") != cfg_hash:
+        return _invalid("fixture artifacts differ from FIXTURE_BASELINE "
+                        f"for platform {tag}")
+    if committed.get("suite_sources") != suite_src:
+        return _invalid("evaluation suite sources differ from FIXTURE_BASELINE "
+                        f"for platform {tag} (spec 2.6: the suites are part "
+                        "of the frozen identity; regenerate the baseline)")
+    baseline_hash = gc.file_sha256(baseline_path)
+    # the gate authenticates COMMITTED bytes (spec 2.6): when the
+    # baseline lives in a git work tree it must be tracked and clean,
+    # and the report binds the commit that holds it (r72)
+    baseline_commit = None
+    _bt = subprocess.run(["git", "-C", os.path.dirname(baseline_path) or ".",
+                          "rev-parse", "--show-toplevel"],
+                         capture_output=True, text=True)
+    if _bt.returncode == 0:
+        _st = subprocess.run(["git", "-C", _bt.stdout.strip(), "status",
+                              "--porcelain", "--",
+                              os.path.relpath(baseline_path,
+                                               _bt.stdout.strip())],
+                             capture_output=True, text=True)
+        if _st.returncode != 0 or _st.stdout.strip():
+            return _invalid("FIXTURE_BASELINE is not committed (tracked and "
+                            "clean) in its git work tree; commit it before "
+                            "gating (spec 2.6)")
+        baseline_commit = subprocess.run(
+            ["git", "-C", _bt.stdout.strip(), "rev-parse", "HEAD"],
+            capture_output=True, text=True).stdout.strip() or None
 
     per_image = []
     all_pass = True
@@ -1087,6 +1129,7 @@ def cmd_fixture(args):
               "env_lock_sha256": env_lock_hash(),
               "config_hash": gc.config_hash(cfg),
               "fixture_baseline_hash": baseline_hash,
+              "baseline_commit": baseline_commit,
               "libraries": library_versions(), "runtime": runtime_record()}
     _write_json(report, os.path.join(out_dir, "g1_report.json"))
     print(json.dumps({"verdict": report["verdict"],
@@ -1673,17 +1716,62 @@ def verify_g1_report(manifest, pkg_dir):
     # that keeps package versions must not inherit G1 eligibility
     # (hostname is deliberately not compared: a platform's report is
     # shared across that platform's machines)
-    for _sname, _srec in (report.get("suites") or {}).items():
-        _script = {"units": "test_grain_units.py",
-                   "judge": "test_grain_judge.py"}.get(_sname)
-        if _script is None:
+    # both suites must be present, successful, and source-identical
+    # to the running suites AND to the suite sources frozen in the
+    # baseline entry for the report's platform (spec 2.6/6): a PASS
+    # report with missing or failed suites authenticates nothing
+    # (r72)
+    _suites = report.get("suites") or {}
+    _entry_suites = {}
+    if os.path.isfile(BASELINE_PATH):
+        _bdoc = _load_json(BASELINE_PATH)
+        _tag = (report.get("runtime") or {}).get("platform_tag")
+        _entry_suites = (((_bdoc.get("platforms") or {}).get(_tag) or {})
+                         .get("suite_sources") or {})
+    for _sname, _script in (("units", "test_grain_units.py"),
+                            ("judge", "test_grain_judge.py")):
+        _srec = _suites.get(_sname)
+        if _srec is None:
+            problems.append(f"G1 report has no {_sname} suite record "
+                            f"(spec 6: a fixture PASS without suite "
+                            f"results is not a G1 verdict)")
             continue
+        if _srec.get("passed") is not True or _srec.get("exit_code") != 0:
+            problems.append(f"G1 report {_sname} suite did not pass "
+                            f"(spec 2.6/6)")
         _sp = os.path.join(REPO_ROOT, "tests", _script)
         if not os.path.isfile(_sp) \
                 or _srec.get("sha256") != gc.file_sha256(_sp):
             problems.append(f"G1 report suite {_sname} source differs "
                             f"from the running suite (spec 2.6/6: G1 "
                             f"must be rerun)")
+        if _entry_suites and _srec.get("sha256") != _entry_suites.get(_sname):
+            problems.append(f"G1 report suite {_sname} source differs "
+                            f"from the baseline's frozen suite sources "
+                            f"(spec 2.6)")
+    # the baseline the gate used must be the baseline AS COMMITTED
+    # (spec 2.6): the report names the commit, and the baseline blob
+    # in that commit must hash to the gated bytes (r72)
+    _bcommit = report.get("baseline_commit")
+    if not _bcommit:
+        problems.append("G1 report does not bind a committed baseline "
+                        "(spec 2.6: baseline_commit missing)")
+    else:
+        _top = subprocess.run(["git", "-C", REPO_ROOT, "rev-parse",
+                               "--show-toplevel"],
+                              capture_output=True, text=True)
+        _blob = None
+        if _top.returncode == 0:
+            _rel = os.path.relpath(BASELINE_PATH, _top.stdout.strip())
+            _r = subprocess.run(["git", "-C", _top.stdout.strip(),
+                                 "cat-file", "blob",
+                                 f"{_bcommit}:{_rel}"],
+                                capture_output=True)
+            if _r.returncode == 0:
+                _blob = hashlib.sha256(_r.stdout).hexdigest()
+        if _blob != report.get("fixture_baseline_hash"):
+            problems.append("G1 report baseline bytes are not the bytes "
+                            "committed in its baseline_commit (spec 2.6)")
     rep_rt = report.get("runtime") or {}
     cur_rt = runtime_record()
     for field in ("implementation", "python", "soabi", "abiflags"):
@@ -1811,6 +1899,11 @@ def run_diagnostics(rows, pkg_dir, cfg_diag):
     for (paper, cond), acc in per_condition.items():
         band_ratio = (acc["band"] / acc["retained"]) if acc["retained"] else None
         area_ratio = (acc["subgate_area"] / acc["total_area"]) if acc["total_area"] else None
+        if acc["retained"] == 0:
+            # spec 4.1: with no retained grains the condition has no
+            # observed ratios at all -- both are null and the cap
+            # does not fire (r72)
+            band_ratio = area_ratio = None
         if acc["failed_reasons"]:
             # spec 4.1: when any panel's diagnostic fails, the
             # CONDITION's two observed ratios are recorded as null --
@@ -3913,6 +4006,22 @@ def cmd_finalize(args):
                         continue
                     if re_labels.get(key) != rv:
                         refusals.append(f"diagnostic re-execution: labels differ for {key}")
+                # completeness in the other direction (spec 2.9): a
+                # submitted document that OMITS entries compares
+                # nothing for them and authenticates nothing (r72)
+                for key in re_labels:
+                    if key not in _dev_rids and key not in rec_labels:
+                        refusals.append(
+                            f"diagnostic re-execution: submitted labels "
+                            f"omit {key}")
+                for key in re_diag:
+                    _kp = key.split("/", 1)
+                    if len(_kp) == 2 and tuple(_kp) in _dev_conds:
+                        continue
+                    if key not in rec_diag:
+                        refusals.append(
+                            f"diagnostic re-execution: submitted "
+                            f"diagnostics omit {key}")
                 for key, cv in rec_diag.items():
                     _parts = key.split("/", 1)
                     if len(_parts) == 2 and tuple(_parts) in _dev_conds:
@@ -3923,7 +4032,16 @@ def cmd_finalize(args):
                         continue
                     if rv["retained_n"] != cv["retained_n"] or rv["cap"] != cv["cap"]:
                         refusals.append(f"diagnostic re-execution: {key} counts/cap differ")
+                    if rv["diagnostic_failed"] != cv.get("diagnostic_failed") \
+                            or rv["diagnostic_failure_reasons"] != cv.get(
+                                "diagnostic_failure_reasons"):
+                        refusals.append(f"diagnostic re-execution: {key} "
+                                        f"failure state differs")
                     for field in ("band_ratio", "subgate_area_ratio"):
+                        if (cv.get(field) is None) != (rv[field] is None):
+                            refusals.append(f"diagnostic re-execution: "
+                                            f"{key}.{field} nullness differs")
+                            continue
                         d = _sym_diff(cv[field], rv[field])
                         if d is not None and d > 0.001:
                             refusals.append(f"diagnostic re-execution: {key}.{field} differs")
@@ -3993,6 +4111,8 @@ def main(argv=None):
     p = sub.add_parser("fixture")
     p.add_argument("--config")
     p.add_argument("--out", required=True)
+    p.add_argument("--baseline-path",
+                   help="fixture baseline file (default: the repo baseline)")
     p.add_argument("--write-baseline", action="store_true",
                    help="create FIXTURE_BASELINE.json if absent (a deliberate "
                         "baseline-update act, never a gating side effect)")

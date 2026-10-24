@@ -732,3 +732,8 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - 채택: (1) v73 식별자 규율이 §2.9 문서화된 제외 행(빈 panel_id)을 거부하던 자기 회귀 — 역할 분기보다 먼저 검사한 것이 원인, 제외 행 panel 면제 + 유효 패키지 단언 테스트. (2) 식별자 strip 제자리 정규화 + Windows 예약문자 거부 + _safe_dir 전 문자 퍼센트 인코딩. (3) G1 스위트 소스 해시를 보고서에 기록·인증 대조 (평가 코드도 동결 정체성의 일부). (4) --write-baseline은 BASELINE_WRITTEN으로 판정 없이 종료 (이후 G1 절차는 쓰기→커밋→게이트 2단계). (5) diagnose 시도 로그 사전 게이트 (예비 트리 존재 + 접두사 + 추가 가능성; 헬퍼 단위 테스트 3건). (6) finalize manifest 정체성 (registration_commit 필수, core/config 집합 대조, run_kind 화이트리스트). (7) 진단 실패 시 비율 null. Kiro: 인벤토리-등록 대응 강제, area_nm2↔ECD 항등식 대조, 원장 라벨 소속 검사.
 - 처분 보류(구현 단계): Codex 7 (§2.7 클릭 캘리브레이션·ROI 저작 GUI) — 명세는 정확하며 Grain 탭의 저작 워크플로는 i18n과 함께 §3 구현 범위. 주말 보고서에 알려진 구현 부채로 명시.
 - 스위트: 단위 145 (VM). 판정표는 변경 없음 (G1 임베드로 확인).
+
+## r72 (v74 + 코드 대상) → v75 (2026-10-25)
+- Codex: NOT-READY — MAJOR 5, MINOR 4. Kiro: HIGH 3 (1건은 i18n 재제기 — 기존 처분 유지), MEDIUM 2.
+- 채택: (1) --write-baseline 균일 의미 (모든 호출에서 기록 후 BASELINE_WRITTEN 종료; 기존 항목 동일 시 게이트로 새던 경로 차단) + 게이트의 커밋된 기준선 강제 (추적·청결 + 보고서 baseline_commit + 인증 시 blob 해시 대조). (2) G1 인증의 스위트 강제 (두 기록 존재·passed·exit 0·현재 파일 해시) + 기준선 항목의 suite_sources 동결 (Codex 2 + Kiro HIGH 2건 병합 처분). (3) 등록부 source 열 (pool|expansion) 필수 + expansion 행이 있는데 프로토콜 선언이 없으면 문제 (opt-in 차단). (4) finalize 진단 대조 양방향 완전성 + 실패 상태·사유 + null성. (5) GUI 원장 저장 시 미표시 입자의 기존 제외 보존 + exclude 아닌 액션 fail-closed (Codex 5 + Kiro MEDIUM). (6) 유지 0 진단: 두 비율 null + 캡 미발동 (명세 본문이 이미 규칙이었고 코드가 어긋나 있었다). (7) bar 비객체 → bad_calibration. (8) §2.9 식별자 문장 정정. (9) cmd_fixture 쓰기 모드의 명령 수준 테스트 추가 (판정 미발급 단언) — Codex 9의 부분 처분; 전체 게이트 실행 테스트는 G1 자체가 담당.
+- 스위트: 단위 154 (VM). 실행 중 /tmp tmpfs (512MB) 포화로 1회 중단 — 원인은 내 v75 fixture 테스트 산출물 + 잔여 임시 디렉터리; 정리 후 TMPDIR을 홈으로 돌려 재실행 통과. G1 산출물 디렉터리 6개 (약 5GB)도 정리 (보고서 JSON은 g1_reports/에 보존).

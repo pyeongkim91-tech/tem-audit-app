@@ -735,7 +735,7 @@ _repo = os.path.join(tmp, "regrepo")
 _sp.run(["git", "init", "-q", _repo], check=True)
 _reg = os.path.join(_repo, "candidate_register.csv")
 with open(_reg, "w", encoding="utf-8") as f:
-    f.write("candidate,status,reason\nPX,include,documented estimator\n")
+    f.write("candidate,status,reason,source\nPX,include,documented estimator,pool\n")
 _sp.run(["git", "-C", _repo, "add", "-A"], check=True)
 _sp.run(["git", "-C", _repo, "-c", "user.email=t@t", "-c", "user.name=t",
          "commit", "-qm", "prelim"], check=True)
@@ -1091,7 +1091,7 @@ _g70(repo70, "config", "user.email", "t@t.t")
 _g70(repo70, "config", "user.name", "t")
 with open(os.path.join(repo70, "sub", "candidate_register.csv"), "w",
           encoding="utf-8") as f:
-    f.write("candidate,status,reason\nA,include,documented estimator\n")
+    f.write("candidate,status,reason,source\nA,include,documented estimator,pool\n")
 _g70(repo70, "add", "-A")
 _g70(repo70, "commit", "-m", "c1")
 C70 = _g70(repo70, "rev-parse", "HEAD")
@@ -1309,7 +1309,7 @@ check("v73 sub-floor variant is not_decomposable in the report",
 # register status tokens are exactly include/exclude (Kiro r70)
 with open(os.path.join(repo70, "sub", "candidate_register.csv"), "w",
           encoding="utf-8") as f:
-    f.write("candidate,status,reason\nA,included,documented estimator\n")
+    f.write("candidate,status,reason,source\nA,included,documented estimator,pool\n")
 _g70(repo70, "add", "-A")
 _g70(repo70, "commit", "-m", "c2")
 _C70b = _g70(repo70, "rev-parse", "HEAD")
@@ -1534,6 +1534,94 @@ check("v71 intercept matches the hand-computed oracle",
       and abs(_lb["lbar_nm"] - 2048.0 / 72) < 1e-9)
 
 # --- FINAL GATE: blocks appended after the mid-file banner are gated too
+# ---------------------------------------------------------------
+# v75 (Codex + Kiro r72 dispositions)
+
+# register rows must declare their provenance (spec 4.1)
+_regdir2 = os.path.join(tmp, "regsrc")
+os.makedirs(_regdir2)
+with open(os.path.join(_regdir2, "candidate_register.csv"), "w",
+          encoding="utf-8") as f:
+    f.write("candidate,status,reason\nA,include,ok\n")
+check("v75 register row without source is a problem",
+      "source" in (cli.candidate_register_problem(
+          _regdir2, _regdir2, None, None) or ""))
+with open(os.path.join(_regdir2, "candidate_register.csv"), "w",
+          encoding="utf-8") as f:
+    f.write("candidate,status,reason,source\nA,include,ok,expansion\n")
+check("v75 expansion rows without a protocol are a problem",
+      cli.expansion_protocol_problem({}, _regdir2) is not None)
+check("v75 header-only register needs no protocol",
+      cli.expansion_protocol_problem({}, _regdir) is None)
+
+# a non-object bar is a coded error, not an AttributeError (r72)
+expect_error("v75 non-object bar is bad_calibration", "bad_calibration",
+             lambda: gc.compute_calibration(
+                 {"image_sha256": "h", "image_width": 4,
+                  "image_height": 4, "bar": []}, "h", 4, 4))
+
+# --write-baseline is a recording act on EVERY invocation (r72)
+import types as _types
+_fix_out = os.path.join(tmp, "fixw")
+_fix_base = os.path.join(tmp, "fixbase.json")
+_ns = _types.SimpleNamespace(out=_fix_out, write_baseline=True,
+                             baseline_path=_fix_base, config=None)
+_rc1 = cli.cmd_fixture(_ns)
+_rep1 = json.load(open(os.path.join(_fix_out, "g1_report.json")))
+_rc2 = cli.cmd_fixture(_ns)
+_rep2 = json.load(open(os.path.join(_fix_out, "g1_report.json")))
+check("v75 --write-baseline never issues a gate verdict",
+      _rc1 == 0 and _rc2 == 0
+      and _rep1["verdict"] == "BASELINE_WRITTEN"
+      and _rep2["verdict"] == "BASELINE_WRITTEN")
+
+# G1 report authentication enforces suites + committed baseline (r72)
+_g1dir = os.path.join(tmp, "g1synth")
+os.makedirs(_g1dir)
+_head = _sp.run(["git", "-C", cli.REPO_ROOT, "rev-parse", "HEAD"],
+                capture_output=True, text=True).stdout.strip()
+
+
+def _synth_report(**over):
+    r = {"verdict": "PASS",
+         "core_set_hash": cli.core_set_hash(cli.core_file_set()),
+         "config_hash": gc.config_hash(gc.default_config()),
+         "fixture_baseline_hash": gc.file_sha256(cli.BASELINE_PATH),
+         "baseline_commit": _head,
+         "libraries": cli.library_versions(),
+         "env_lock_sha256": cli.env_lock_hash(),
+         "runtime": cli.runtime_record(),
+         "suites": {n: {"exit_code": 0, "passed": True,
+                        "sha256": gc.file_sha256(os.path.join(
+                            cli.REPO_ROOT, "tests", s))}
+                    for n, s in (("units", "test_grain_units.py"),
+                                 ("judge", "test_grain_judge.py"))}}
+    r.update(over)
+    return r
+
+
+def _verify(report):
+    rp = os.path.join(_g1dir, "g1_report.json")
+    with open(rp, "w", encoding="utf-8") as f:
+        json.dump(report, f)
+    man = {"core_set_hash": cli.core_set_hash(cli.core_file_set()),
+           "g1_report": {"path": rp, "sha256": gc.file_sha256(rp)}}
+    return cli.verify_g1_report(man, _g1dir)
+
+
+check("v75 synthetic valid G1 report authenticates",
+      _verify(_synth_report()) == [])
+check("v75 G1 report without suites is refused",
+      any("suite" in x for x in _verify(_synth_report(suites={}))))
+_bad = _synth_report()
+_bad["suites"]["units"]["passed"] = False
+_bad["suites"]["units"]["exit_code"] = 1
+check("v75 G1 report with a failed suite is refused",
+      _verify(_bad) != [])
+check("v75 G1 report without baseline_commit is refused",
+      any("baseline_commit" in x
+          for x in _verify(_synth_report(baseline_commit=None))))
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)
