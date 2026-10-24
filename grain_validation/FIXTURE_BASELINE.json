@@ -128,7 +128,7 @@
    },
    "generator_sources": {
     "audit_app/__init__.py": "e26dd416fd0bcc9ac8668102e6bd7563e35cb389ad3d30dd14a9594695930b77",
-    "audit_app/grain_cli.py": "46e652c304008f81f86cacc23e7a3677986bea76c8e5c9ad02e98a97bb9782f0",
+    "audit_app/grain_cli.py": "08b1e15d335a4ae9d4791c56f4e5ff7ed0e8c08e34dfcb95b6409f7b534b83ab",
     "audit_app/grain_core.py": "6f419a8e724acf3df238bbd620653359653cb0ce9ca54d2b0b2c9a35902ad6e3",
     "audit_app/grain_reference.py": "53364ced4bb604221e7b57f8c5cb4e6223ec53ff53418ef65c02268a793db9cb"
    }
@@ -260,7 +260,7 @@
    },
    "generator_sources": {
     "audit_app/__init__.py": "e26dd416fd0bcc9ac8668102e6bd7563e35cb389ad3d30dd14a9594695930b77",
-    "audit_app/grain_cli.py": "46e652c304008f81f86cacc23e7a3677986bea76c8e5c9ad02e98a97bb9782f0",
+    "audit_app/grain_cli.py": "08b1e15d335a4ae9d4791c56f4e5ff7ed0e8c08e34dfcb95b6409f7b534b83ab",
     "audit_app/grain_core.py": "6f419a8e724acf3df238bbd620653359653cb0ce9ca54d2b0b2c9a35902ad6e3",
     "audit_app/grain_reference.py": "53364ced4bb604221e7b57f8c5cb4e6223ec53ff53418ef65c02268a793db9cb"
    }

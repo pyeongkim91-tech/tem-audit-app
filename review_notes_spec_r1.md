@@ -726,3 +726,9 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - 채택: (1) pooled 캘리브레이션 fallback이 부분집합 상태를 놓쳐 거짓 FAIL이 서던 결함 — bound를 성분별 극값까지 확장 (판정표 63: Codex 반례, INCONCLUSIVE calibration_unresolved). (2) 민감도 보고서가 plain aggregate로 하한을 우회 — judged aggregate 공용화 + 단위 테스트. (3) GUI CSV 인증 강화 — 행 중복·값 편집을 summary 입자 목록과의 필드 단위 대조 + labels 재계산 solidity/면적 상한으로 차단. groove 마스크 미저장으로 인한 공동 위조 잔여는 §2.5에 문서화 (검사 목적은 손상·불일치 탐지). (4) 식별자 규율 — 구분자·제어문자·대소문자 전용 충돌을 등록에서 거부 (행 정체성 자체가 "/" 결합이라 _safe_dir만으로는 회복 불가라는 지적이 정확). (5) diagnose에 --attempts-log 추가. (6) 인터페이스 소속 판정에 바인드 검사를 오라클로 추가 (호스트 이름 해석 집합의 누락 보완). (7) 중단점 탐침을 허용 구간 안으로 클리핑.
 - Kiro 채택: 단위 미확정 측정 행 거부 / 등록부 상태 토큰 include·exclude로 한정 (코드 자신의 오류 메시지와도 일치) / 인벤토리 유일성 + axis 인용 필수.
 - 스위트: 판정표 64 · 단위 137 (VM). v73 기준선 재생성 + GUI E2E 재실행 + r71 예정.
+
+## r71 (v73 + 코드 대상) → v74 (2026-10-25)
+- Codex: NOT-READY — MAJOR 7, MINOR 1 (CRITICAL 없음). Kiro: HIGH 2, MEDIUM 2 (+ i18n 재제기 — 기존 처분 유지).
+- 채택: (1) v73 식별자 규율이 §2.9 문서화된 제외 행(빈 panel_id)을 거부하던 자기 회귀 — 역할 분기보다 먼저 검사한 것이 원인, 제외 행 panel 면제 + 유효 패키지 단언 테스트. (2) 식별자 strip 제자리 정규화 + Windows 예약문자 거부 + _safe_dir 전 문자 퍼센트 인코딩. (3) G1 스위트 소스 해시를 보고서에 기록·인증 대조 (평가 코드도 동결 정체성의 일부). (4) --write-baseline은 BASELINE_WRITTEN으로 판정 없이 종료 (이후 G1 절차는 쓰기→커밋→게이트 2단계). (5) diagnose 시도 로그 사전 게이트 (예비 트리 존재 + 접두사 + 추가 가능성; 헬퍼 단위 테스트 3건). (6) finalize manifest 정체성 (registration_commit 필수, core/config 집합 대조, run_kind 화이트리스트). (7) 진단 실패 시 비율 null. Kiro: 인벤토리-등록 대응 강제, area_nm2↔ECD 항등식 대조, 원장 라벨 소속 검사.
+- 처분 보류(구현 단계): Codex 7 (§2.7 클릭 캘리브레이션·ROI 저작 GUI) — 명세는 정확하며 Grain 탭의 저작 워크플로는 i18n과 함께 §3 구현 범위. 주말 보고서에 알려진 구현 부채로 명시.
+- 스위트: 단위 145 (VM). 판정표는 변경 없음 (G1 임베드로 확인).

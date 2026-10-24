@@ -314,6 +314,7 @@ class GrainView(QWidget):
             for r in csv.DictReader(f):
                 rows.append({
                     "grain_label": int(r["grain_label"]),
+                    "area_nm2": float(r["area_nm2"]),
                     "ecd_nm": float(r["ecd_nm"]),
                     "solidity": float(r["solidity"])
                     if r["solidity"] else None,
@@ -356,6 +357,9 @@ class GrainView(QWidget):
                         or bool(g.get("used")) != r["used"] \
                         or abs(float(g.get("ecd_nm")) - r["ecd_nm"]) \
                         > 1e-9 \
+                        or abs(r["area_nm2"] - math.pi
+                               * (r["ecd_nm"] / 2.0) ** 2) \
+                        > 1e-6 * max(1.0, r["area_nm2"]) \
                         or (sol is None) != (r["solidity"] is None) \
                         or (sol is not None
                             and abs(sol - r["solidity"]) > 1e-9) \
@@ -381,6 +385,18 @@ class GrainView(QWidget):
                 self, "stale 감사 원장",
                 "원장에 현재 run_id와 다른 액션이 있습니다. 원장을 "
                 "적용하지 않습니다 (fail-closed).")
+            actions = []
+        def _lbl(a):
+            try:
+                return int(a["grain_label"])
+            except (TypeError, ValueError):
+                return None
+        if any(_lbl(a) not in arr_labels
+               for a in actions if a["run_id"] == summary["run_id"]):
+            QMessageBox.critical(
+                self, "감사 원장 라벨 불일치",
+                "원장에 이 실행에 존재하지 않는 입자 라벨의 액션이 "
+                "있습니다. 원장을 적용하지 않습니다 (fail-closed).")
             actions = []
         excluded = excluded_labels(actions, summary["run_id"])
         self._fill_table(excluded, actions)

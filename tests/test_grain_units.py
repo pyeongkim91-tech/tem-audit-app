@@ -1263,7 +1263,7 @@ check("v72 literal own-interface IP is local, foreign literal is not",
 # output directory names cannot collide across distinct identifiers
 check("v72 row-id directory encoding is collision-free",
       cli._safe_dir("P__X/C/a") != cli._safe_dir("P/X__C/a")
-      and cli._safe_dir("P/X/C") == "P__X__C")
+      and cli._safe_dir("P/X/C") == "P%2FX%2FC")
 
 # the runtime record carries the ABI identity the G1 gate compares
 _rt = cli.runtime_record()
@@ -1363,6 +1363,78 @@ _help = _sp.run([sys.executable, "-m", "audit_app.grain_cli",
                 cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 check("v73 diagnose accepts --attempts-log",
       _help.returncode == 0 and "--attempts-log" in _help.stdout)
+
+# ---------------------------------------------------------------
+# v74 (Codex + Kiro r71 dispositions)
+
+# excluded ledger rows keep their documented blank panel_id (Codex
+# r71-1: the v73 identifier rule fired before the role branch)
+check("v74 excluded rows with blank panel_id raise no identifier problem",
+      not any("identifier" in x or "path separator" in x
+              for x in probs_a))
+
+# a measured row with an empty or Windows-reserved panel_id is refused
+pkg_p = _write_pkg("pkg_panel", [
+    _blank_row(role="primary", series_id="S1", panel_id="a:b",
+               reported_verbatim="500 nm",
+               distribution_evidence="published",
+               sub90_fraction_reported="indeterminate",
+               statistic="mean_ecd", population="border_excluded",
+               aggregation="multi_field_pooled")])
+_rows, _man, probs_p, _ri = cli.load_registration(pkg_p, phase="preliminary")
+check("v74 reserved-character panel_id is refused",
+      any("reserved character" in x for x in probs_p))
+
+# identifiers are canonicalized in place (stripped), like enum fields
+pkg_s = _write_pkg("pkg_strip", [_blank_row(paper_id=" P1 ")])
+_rows_s, _man, probs_s, _ri = cli.load_registration(pkg_s, phase="preliminary")
+check("v74 identifiers are stripped in place",
+      _rows_s and _rows_s[0]["paper_id"] == "P1")
+
+# the directory encoding is portable: only [A-Za-z0-9.%-] survives
+_sd = cli._safe_dir("P/a:b?c d")
+check("v74 safe_dir output is Windows-portable and injective",
+      all(ch.isalnum() or ch in ".%-" for ch in _sd)
+      and _sd == "P%2Fa%3Ab%3Fc%20d")
+
+# an inventory condition with no registration row is a problem (Kiro
+# r71): omission is one role=excluded row, not an inventory note
+pkg_x = _write_pkg("pkg_invx", [_blank_row(condition_id="C1")])
+with open(os.path.join(pkg_x, "condition_inventory.csv"), "w",
+          newline="", encoding="utf-8") as f:
+    w = _csv.writer(f)
+    w.writerow(["paper_id", "condition_id", "axis_label", "axis_quote",
+                "exclusion_reason"])
+    w.writerow(["P1", "C9", "annealing", "quoted axis", "coverage"])
+_rows, _man, probs_x, _ri = cli.load_registration(pkg_x, phase="preliminary")
+check("v74 inventory-only condition is refused",
+      any("no registration row" in x for x in probs_x))
+
+# diagnose's attempt-log gate (Codex r71-5), exercised directly
+repo74 = os.path.join(tmp, "repo74")
+os.makedirs(os.path.join(repo74, "pkg"))
+_sp.run(["git", "init", repo74], capture_output=True)
+_g70(repo74, "config", "user.email", "t@t.t")
+_g70(repo74, "config", "user.name", "t")
+_log74 = os.path.join(repo74, "pkg", "attempts.jsonl")
+with open(_log74, "w", encoding="utf-8") as f:
+    f.write('{"kind": "init"}\n')
+_g70(repo74, "add", "-A")
+_g70(repo74, "commit", "-m", "prelim")
+_C74 = _g70(repo74, "rev-parse", "HEAD")
+check("v74 diagnose log gate accepts committed prefix + appendage",
+      cli._diagnose_log_problem(os.path.join(repo74, "pkg"), repo74,
+                                _C74, _log74) is None)
+with open(_log74, "a", encoding="utf-8") as f:
+    f.write('{"kind": "diagnostic"}\n')
+check("v74 diagnose log gate accepts appended entries",
+      cli._diagnose_log_problem(os.path.join(repo74, "pkg"), repo74,
+                                _C74, _log74) is None)
+with open(_log74, "w", encoding="utf-8") as f:
+    f.write('{"kind": "forged"}\n')
+check("v74 diagnose log gate refuses a rewritten log",
+      cli._diagnose_log_problem(os.path.join(repo74, "pkg"), repo74,
+                                _C74, _log74) is not None)
 
 
 def _reg_pkg(dirname, row_over, manifest_over=None, extra_files=None):

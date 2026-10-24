@@ -983,6 +983,16 @@ def cmd_fixture(args):
             _write_json(doc, BASELINE_PATH)
             print(f"FIXTURE_BASELINE entry for {tag} created at {BASELINE_PATH}",
                   file=sys.stderr)
+            # baseline creation is a deliberate, separate act (spec
+            # 2.6): it ends WITHOUT a gate verdict -- the baseline is
+            # committed first, and a later invocation authenticates
+            # the committed bytes and gates against them (r71)
+            report = {"verdict": "BASELINE_WRITTEN",
+                      "reason": "baseline entry created; commit it, then "
+                                "re-run without --write-baseline to gate"}
+            _write_json(report, os.path.join(out_dir, "g1_report.json"))
+            print(json.dumps(report, ensure_ascii=False))
+            return 0
         elif committed["artifacts"] != artifacts \
                 or committed["generator_sources"] != gen_src \
                 or committed.get("conditions") != conditions_meta \
@@ -994,8 +1004,13 @@ def cmd_fixture(args):
         os.makedirs(os.path.dirname(BASELINE_PATH), exist_ok=True)
         _write_json({"schema": 2, "config_hash": cfg_hash,
                      "platforms": {tag: entry}}, BASELINE_PATH)
-        baseline_hash = gc.file_sha256(BASELINE_PATH)
         print(f"FIXTURE_BASELINE created at {BASELINE_PATH}", file=sys.stderr)
+        report = {"verdict": "BASELINE_WRITTEN",
+                  "reason": "baseline created; commit it, then re-run "
+                            "without --write-baseline to gate"}
+        _write_json(report, os.path.join(out_dir, "g1_report.json"))
+        print(json.dumps(report, ensure_ascii=False))
+        return 0
     else:
         return _invalid("FIXTURE_BASELINE.json is absent; create it deliberately "
                         "with --write-baseline and commit it before gating")
@@ -1058,7 +1073,13 @@ def cmd_fixture(args):
                            capture_output=True, text=True,
                            cwd=REPO_ROOT)
         suites[name] = {"exit_code": r.returncode,
-                        "passed": r.returncode == 0}
+                        "passed": r.returncode == 0,
+                        # the suites are part of the frozen evaluation
+                        # identity (spec 2.6/6): their source bytes are
+                        # recorded so a weakened expectation cannot
+                        # inherit an earlier PASS (r71)
+                        "sha256": gc.file_sha256(
+                            os.path.join(REPO_ROOT, "tests", script))}
     suites_pass = all(s["passed"] for s in suites.values())
     report = {"verdict": "PASS" if (all_pass and suites_pass) else "FAIL",
               "per_image": per_image, "suites": suites,
@@ -1181,20 +1202,29 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
     seen_img, seen_panel = set(), set()
     _seen_ids = {}
     for row in rows:
-        rid = row_id_of(row)
-        # identifier integrity (spec 2.9): components are joined with
+        # identifier discipline (spec 2.9): components are joined with
         # "/" into row identities and mapped to directory names, so a
         # component carrying the separator would merge two distinct
         # tuples into one identity before any later encoding runs;
-        # case-only collisions are refused for the case-insensitive
-        # filesystems section 6 executes on
+        # the grammar also excludes the characters Windows forbids in
+        # file names, and case-only collisions are refused for the
+        # case-insensitive filesystems section 6 executes on.
+        # Identifiers are canonicalized (stripped) in place, like the
+        # enum fields. Excluded ledger rows are exempt for panel_id:
+        # section 2.9 documents the blank panel of an excluded row.
+        _role0 = (row.get("role") or "").strip()
         for _idf in ("paper_id", "condition_id", "panel_id"):
             _idv = (row.get(_idf) or "").strip()
+            row[_idf] = _idv
+            if _idf == "panel_id" and _role0 == "excluded":
+                continue
             if not _idv or _idv in (".", "..") or "/" in _idv \
-                    or "\\" in _idv or any(ord(ch) < 32 for ch in _idv):
+                    or "\\" in _idv \
+                    or any(ch in '<>:"|?*' or ord(ch) < 32
+                           for ch in _idv):
                 problems.append(
                     f"{_idf}={row.get(_idf)!r}: identifier is empty or "
-                    f"contains a path separator / control character "
+                    f"contains a path separator / reserved character "
                     f"(spec 2.9)")
             _fold = (_idf, _idv.casefold())
             if _fold in _seen_ids and _seen_ids[_fold] != _idv:
@@ -1202,6 +1232,7 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
                     f"identifiers {_seen_ids[_fold]!r} and {_idv!r} "
                     f"differ only by case (spec 2.9)")
             _seen_ids[_fold] = _idv
+        rid = row_id_of(row)
         row["role"] = (row["role"] or "").strip()  # canonical token
         if row["role"] not in ("primary", "secondary", "excluded"):
             problems.append(f"{rid}: unknown role {row['role']!r}")
@@ -1564,8 +1595,12 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
                     f"comparisons rest on this record)")
         for item in inv:
             key = (item.get("paper_id"), item.get("condition_id"))
-            if key not in registered and not item.get("exclusion_reason"):
-                problems.append(f"inventory condition {key} neither registered nor excluded")
+            if key not in registered:
+                problems.append(
+                    f"inventory condition {key} has no registration row "
+                    f"-- an omitted condition is represented by exactly "
+                    f"one role=excluded registration row (spec 2.9/4.1), "
+                    f"not by an inventory note alone")
         for key in sorted(registered):
             if key not in inv_keys:
                 problems.append(f"registered condition {key} is missing "
@@ -1638,6 +1673,17 @@ def verify_g1_report(manifest, pkg_dir):
     # that keeps package versions must not inherit G1 eligibility
     # (hostname is deliberately not compared: a platform's report is
     # shared across that platform's machines)
+    for _sname, _srec in (report.get("suites") or {}).items():
+        _script = {"units": "test_grain_units.py",
+                   "judge": "test_grain_judge.py"}.get(_sname)
+        if _script is None:
+            continue
+        _sp = os.path.join(REPO_ROOT, "tests", _script)
+        if not os.path.isfile(_sp) \
+                or _srec.get("sha256") != gc.file_sha256(_sp):
+            problems.append(f"G1 report suite {_sname} source differs "
+                            f"from the running suite (spec 2.6/6: G1 "
+                            f"must be rerun)")
     rep_rt = report.get("runtime") or {}
     cur_rt = runtime_record()
     for field in ("implementation", "python", "soabi", "abiflags"):
@@ -1765,6 +1811,13 @@ def run_diagnostics(rows, pkg_dir, cfg_diag):
     for (paper, cond), acc in per_condition.items():
         band_ratio = (acc["band"] / acc["retained"]) if acc["retained"] else None
         area_ratio = (acc["subgate_area"] / acc["total_area"]) if acc["total_area"] else None
+        if acc["failed_reasons"]:
+            # spec 4.1: when any panel's diagnostic fails, the
+            # CONDITION's two observed ratios are recorded as null --
+            # partial-panel ratios must not survive as if they were
+            # the condition's values (the judge caps the condition on
+            # the failure either way) (r71)
+            band_ratio = area_ratio = None
         cap = (band_ratio is not None and band_ratio > 0.10) or \
               (area_ratio is not None and area_ratio > 0.10)
         out[f"{paper}/{cond}"] = {"band_ratio": band_ratio, "subgate_area_ratio": area_ratio,
@@ -1820,18 +1873,61 @@ def cmd_diagnose(args):
                               "problems": ["--config does not match the frozen "
                                             "diagnostic config"]}, ensure_ascii=False))
             return 1
+    # the attempt log is a precondition, not a postscript (spec
+    # 4.2): it must exist in the preliminary commit's tree, the
+    # on-disk log must start with those committed bytes, and it must
+    # be appendable -- a diagnostic whose attempt cannot be recorded
+    # does not run at all (r71)
+    log_path = attempts_log_path(args, pkg)
+    lp = _diagnose_log_problem(pkg, repo, prelim_commit, log_path)
+    if lp is None:
+        try:
+            with open(log_path, "a", encoding="utf-8"):
+                pass
+        except OSError:
+            lp = "attempt log is not appendable (spec 4.2)"
+    if lp is not None:
+        print(json.dumps({"diagnose": "refused", "problems": [lp]},
+                         ensure_ascii=False))
+        return 1
     diag, row_labels = run_diagnostics(rows, pkg, _diagnostic_config())
     _diag_out = getattr(args, "out", None) or os.path.join(pkg, "diagnostics.json")
     _write_json({"diagnostics": diag, "row_labels": row_labels,
                  "core_set_hash": core_set_hash(core_file_set()),
                  "diagnostic_config_hash": config_set_hashes()["diagnostic"]},
                 _diag_out)
-    append_attempt(attempts_log_path(args, pkg),
+    append_attempt(log_path,
                    {"kind": "diagnostic",
                     "preliminary_commit": manifest.get("preliminary_commit"),
                     "diagnostics_sha256": gc.file_sha256(_diag_out)})
     print(json.dumps({"diagnose": "ok", "conditions": diag}, ensure_ascii=False))
     return 0
+
+
+def _diagnose_log_problem(pkg, repo, prelim_commit, log_path):
+    """Spec 4.2 gate for diagnose: the selected attempt log must be
+    committed in the preliminary registration's tree and the on-disk
+    log must begin with exactly those bytes (prefix rule)."""
+    if not prelim_commit:
+        return "no preliminary commit to bind the attempt log"
+    rel = _repo_rel(log_path, repo)
+    if rel.startswith(".."):
+        return ("attempt log lies outside the registration repo; its "
+                "committed bytes cannot be verified (spec 4.2)")
+    r = subprocess.run(["git", "-C", repo, "show",
+                        f"{prelim_commit}:{rel}"], capture_output=True)
+    if r.returncode != 0:
+        return ("attempt log does not exist in the preliminary "
+                "commit's tree (spec 4.2: no committed log, no "
+                "confirmatory diagnose)")
+    if not os.path.isfile(log_path):
+        return "attempt log file is missing on disk (spec 4.2)"
+    with open(log_path, "rb") as f:
+        disk = f.read()
+    if not disk.startswith(r.stdout):
+        return ("on-disk attempt log does not start with the bytes "
+                "committed in the preliminary registration (spec 4.2)")
+    return None
 
 
 def _repo_root(pkg):
@@ -1859,11 +1955,19 @@ def _deviation_code(err):
 
 
 def _safe_dir(rid):
-    """Collision-free directory component for a row id (spec 2.9):
-    percent-escape %, _ and / so distinct identifiers never map to
-    the same output directory."""
-    return (rid.replace("%", "%25").replace("_", "%5F")
-               .replace("/", "__"))
+    """Collision-free, portable directory component for a row id
+    (spec 2.9): percent-encode (UTF-8 bytes) every character outside
+    [A-Za-z0-9.-], so distinct identifiers never map to the same
+    output directory on any filesystem the batch runs on, Windows
+    included (r70 escaped only %, _ and /; r71 completes the set)."""
+    out = []
+    for ch in rid:
+        if ch.isascii() and (ch.isalnum() or ch in ".-"):
+            out.append(ch)
+        else:
+            for b in ch.encode("utf-8"):
+                out.append(f"%{b:02X}")
+    return "".join(out)
 
 
 def _run_variants(row, pkg_dir, out_root):
@@ -3416,9 +3520,18 @@ def cmd_finalize(args):
     if not reg_commit:
         refusals.append("registration attestation does not name a "
                         "registration_commit")
-    elif results.get("registration_commit") not in (None, reg_commit):
-        refusals.append("results manifest names a different registration "
-                        "commit than the registration attestation")
+    elif results.get("registration_commit") != reg_commit:
+        refusals.append("results manifest does not name the registration "
+                        "commit of the registration attestation (spec 2.9)")
+    # manifest-level identity (spec 2.9): the results package must
+    # carry the registration's core set and config set -- per-entry
+    # checks below cannot see a manifest that disowns them wholesale
+    if results.get("core_set_hash") != manifest.get("core_set_hash"):
+        refusals.append("results manifest core set differs from the "
+                        "registration (spec 2.9)")
+    if results.get("config_set") != manifest.get("config_set"):
+        refusals.append("results manifest config set differs from the "
+                        "registration (spec 2.9)")
     repo = _repo_root(pkg)
     results_repo = _repo_root(results_dir)
     head = subprocess.run(["git", "-C", results_repo, "rev-parse", "HEAD"],
@@ -3536,6 +3649,10 @@ def cmd_finalize(args):
     for e in entries:
         if e["row_id"] not in live_ids:
             refusals.append(f"results entry for unregistered row {e['row_id']}")
+        if e["run_kind"] not in RUN_KINDS:
+            refusals.append(f"results entry with unknown run_kind "
+                            f"{e['run_kind']!r} (spec 2.9: the entry set "
+                            f"is exactly the required executions)")
     # recorded protocol deviations (spec 4.3 stage C): a deviated row has
     # no run entries; finalize re-derives the deviation below before it
     # may reach the judge
