@@ -1609,8 +1609,16 @@ def _verify(report):
     return cli.verify_g1_report(man, _g1dir)
 
 
-check("v75 synthetic valid G1 report authenticates",
-      _verify(_synth_report()) == [])
+if _head:
+    check("v75 synthetic valid G1 report authenticates",
+          _verify(_synth_report()) == [])
+else:
+    # a non-repo working copy cannot bind a baseline commit; every
+    # OTHER authentication layer must still pass cleanly
+    _probs = _verify(_synth_report(baseline_commit=None))
+    check("v75 synthetic valid G1 report authenticates "
+          "(non-repo copy: only the commit binding unmet)",
+          _probs and all("baseline_commit" in x for x in _probs))
 check("v75 G1 report without suites is refused",
       any("suite" in x for x in _verify(_synth_report(suites={}))))
 _bad = _synth_report()
