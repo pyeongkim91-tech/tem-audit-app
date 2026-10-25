@@ -139,6 +139,18 @@ check("stage C code", conds["P1/C1"]["status"] == "INCONCLUSIVE"
       and "eligibility_deviation" in conds["P1/C1"]["codes"], str(conds["P1/C1"]))
 check("stage C partner untouched", conds["P1/C2"]["status"] == "PASS", str(conds["P1/C2"]))
 
+# 9b - stage C with a SET of deviation codes (r80): rows of one
+# condition may deviate for different reasons; the condition ends
+# INCONCLUSIVE carrying every code, the batch is not invalidated
+conds, _ = judge(rows9, prim9, deviations={
+    ("P1", "C1"): {"roi_changed", "calibration_changed"}})
+check("stage C code set", conds["P1/C1"]["status"] == "INCONCLUSIVE"
+      and "roi_changed" in conds["P1/C1"]["codes"]
+      and "calibration_changed" in conds["P1/C1"]["codes"],
+      str(conds["P1/C1"]))
+check("stage C code set partner untouched",
+      conds["P1/C2"]["status"] == "PASS", str(conds["P1/C2"]))
+
 # 10 — trend reversal fails BOTH endpoints
 prim10 = {row_id_of(ra): ecd_summary(650.0), row_id_of(rb): ecd_summary(350.0)}
 conds, _ = judge(rows9, prim10)

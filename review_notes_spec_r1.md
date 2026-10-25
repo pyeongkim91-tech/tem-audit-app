@@ -795,3 +795,14 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - VM commit d4ca16b, 맥미니 impl repo commit 5dd088c. 양 플랫폼 PASS 12/12, 스위트 종료 코드 0/0, 스위트 해시 양 플랫폼 동일. GUI E2E·overlay 프로브도 v82 코드로 PASS (평균 채널 차이 112.38).
 - 단위 스위트 175 PASS — 잔여 FAIL은 기준선 재생성으로 해소되는 전이성 1건 (v75 합성 G1 인증)뿐이며 동결 트리에서는 해소됨.
 - r80 (Codex Sol + Kiro)을 v82 대상으로 dispatch한다.
+
+## r80 (v82 대상) → v83 (2026-10-25)
+- Codex: NOT-READY — CRITICAL 0, MAJOR 4, MINOR 1 (판정 스위트 75건 자체 실행 통과). Kiro: HIGH 2, MEDIUM 1.
+- MAJOR 1 (Codex; Kiro HIGH 2와 부분 중복): GUI 인증이 손상된 수치를 받아들였다 — ① NaN은 모든 공차 비교를 무력화한다 (abs(nan−x) > tol = False), ② ECD 블록 N: null 통과 (v82 블록 대조의 조건부 비교), ③ summary grain_label 자체를 CSV와 대조하지 않았다. 처분: CSV·summary 측정 필드의 유한성 전면 강제, grain_label 대조 추가, N 필수 + 기록 통계 유한성. 미니 탬퍼 프로브 9/9로 검증 (아래).
+- MAJOR 2 (Codex): 인증된 실행이 인증되지 않은 ROI 크롭과 절편값을 표시했다 — rect는 run_id가 묶는 ROI 문서와 대조된 적이 없고 L̄는 표시 전용이었다. 처분: 작성자가 summary에 roi given_path를 기록하고, 불러오기는 문서 해시 확인 후 rect를 재도출해 일치할 때만 크롭에 사용 (불가 시 라벨 단독); 절편 블록은 인증된 labels·스케일에서 intercept_lbar로 재계산 대조; groove 면적 분율도 인증 마스크 평균과 대조 (Kiro MEDIUM과 합류).
+- MAJOR 3 (Codex): 계보 승계가 이전 계보 산출물을 현재 패키지·로그의 상대 경로로 찾아, 규격대로 계보별 파일명을 쓰면 승계가 성립하지 않았다. 처분: 내용 기준 탐색 — 이전 등록 커밋에서 (preliminary, attempts 해시) 쌍이 유일하게 정해지는 manifest를, 이전 종결 커밋에서 바인딩 해시와 일치하는 .jsonl을 찾는다. 단위 테스트 (경로·파일명을 바꾼 계보) 추가.
+- MAJOR 4 (Codex): 같은 조건의 행들이 서로 다른 편차 코드를 내면 배치 전체가 DEVELOPMENT로 무효화됐다 (§4.4 "행이 흔들리면 그 조건만 무효" 위반). 처분: 조건의 편차는 코드 집합 — finalize의 두 재유도 경로와 findings 병합, 판정기의 단계 C가 집합을 다룬다. 정확히 같은 (조건, 기준) 소견의 중복만 문제로 남겼다. v58 테스트 2건은 바뀐 계약으로 갱신.
+- MINOR (Codex): 플랫폼 기준선 항목이 손상되면 KeyError 추적이 났다. 처분: 구조 검증 후 INVALID 판정.
+- Kiro HIGH 1 (기준선 경로): **기각** — BASELINE_PATH는 grain_validation/FIXTURE_BASELINE.json을 가리키고 실제 repo에 그 위치에 있으며 G1 v82가 양 플랫폼에서 그 경로로 통과했다. 패킷의 평면 배치가 만든 착시.
+- 자체 발견 (탬퍼 프로브 실행 중): load_run 안의 지역 `import math`가 모듈 수준 import를 가려, 내 V1 유한성 검사가 그 import보다 앞에서 실행되며 NameError를 냈다 — 지역 import를 제거해 처분. 프로브가 없었다면 GUI 불러오기 전체가 죽은 채로 동결될 뻔했다.
+- 검증: 단위 179 PASS (전이성 1건 제외), 판정 76건 (케이스 9b 추가), 미니 탬퍼 프로브 9/9 (control·CSV NaN·summary NaN·label 9999·N null·분율 편집·L̄ 편집·rect 이동 거부, ROI 문서 부재 시 라벨 단독 강등), GUI E2E·overlay 프로브 재통과.

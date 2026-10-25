@@ -152,6 +152,7 @@ class GrainView(QWidget):
         self.summary: dict | None = None
         self.grain_rows: list[dict] = []
         self.run_dir: str = ""
+        self._rect_ok: bool = False
         self._build_ui()
 
     # ------------------------------------------------------------ UI --
@@ -385,6 +386,15 @@ class GrainView(QWidget):
                     "used": r["used"] == "True",
                     "flags": parse_flags(r["risk_flags"]),
                 })
+        if any(not math.isfinite(r["area_nm2"])
+               or not math.isfinite(r["ecd_nm"])
+               or (r["solidity"] is not None
+                   and not math.isfinite(r["solidity"])) for r in rows):
+            QMessageBox.critical(
+                self, "grains.csv 불일치",
+                "grains.csv에 유한하지 않은 측정값이 있습니다. 이 실행은 "
+                "신뢰할 수 없어 불러오지 않습니다.")
+            return
         # the audit rows must agree with the run's own authenticated
         # records (spec 2.5): grains.csv is compared field by field
         # with the summary's grain list (ascending label order), and
@@ -397,7 +407,6 @@ class GrainView(QWidget):
         bad = not isinstance(sg, list) or len(sg) != len(rows) \
             or arr_labels != set(range(1, len(sg) + 1))
         if not bad:
-            import math
             from skimage import measure as _measure
             border_labels = {int(v) for v in np.unique(np.concatenate([
                 labels_arr[0, :], labels_arr[-1, :],
@@ -406,6 +415,11 @@ class GrainView(QWidget):
                      for p in _measure.regionprops(labels_arr)}
             nm = float((summary.get("calibration") or {})
                        .get("nm_per_px") or 0.0)
+            def _finite_num(v):
+                try:
+                    return math.isfinite(float(v))
+                except (TypeError, ValueError):
+                    return False
             for i, (r, g) in enumerate(zip(
                     sorted(rows, key=lambda x: x["grain_label"]), sg)):
                 pr = props.get(r["grain_label"])
@@ -413,6 +427,9 @@ class GrainView(QWidget):
                 if pr is not None and pr.solidity == pr.solidity:
                     sol = float(pr.solidity)
                 if r["grain_label"] != i + 1 or pr is None \
+                        or g.get("grain_label") != r["grain_label"] \
+                        or not _finite_num(g.get("ecd_nm")) \
+                        or not _finite_num(g.get("area_nm2")) \
                         or r["touches_border"] != (
                             r["grain_label"] in border_labels) \
                         or bool(g.get("touches_border")) \
@@ -500,20 +517,28 @@ class GrainView(QWidget):
                     [r["ecd_nm"] for r in _pop]),
                 "border_included": _expected_block(
                     [r["ecd_nm"] for r in rows if r["used"]])}
+        def _is_finite(v):
+            try:
+                return math.isfinite(float(v))
+            except (TypeError, ValueError):
+                return False
         _blocks_ok = True
         for _name, _exp in _exp_blocks.items():
             _got = (summary.get("ecd", {}).get(_name) or {})
-            if _got.get("status") != _exp["status"] or (
-                    _got.get("N") is not None
-                    and int(_got["N"]) != _exp["N"]):
+            try:
+                _gn = int(_got.get("N"))
+            except (TypeError, ValueError):
+                _gn = None
+            if _got.get("status") != _exp["status"] or _gn != _exp["N"]:
                 _blocks_ok = False
                 break
             for _f in ("mean", "median", "sd"):
                 _gv, _ev = _got.get(_f), _exp[_f]
                 if (_gv is None) != (_ev is None) or (
-                        _gv is not None and abs(
-                            float(_gv) - _ev)
-                        > 1e-9 * max(1.0, abs(_ev))):
+                        _gv is not None and (
+                            not _is_finite(_gv) or abs(
+                                float(_gv) - _ev)
+                            > 1e-9 * max(1.0, abs(_ev)))):
                     _blocks_ok = False
                     break
             if not _blocks_ok:
@@ -525,6 +550,92 @@ class GrainView(QWidget):
                 "계산한 값과 다릅니다. 이 실행은 신뢰할 수 없어 "
                 "불러오지 않습니다.")
             return
+        # the remaining displayed quantities are recomputed from
+        # the authenticated artifacts too (spec 2.5, v83): the
+        # groove area fraction is the authenticated mask's mean, and
+        # the intercept block is recomputed from the authenticated
+        # labels at the authenticated scale -- a terminated run
+        # records the core's fixed empty intercept shape instead
+        _frac = summary.get("groove_area_fraction")
+        if not _is_finite(_frac) or abs(
+                float(_frac) - float(groove_arr.mean())) > 1e-9:
+            QMessageBox.critical(
+                self, "groove 면적 분율 불일치",
+                "summary의 groove 면적 분율이 인증된 groove mask에서 "
+                "다시 계산한 값과 다릅니다. 이 실행은 신뢰할 수 없어 "
+                "불러오지 않습니다.")
+            return
+        _got_lbar = summary.get("lbar") or {}
+        if summary.get("status") == "no_grains_detected":
+            _lbar_ok = (
+                _got_lbar.get("status") == "insufficient_intercepts"
+                and _got_lbar.get("lbar_nm") is None
+                and _got_lbar.get("segment_total") == 0
+                and _got_lbar.get("line_count") == 0
+                and _got_lbar.get("line_length_total") == 0.0)
+        else:
+            _exp_lbar = gc.intercept_lbar(labels_arr, _nmpp)
+            _lbar_ok = (
+                _got_lbar.get("status") == _exp_lbar["status"]
+                and _got_lbar.get("segment_total")
+                == _exp_lbar["segment_total"]
+                and _got_lbar.get("line_count")
+                == _exp_lbar["line_count"])
+            if _lbar_ok:
+                for _f in ("lbar_nm", "line_length_total"):
+                    _gv2, _ev2 = _got_lbar.get(_f), _exp_lbar[_f]
+                    if (_gv2 is None) != (_ev2 is None) or (
+                            _gv2 is not None and (
+                                not _is_finite(_gv2) or abs(
+                                    float(_gv2) - _ev2)
+                                > 1e-9 * max(1.0, abs(_ev2)))):
+                        _lbar_ok = False
+                        break
+        if not _lbar_ok:
+            QMessageBox.critical(
+                self, "절편 블록 불일치",
+                "summary의 절편(L̄) 블록이 인증된 labels에서 다시 계산한 "
+                "값과 다릅니다. 이 실행은 신뢰할 수 없어 불러오지 "
+                "않습니다.")
+            return
+        # the ROI rectangle that frames the montage is authenticated
+        # against the ROI document the run_id binds (spec 2.5, v83):
+        # when the document is present and hashes to the recorded
+        # value, the rectangle must re-derive from it exactly -- a
+        # shifted rectangle would place the labels over the wrong
+        # source pixels. When the document cannot be authenticated
+        # the montage falls back to labels-only (the render checks
+        # this flag), like an unauthenticated source image (r76)
+        self._rect_ok = False
+        _roi_rec = summary.get("roi") or {}
+        _roi_gp = _roi_rec.get("given_path")
+        if _roi_gp and os.path.isfile(_roi_gp) and gc.file_sha256(
+                _roi_gp) == _roi_rec.get("file_sha256"):
+            try:
+                with open(_roi_gp, encoding="utf-8") as _rf:
+                    _roi_doc = json.load(_rf)
+                _wh = summary.get("image") or {}
+                _rects = []
+                for _prim in (True, False):
+                    try:
+                        _rects.append(gc.validate_roi_input(
+                            _roi_doc, int(_wh["width"]),
+                            int(_wh["height"]), primary=_prim)[0])
+                    except Exception:
+                        pass
+                if [int(v) for v in (
+                        _roi_rec.get("rect") or [])] in [
+                        [int(v) for v in _r] for _r in _rects]:
+                    self._rect_ok = True
+                else:
+                    QMessageBox.critical(
+                        self, "ROI 직사각형 불일치",
+                        "summary의 ROI 직사각형이 인증된 ROI 문서에서 "
+                        "도출되는 값과 다릅니다. 이 실행은 신뢰할 수 "
+                        "없어 불러오지 않습니다.")
+                    return
+            except Exception:
+                self._rect_ok = False
         # the flags' reference median is the recomputed one (the
         # writer's rule: a block that reports no median produced no
         # ECD flags either)
@@ -671,7 +782,8 @@ class GrainView(QWidget):
                                 # labels-only fallback applies (r76)
             if src:
                 gray = _gc.load_image_gray(src)
-                rect = (self.summary.get("roi") or {}).get("rect")
+                rect = (self.summary.get("roi") or {}).get("rect") \
+                    if getattr(self, "_rect_ok", False) else None
                 _usable = False
                 if rect and len(rect) == 4:
                     x0, y0, x1, y1 = (int(v) for v in rect)

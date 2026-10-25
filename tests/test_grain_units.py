@@ -423,7 +423,7 @@ _fsha = gc.file_sha256(_fpath2)
 _probs, _devs = cli.findings_problems(
     _fdir, {"findings_sha256": _fsha}, _fentries, {})
 check("v58 findings_problems accepts a bound finding",
-      _probs == [] and _devs == {("P1", "C1"): "eligibility_deviation"})
+      _probs == [] and _devs == {("P1", "C1"): {"eligibility_deviation"}})
 _probs, _devs = cli.findings_problems(
     _fdir, {"findings_sha256": "0" * 64}, _fentries, {})
 check("v58 findings_problems refuses a hash mismatch",
@@ -442,9 +442,9 @@ with open(_fpath2, "w", encoding="utf-8") as f:
                              "detail": "deadbeef"}]}, f)
 _probs, _devs = cli.findings_problems(
     _fdir, {"findings_sha256": gc.file_sha256(_fpath2)}, _fentries,
-    {("P1", "C1"): "roi_changed"})
-check("v58 findings_problems refuses a conflict with an execution deviation",
-      len(_probs) == 1 and _devs == {})
+    {("P1", "C1"): {"roi_changed"}})
+check("v83 findings overlap an execution deviation without conflict (r80)",
+      _probs == [] and _devs == {("P1", "C1"): {"eligibility_deviation"}})
 
 # --- v60/v63 lineage terminal exemption (verdict chain) -----------------
 _repo60 = os.path.join(tmp, "repo60")
@@ -1884,6 +1884,127 @@ rc = subprocess.run([sys.executable, "-m", "audit_app.grain_cli",
 check("v82 truncated PNG exits 1 with image_load_failed",
       rc.returncode == 1 and "image_load_failed" in rc.stdout
       and "Traceback" not in rc.stderr)
+
+# --- v83 (r80): lineage locations are content-addressed ---------------
+# the predecessor package and log live at DIFFERENT paths than the
+# successor's (spec 4.2: a separate log file per lineage); the chain
+# must still verify -- predecessor artifacts are located by content
+_repo62 = os.path.join(tmp, "repo62")
+_bare62 = os.path.join(tmp, "bare62.git")
+os.makedirs(_repo62)
+_sp.run(["git", "init", "--bare", "-q", _bare62], check=True,
+        capture_output=True)
+def _g62(*a):
+    _sp.run(["git", "-C", _repo62, *a], check=True, env=_env57,
+            capture_output=True)
+_g62("init", "-q")
+_g62("remote", "add", "origin", _bare62)
+_pkg62a = os.path.join(_repo62, "batch1", "pkg")
+os.makedirs(_pkg62a)
+_diag62a = os.path.join(_pkg62a, "diagnostics.json")
+with open(_diag62a, "w", encoding="utf-8") as f:
+    f.write("{}")
+_g62("add", ".")
+_g62("commit", "-qm", "preliminary-1")
+_A62 = _sp.run(["git", "-C", _repo62, "rev-parse", "HEAD"],
+               capture_output=True, text=True, env=_env57).stdout.strip()
+_log62a = os.path.join(_repo62, "batch1", "attempts_B1.jsonl")
+cli.append_attempt(_log62a, {"kind": "lineage", "previous_batch": "",
+                             "previous_results_commit": ""})
+cli.append_attempt(_log62a, {"kind": "diagnostic",
+                             "preliminary_commit": _A62,
+                             "diagnostics_sha256": gc.file_sha256(_diag62a)})
+with open(os.path.join(_pkg62a, "manifest.json"), "w",
+          encoding="utf-8") as f:
+    json.dump({"preliminary_commit": _A62,
+               "attempts_log_sha256": gc.file_sha256(_log62a)}, f)
+_g62("add", ".")
+_g62("commit", "-qm", "registration closing-1")
+_B62 = _sp.run(["git", "-C", _repo62, "rev-parse", "HEAD"],
+               capture_output=True, text=True, env=_env57).stdout.strip()
+os.makedirs(os.path.join(_repo62, "results"))
+with open(os.path.join(_repo62, "results", "results_manifest.json"),
+          "w", encoding="utf-8") as f:
+    json.dump({"registration_commit": _B62}, f)
+_g62("add", ".")
+_g62("commit", "-qm", "results-1")
+_R62 = _sp.run(["git", "-C", _repo62, "rev-parse", "HEAD"],
+               capture_output=True, text=True, env=_env57).stdout.strip()
+os.makedirs(os.path.join(_repo62, "verdicts"))
+with open(os.path.join(_repo62, "verdicts", _R62 + ".json"),
+          "w", encoding="utf-8") as f:
+    json.dump({"registration_commit": _B62, "results_commit": _R62,
+               "verdict": "PASS"}, f)
+_g62("add", ".")
+_g62("commit", "-qm", "verdict-1")
+_V62 = _sp.run(["git", "-C", _repo62, "rev-parse", "HEAD"],
+               capture_output=True, text=True, env=_env57).stdout.strip()
+_pkg62b = os.path.join(_repo62, "batch2", "pkg2")
+os.makedirs(_pkg62b)
+_diag62b = os.path.join(_pkg62b, "diagnostics.json")
+with open(_diag62b, "w", encoding="utf-8") as f:
+    f.write("{}")
+with open(os.path.join(_pkg62b, "notes.txt"), "w", encoding="utf-8") as f:
+    f.write("successor")
+_g62("add", ".")
+_g62("commit", "-qm", "preliminary-2")
+_C62 = _sp.run(["git", "-C", _repo62, "rev-parse", "HEAD"],
+               capture_output=True, text=True, env=_env57).stdout.strip()
+_g62("push", "-q", "origin", "HEAD:refs/heads/main")
+_log62b = os.path.join(_repo62, "attempts_B2.jsonl")
+with open(_log62a, "rb") as f:
+    _b62 = f.read()
+with open(_log62b, "wb") as f:
+    f.write(_b62)
+cli.append_attempt(_log62b, {"kind": "lineage", "previous_batch": _V62,
+                             "previous_results_commit": _R62})
+cli.append_attempt(_log62b, {"kind": "diagnostic",
+                             "preliminary_commit": _C62,
+                             "diagnostics_sha256": gc.file_sha256(_diag62b)})
+_man62 = {"attempts_log_sha256": gc.file_sha256(_log62b),
+          "preliminary_commit": _C62}
+check("v83 renamed lineage paths still verify (content-addressed)",
+      cli.attempts_log_problem(_log62b, _man62, _pkg62b, _repo62) is None)
+
+# --- v83 (r80): findings merge as code sets ----------------------------
+_fdir83 = os.path.join(tmp, "find83")
+os.makedirs(_fdir83)
+_entries83 = [{"row_id": "P1/C1/panel", "run_kind": "primary",
+               "labels_sha256": "LH"}]
+def _find83(findings):
+    _fp = os.path.join(_fdir83, "eligibility_findings.json")
+    with open(_fp, "w", encoding="utf-8") as f:
+        json.dump({"findings": findings}, f)
+    _res = {"findings_sha256": gc.file_sha256(_fp)}
+    return cli.findings_problems(_fdir83, _res, _entries83, {})
+_f1 = {"paper_id": "P1", "condition_id": "C1",
+       "criterion": "grooves_continuous", "note": "n", "detail": "LH"}
+_f2 = dict(_f1, criterion="full_coverage")
+_probs83, _devs83 = _find83([_f1, _f2])
+check("v83 both eligibility criteria merge into one code set",
+      _probs83 == [] and _devs83 == {("P1", "C1"): {"eligibility_deviation"}})
+_probs83, _devs83 = _find83([_f1, dict(_f1)])
+check("v83 exact duplicate finding is a problem",
+      any("duplicate" in p for p in _probs83))
+
+# --- v83 (r80): malformed baseline entry is INVALID, not a crash ------
+_fix_out83 = os.path.join(tmp, "fixw83")
+_fix_base83 = os.path.join(tmp, "fixbase83.json")
+_ns83w = _types.SimpleNamespace(out=_fix_out83, write_baseline=True,
+                                baseline_path=_fix_base83, config=None)
+cli.cmd_fixture(_ns83w)
+_bdoc83 = json.load(open(_fix_base83))
+_tag83 = next(iter(_bdoc83["platforms"]))
+_bdoc83["platforms"][_tag83] = "garbage"
+with open(_fix_base83, "w", encoding="utf-8") as f:
+    json.dump(_bdoc83, f)
+_ns83g = _types.SimpleNamespace(out=_fix_out83, write_baseline=False,
+                                baseline_path=_fix_base83, config=None)
+_rc83 = cli.cmd_fixture(_ns83g)
+_rep83 = json.load(open(os.path.join(_fix_out83, "g1_report.json")))
+check("v83 malformed baseline entry yields INVALID, not a traceback",
+      _rc83 == 1 and _rep83["verdict"] == "INVALID")
+
 
 print()
 if FAILED:

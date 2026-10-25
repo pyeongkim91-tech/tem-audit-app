@@ -535,8 +535,6 @@ def attempts_log_problem(log_path, manifest, pkg, repo):
     if repo and prev_batches:
         root_r = _git(repo, "rev-parse", "--show-toplevel", check=False)
         if root_r.returncode == 0:
-            rel = _repo_rel(os.path.join(pkg, "manifest.json"),
-                            root_r.stdout.strip())
             for pb, rc in lineage_pairs:
                 info = {"prelim": None, "hash": None, "terminal": False}
                 if rc:
@@ -553,22 +551,49 @@ def attempts_log_problem(log_path, manifest, pkg, repo):
                                 "PASS", "FAIL", "INCONCLUSIVE")
                             reg = vdoc.get("registration_commit")
                             if isinstance(reg, str) and reg:
-                                r2 = subprocess.run(
-                                    ["git", "-C", repo, "show",
-                                     f"{reg}:{rel}"], capture_output=True)
-                                if r2.returncode == 0:
-                                    try:
-                                        mdoc = json.loads(
-                                            r2.stdout.decode("utf-8"))
-                                    except (ValueError, UnicodeDecodeError):
-                                        mdoc = None
-                                    if isinstance(mdoc, dict):
-                                        pc = mdoc.get("preliminary_commit")
-                                        if isinstance(pc, str) and pc:
-                                            info["prelim"] = pc
-                                        hh = mdoc.get("attempts_log_sha256")
-                                        if isinstance(hh, str) and hh:
-                                            info["hash"] = hh
+                                # the predecessor package may live at
+                                # a different path than the current one
+                                # (r80): locate its manifest by content
+                                # -- exactly one distinct (preliminary,
+                                # attempts hash) pair among the commit's
+                                # manifest.json files binds the chain;
+                                # zero or several stay unbound (refused)
+                                _pairs = set()
+                                _lt = subprocess.run(
+                                    ["git", "-C", repo, "ls-tree", "-r",
+                                     "--name-only", reg],
+                                    capture_output=True)
+                                if _lt.returncode == 0:
+                                    for _cand in _lt.stdout.decode(
+                                            "utf-8", "replace").splitlines():
+                                        if not (_cand == "manifest.json"
+                                                or _cand.endswith(
+                                                    "/manifest.json")):
+                                            continue
+                                        r2 = subprocess.run(
+                                            ["git", "-C", repo, "show",
+                                             f"{reg}:{_cand}"],
+                                            capture_output=True)
+                                        if r2.returncode != 0:
+                                            continue
+                                        try:
+                                            mdoc = json.loads(
+                                                r2.stdout.decode("utf-8"))
+                                        except (ValueError,
+                                                UnicodeDecodeError):
+                                            continue
+                                        if isinstance(mdoc, dict):
+                                            pc = mdoc.get(
+                                                "preliminary_commit")
+                                            hh = mdoc.get(
+                                                "attempts_log_sha256")
+                                            if isinstance(pc, str) and pc \
+                                                    and isinstance(hh, str) \
+                                                    and hh:
+                                                _pairs.add((pc, hh))
+                                if len(_pairs) == 1:
+                                    info["prelim"], info["hash"] = \
+                                        next(iter(_pairs))
                 resolved[pb] = info
     exempt = {i["prelim"] for i in resolved.values()
               if i["terminal"] and i["prelim"]}
@@ -583,7 +608,6 @@ def attempts_log_problem(log_path, manifest, pkg, repo):
     if repo and prev_batches:
         root_r = _git(repo, "rev-parse", "--show-toplevel", check=False)
         if root_r.returncode == 0:
-            log_rel = _repo_rel(log_path, root_r.stdout.strip())
             try:
                 with open(log_path, "rb") as f:
                     disk_bytes = f.read()
@@ -595,17 +619,32 @@ def attempts_log_problem(log_path, manifest, pkg, repo):
                     return ("lineage inheritance is not established: the "
                             "predecessor verdict chain binds no attempts "
                             "log hash")
-                r = subprocess.run(["git", "-C", repo, "show",
-                                    f"{pb}:{log_rel}"], capture_output=True)
-                if r.returncode != 0:
+                # each lineage keeps its OWN log file (spec 4.2),
+                # so the predecessor's log is found by content: the
+                # .jsonl file at the terminal commit whose bytes hash
+                # to the value its registration manifest bound (r80)
+                _pred = None
+                _lt = subprocess.run(
+                    ["git", "-C", repo, "ls-tree", "-r", "--name-only", pb],
+                    capture_output=True)
+                if _lt.returncode == 0:
+                    for _cand in _lt.stdout.decode(
+                            "utf-8", "replace").splitlines():
+                        if not _cand.endswith(".jsonl"):
+                            continue
+                        r = subprocess.run(
+                            ["git", "-C", repo, "show", f"{pb}:{_cand}"],
+                            capture_output=True)
+                        if r.returncode == 0 and hashlib.sha256(
+                                r.stdout).hexdigest() == info["hash"]:
+                            _pred = r.stdout
+                            break
+                if _pred is None:
                     return ("lineage inheritance is not established: no "
                             "attempts log at the predecessor terminal "
-                            "commit")
-                if hashlib.sha256(r.stdout).hexdigest() != info["hash"]:
-                    return ("lineage inheritance is not established: the "
-                            "predecessor log bytes do not match the hash "
-                            "bound by its registration manifest")
-                if not disk_bytes.startswith(r.stdout):
+                            "commit matches the hash bound by its "
+                            "registration manifest")
+                if not disk_bytes.startswith(_pred):
                     return ("the attempts log does not begin with the "
                             "complete log bound by the predecessor "
                             "registration manifest (truncated inheritance)")
@@ -1083,6 +1122,12 @@ def cmd_fixture(args):
     if committed is None:
         return _invalid(f"FIXTURE_BASELINE has no entry for platform {tag}; "
                         "create it deliberately with --write-baseline")
+    if not isinstance(committed, dict) \
+            or not isinstance(committed.get("artifacts"), dict) \
+            or not isinstance(committed.get("generator_sources"), dict):
+        return _invalid(f"FIXTURE_BASELINE entry for platform {tag} is "
+                        "malformed (spec 2.6: a damaged baseline is an "
+                        "INVALID gate, not a crash)")
     if committed["artifacts"] != artifacts \
             or committed["generator_sources"] != gen_src \
             or committed.get("conditions") != conditions_meta \
@@ -2342,7 +2387,8 @@ def _run_analyze_with_scale(image_path, cal_path, roi_path, cfg, nm_per_px, out_
         "image": {"path": os.path.basename(image_path),
                   "given_path": image_path, "sha256": image_sha,
                   "width": W, "height": H},
-        "roi": {"file_sha256": roi_h, "rect": list(rect)},
+        "roi": {"file_sha256": roi_h, "rect": list(rect),
+                "given_path": roi_path},
         "calibration": {"nm_per_px": nm_per_px, "u": u, "method": method,
                         "bar_px": bar_px, "file_sha256": gc.file_sha256(cal_path),
                         "effective_hash": eff_cal_h},
@@ -2778,6 +2824,7 @@ def findings_problems(results_dir, results, entries, judge_deviations):
     manifest findings_sha256 -> findings file -> labels hash) is the
     verification."""
     problems, deviations = [], {}
+    _seen_findings = set()
     fsha = results.get("findings_sha256")
     if fsha is None:
         return problems, deviations
@@ -2805,10 +2852,12 @@ def findings_problems(results_dir, results, entries, judge_deviations):
         if f["detail"] not in valid:
             problems.append(f"eligibility finding for {key} is not bound to "
                             "an executed primary labels hash")
-        elif key in deviations or key in judge_deviations:
-            problems.append(f"duplicate/conflicting deviation for {key}")
+        elif (key, f.get("criterion")) in _seen_findings:
+            problems.append(f"duplicate eligibility finding for {key}")
         else:
-            deviations[key] = "eligibility_deviation"
+            _seen_findings.add((key, f.get("criterion")))
+            deviations.setdefault(key, set()).add(
+                "eligibility_deviation")
     return problems, deviations
 
 def cmd_findings(args):
@@ -3369,7 +3418,10 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
         # comparison itself, evaluated before A/A2 outcome labels and
         # before B (spec 4.3) — a deviated comparison is not evidence.
         if key in deviations:
-            c["status"] = "INCONCLUSIVE"; c["codes"].append(deviations[key])
+            _dv = deviations[key]
+            c["status"] = "INCONCLUSIVE"
+            c["codes"].extend(sorted(_dv) if isinstance(
+                _dv, (set, frozenset, list, tuple)) else [_dv])
             continue
         # stage A / A2
         if meta["aggregation"] == "multi_field_unknown":
@@ -4139,11 +4191,11 @@ def cmd_finalize(args):
         else:
             row = next(r for r in rows if row_id_of(r) == rid)
             key = (row["paper_id"], row["condition_id"])
-            if key in judge_deviations and \
-                    judge_deviations[key] != code:
-                refusals.append(f"{rid}: rows of one condition derive "
-                                f"conflicting deviation codes")
-            judge_deviations.setdefault(key, code)
+            # rows of one condition may deviate for different
+            # reasons (spec 4.4): the condition carries the SET of
+            # its rows' deviation codes and terminates at stage C;
+            # differing codes are not a batch-level conflict (r80)
+            judge_deviations.setdefault(key, set()).add(code)
     if not refusals and dev_by_row:
         import tempfile
         tmp_dev = tempfile.mkdtemp(prefix="grain_finalize_dev_")
@@ -4167,14 +4219,8 @@ def cmd_finalize(args):
                                     f"{_deviation_code(e)}")
                 else:
                     key = (row["paper_id"], row["condition_id"])
-                    if key in judge_deviations and \
-                            judge_deviations[key] != dev_by_row[rid]["code"]:
-                        refusals.append(
-                            f"{rid}: rows of one condition re-derive "
-                            f"conflicting deviation codes "
-                            f"({judge_deviations[key]} vs "
-                            f"{dev_by_row[rid]['code']})")
-                    judge_deviations.setdefault(key, dev_by_row[rid]["code"])
+                    judge_deviations.setdefault(key, set()).add(
+                        dev_by_row[rid]["code"])
 
     pair_store = {}
     replay_summaries = {}
@@ -4386,7 +4432,8 @@ def cmd_finalize(args):
         os.path.dirname(os.path.abspath(args.results_manifest)),
         results, entries, judge_deviations)
     refusals += _f_problems
-    judge_deviations.update(_f_devs)
+    for _fk, _fcodes in _f_devs.items():
+        judge_deviations.setdefault(_fk, set()).update(_fcodes)
 
     if refusals:
         record = {"verdict": None, "status": "DEVELOPMENT", "refusals": refusals}
