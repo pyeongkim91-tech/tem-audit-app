@@ -177,16 +177,18 @@ check("analyze exit code matches the recorded status exactly",
       rc.returncode == (0 if _summ_ok["status"] == "ok" else 2)
       and _summ_ok["status"] == "partial")  # few-grain field: ECD
       # insufficient, intercept ok -- the pinned fixture outcome
-# run_id is the section 2.3 concatenation formula over the six
-# recorded component hashes (the GUI recomputes it the same way to
-# detect stale ledgers -- the two must never drift apart again)
+# run_id is the section 2.3 concatenation formula over the seven
+# recorded component hashes (v81 added the groove-mask hash; the GUI
+# recomputes it the same way to detect stale ledgers -- the two must
+# never drift apart again)
 import hashlib as _hl
 _expect_rid = _hl.sha256("".join([
     _summ_ok["image"]["sha256"], _summ_ok["roi"]["file_sha256"],
     _summ_ok["calibration"]["effective_hash"],
     _summ_ok["experiment_identity"]["config_hash"],
     _summ_ok["experiment_identity"]["core_set_hash"],
-    _summ_ok["labels_sha256"]]).encode("ascii")).hexdigest()
+    _summ_ok["labels_sha256"],
+    _summ_ok["groove_mask_sha256"]]).encode("ascii")).hexdigest()
 check("summary run_id follows the section 2.3 formula",
       _summ_ok["run_id"] == _expect_rid)
 
@@ -920,8 +922,9 @@ expect_error("v69 NaN scale override refused", "bad_calibration",
                  img_path, cal_path, roi_path, gc.default_config(),
                  float("nan"), os.path.join(tmp, "out_nan")))
 
-# run_id = SHA-256 over the plain concatenation of the six component
-# hashes recorded in the summary (spec 2.3)
+# run_id = SHA-256 over the plain concatenation of the seven
+# component hashes recorded in the summary (spec 2.3; v81 added the
+# groove-mask hash)
 import hashlib as _hl
 summ = json.load(open(os.path.join(out_ok, "summary.json"), encoding="utf-8"))
 _expect_rid = _hl.sha256("".join([
@@ -929,7 +932,8 @@ _expect_rid = _hl.sha256("".join([
     summ["calibration"]["effective_hash"],
     summ["experiment_identity"]["config_hash"],
     summ["experiment_identity"]["core_set_hash"],
-    summ["labels_sha256"]]).encode("ascii")).hexdigest()
+    summ["labels_sha256"],
+    summ["groove_mask_sha256"]]).encode("ascii")).hexdigest()
 check("v69 run_id is the concatenated-hash identity",
       summ["run_id"] == _expect_rid)
 
@@ -1760,6 +1764,59 @@ _tie_lab = gc.voronoi_labels(_tie_sites, 3)
 check("v80 Voronoi exact ties resolve to the lowest site index",
       _tie_lab[0, 1] == 1 and _tie_lab[1, 1] == 1
       and _tie_lab[0, 0] == 1 and _tie_lab[0, 2] == 2)
+
+# ---------------------------------------------------------------
+# v81 (Kiro r78 HIGH 1 + MEDIUM)
+
+# groove_excluded_counts mirrors the grain table's area definition
+_lab81 = np.zeros((4, 5), np.int32)
+_lab81[0:2, 0:3] = 1
+_lab81[2:4, 2:5] = 2
+_gm81 = np.zeros((4, 5), bool)
+_gm81[0, 0] = True
+_gm81[3, 4] = True
+_cnt81 = gc.groove_excluded_counts(_lab81, _gm81)
+check("v81 groove-excluded counts match the table definition",
+      _cnt81 == {1: 5, 2: 5})
+
+# the analyze writer persists the groove mask and binds it: the
+# summary hash matches the file, and every recorded area and gate
+# membership recomputes from labels + mask
+import tifffile as _tf81
+_groove_file = os.path.join(out_ok, "groove_mask.tif")
+check("v81 analyze persists groove_mask.tif bound by hash",
+      os.path.isfile(_groove_file)
+      and gc.labels_canonical_hash(_tf81.imread(_groove_file))
+      == _summ_ok["groove_mask_sha256"])
+_lab_ok = _tf81.imread(os.path.join(out_ok, "labels.tif"))
+_cnt_ok = gc.groove_excluded_counts(
+    _lab_ok, _tf81.imread(_groove_file).astype(bool))
+_nmpp81 = _summ_ok["calibration"]["nm_per_px"]
+_gate81 = np.pi * (_summ_ok["config"]["gate_frac"]
+                   * (_summ_ok["config"]["d_expected_nm"]
+                      / _nmpp81)) ** 2 / 4.0
+check("v81 recorded areas and gate membership recompute exactly",
+      all(abs(g["area_nm2"] - _cnt_ok.get(g["grain_label"], 0)
+              * _nmpp81 ** 2) <= 1e-6 * max(
+                  1.0, _cnt_ok.get(g["grain_label"], 0) * _nmpp81 ** 2)
+          and g["used"] == (_cnt_ok.get(g["grain_label"], 0)
+                            >= _gate81)
+          for g in _summ_ok["grains"]))
+
+# a corrupt image is the coded hard error, never a Pillow traceback
+_bad81 = os.path.join(tmp, "corrupt.png")
+with open(_bad81, "wb") as f:
+    f.write(b"this is not an image at all")
+rc = subprocess.run([sys.executable, "-m", "audit_app.grain_cli",
+                     "analyze", "--image", _bad81,
+                     "--calibration", cal_path, "--roi", roi_path,
+                     "--out", os.path.join(tmp, "out_corrupt")],
+                    capture_output=True, text=True,
+                    cwd=os.path.dirname(os.path.dirname(
+                        os.path.abspath(__file__))))
+check("v81 corrupt image exits 1 with image_load_failed",
+      rc.returncode == 1 and "image_load_failed" in rc.stdout
+      and "Traceback" not in rc.stderr)
 
 print()
 if FAILED:

@@ -652,6 +652,19 @@ def analyze_gray(gray, nm_per_px, cfg, roi_rect, roi_offset=(0, 0)):
                                "border_included": incl_ids}}
 
 
+def groove_excluded_counts(labels, groove_mask):
+    """Per-label pixel counts outside the groove mask -- the exact
+    areas the grain table is built from (total minus groove overlap,
+    spec 2.3). The audit view recomputes these from the persisted
+    labels + groove mask to authenticate every recorded area and
+    gate membership (spec 2.5)."""
+    keep = np.where(groove_mask, 0, labels)
+    counts = np.bincount(keep.ravel(),
+                         minlength=int(labels.max(initial=0)) + 1)
+    return {int(lab): int(counts[lab])
+            for lab in range(1, len(counts)) if counts[lab] > 0}
+
+
 def _grain_table(labels, groove, total_area, groove_area, min_area, border_set,
                  nm_per_px, roi_offset):
     props = {p.label: p for p in measure.regionprops(labels)}

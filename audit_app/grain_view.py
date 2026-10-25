@@ -103,15 +103,21 @@ def expected_run_id(summary: dict) -> str:
     """Recompute the content-derived run_id from a summary's recorded
     components (spec 2.5); a ledger whose run_id differs is stale.
     The formula is the section 2.3 one the CLI writes with: SHA-256
-    over the plain ASCII concatenation of the six component hashes
+    over the plain ASCII concatenation of the seven component hashes
     (an earlier JSON-list form here disagreed with the CLI and made
     every run look stale)."""
-    return gc.sha256_hex("".join([
-        summary["image"]["sha256"], summary["roi"]["file_sha256"],
-        summary["calibration"]["effective_hash"],
-        summary["experiment_identity"]["config_hash"],
-        summary["experiment_identity"]["core_set_hash"],
-        summary["labels_sha256"]]).encode("ascii"))
+    try:
+        parts = [
+            summary["image"]["sha256"], summary["roi"]["file_sha256"],
+            summary["calibration"]["effective_hash"],
+            summary["experiment_identity"]["config_hash"],
+            summary["experiment_identity"]["core_set_hash"],
+            summary["labels_sha256"], summary["groove_mask_sha256"]]
+    except (KeyError, TypeError):
+        # a pre-v81 summary has no groove-mask component: it cannot
+        # authenticate under the current formula (fail-closed)
+        return ""
+    return gc.sha256_hex("".join(parts).encode("ascii"))
 
 
 def load_actions(path: str) -> list[dict]:
@@ -317,6 +323,34 @@ class GrainView(QWidget):
                 "labels.tif의 정본 해시가 summary의 labels_sha256와 "
                 "다릅니다. 이 실행은 신뢰할 수 없어 불러오지 않습니다.")
             return
+        # the groove mask is authenticated the same way (spec 2.5,
+        # v81): without it the recorded areas and gate membership
+        # rest on the summary's own text alone
+        groove_path = os.path.join(run_dir, "groove_mask.tif")
+        if not os.path.isfile(groove_path):
+            QMessageBox.critical(
+                self, "groove_mask.tif 없음",
+                "groove_mask.tif가 없어 면적과 게이트 멤버십을 인증할 "
+                "수 없습니다. 액션을 적용하지 않습니다 (fail-closed).")
+            return
+        try:
+            groove_arr = tifffile.imread(groove_path)
+        except Exception:
+            QMessageBox.critical(
+                self, "groove_mask.tif 손상",
+                "groove_mask.tif를 읽을 수 없어 실행을 불러오지 "
+                "않습니다.")
+            return
+        if gc.labels_canonical_hash(groove_arr) \
+                != summary.get("groove_mask_sha256"):
+            QMessageBox.critical(
+                self, "groove mask 불일치",
+                "groove_mask.tif의 정본 해시가 summary의 "
+                "groove_mask_sha256와 다릅니다. 이 실행은 신뢰할 수 "
+                "없어 불러오지 않습니다.")
+            return
+        groove_counts = gc.groove_excluded_counts(
+            labels_arr, groove_arr.astype(bool))
         rows = []
         with open(grains_path, newline="", encoding="utf-8") as f:
             for r in csv.DictReader(f):
@@ -388,6 +422,28 @@ class GrainView(QWidget):
         # cleared or invented is refused like any other field
         # mismatch, because the flags decide which grains the audit
         # table shows at all (r76)
+        # every recorded area and gate membership is recomputed
+        # from the authenticated labels + groove mask (spec 2.5,
+        # v81): the estimand no longer rests on the summary's text.
+        # The gate mirrors the core's pixel-space rule exactly --
+        # integer counts against pi*(gate_frac*d_px)^2/4.
+        _nmpp = float(summary["calibration"]["nm_per_px"])
+        _cfgv = summary.get("config") or {}
+        _gate_px = math.pi * (
+            float(_cfgv["gate_frac"])
+            * (float(_cfgv["d_expected_nm"]) / _nmpp)) ** 2 / 4.0
+        for r in rows:
+            _cnt = groove_counts.get(r["grain_label"], 0)
+            _exp_area = _cnt * _nmpp ** 2
+            if abs(r["area_nm2"] - _exp_area) > 1e-6 * max(
+                    1.0, _exp_area) or r["used"] != (_cnt >= _gate_px):
+                QMessageBox.critical(
+                    self, "면적·게이트 멤버십 불일치",
+                    "입자 목록의 면적 또는 게이트 멤버십이 인증된 "
+                    "분할 (labels + groove mask)에서 다시 계산한 값과 "
+                    "다릅니다. 이 실행은 신뢰할 수 없어 불러오지 "
+                    "않습니다.")
+                return
         _pop = [r for r in rows
                 if r["used"] and not r["touches_border"]]
         _blk = (summary.get("ecd", {}).get("border_excluded") or {})

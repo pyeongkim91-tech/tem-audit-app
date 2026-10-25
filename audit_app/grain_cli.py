@@ -897,8 +897,13 @@ def run_analyze(image_path, cal_path, roi_path, cfg, out_dir, primary=True):
         if not os.path.isfile(pth):
             raise gc.GrainError("missing_input", f"input file not found: {pth}")
     image_sha = gc.file_sha256(image_path)
-    gray_head = Image.open(image_path)
-    W, H = gray_head.size
+    try:
+        with Image.open(image_path) as gray_head:
+            W, H = gray_head.size
+    except Exception as e:
+        raise gc.GrainError(
+            "image_load_failed",
+            f"cannot read image header of {image_path}: {e}")
     cal_doc = _load_json(cal_path)
     nm_per_px, _u, _m, _b = gc.compute_calibration(cal_doc, image_sha, W, H)
     return _run_analyze_with_scale(image_path, cal_path, roi_path, cfg,
@@ -2292,16 +2297,28 @@ def _run_analyze_with_scale(image_path, cal_path, roi_path, cfg, nm_per_px, out_
     with open(labels_path, "wb") as f:
         f.write(buf)
     labels_hash = gc.labels_canonical_hash(res["labels"])
+    # the groove mask is persisted and bound into the run_id (spec
+    # 2.5, v81): the audit view recomputes every groove-excluded area
+    # and gate membership from labels + mask, so the estimand itself
+    # is authenticated rather than trusted from the summary text
+    import tifffile as _tf
+    _mbuf = io.BytesIO()
+    _tf.imwrite(_mbuf, res["groove_mask"].astype(np.uint8))
+    with open(os.path.join(out_dir, "groove_mask.tif"), "wb") as f:
+        f.write(_mbuf.getvalue())
+    groove_hash = gc.labels_canonical_hash(
+        res["groove_mask"].astype(np.uint8))
     cfg_h = gc.config_hash(cfg)
     core_h = core_set_hash(core_file_set())
     eff_cal = {"nm_per_px": nm_per_px, "u": u, "method": method}
     eff_cal_h = gc.sha256_hex(gc.canonical_json_bytes(eff_cal))
     roi_h = gc.file_sha256(roi_path)
     # run_id (spec 2.3): SHA-256 over the plain concatenation of the
-    # six component hashes -- each is a fixed-length 64-char hex
+    # seven component hashes -- each is a fixed-length 64-char hex
     # string, so the concatenation is unambiguous without separators
     run_id = gc.sha256_hex("".join(
-        [image_sha, roi_h, eff_cal_h, cfg_h, core_h, labels_hash]
+        [image_sha, roi_h, eff_cal_h, cfg_h, core_h, labels_hash,
+         groove_hash]
     ).encode("ascii"))
     summary = {
         "run_id": run_id,
@@ -2320,7 +2337,8 @@ def _run_analyze_with_scale(image_path, cal_path, roi_path, cfg, nm_per_px, out_
         "n_all": res["n_all"], "operating_range": res["operating_range"],
         "ecd": res["ecd"], "lbar": res["lbar"],
         "audit": {"pre": res["ecd"], "post": res["ecd"], "n_excluded": 0},
-        "labels_sha256": labels_hash, "status": res["status"],
+        "labels_sha256": labels_hash,
+        "groove_mask_sha256": groove_hash, "status": res["status"],
         "grains": [{"grain_label": g["grain_label"], "ecd_nm": g["ecd_nm"],
                     "area_nm2": g["area_nm2"],
                     "touches_border": g["touches_border"],
