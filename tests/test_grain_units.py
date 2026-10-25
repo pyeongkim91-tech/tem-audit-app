@@ -2160,6 +2160,48 @@ check("v84 two preserved manifests still bind via the chain",
       cli.attempts_log_problem(_log64c, _man64, _pkg64c, _repo64) is None)
 
 
+# --- v85 (r82): resolved containment + config integrality + findings --
+_outside85 = os.path.join(tmp, "outside85")
+os.makedirs(_outside85)
+with open(os.path.join(_outside85, "img.png"), "wb") as f:
+    f.write(b"x")
+pkg_sym = _write_pkg("pkg_symlink", [
+    _blank_row(condition_id="C1", role="primary", panel_id="F1",
+               image_path="linked/img.png", image_sha256="0" * 64,
+               roi_file="ok.roi.json", roi_sha256="0" * 64,
+               calibration_file="ok.cal.json", calibration_sha256="0" * 64,
+               reported_source="printed", reported_value="500",
+               reported_verbatim="500", reported_precision="1"),
+])
+os.symlink(_outside85, os.path.join(pkg_sym, "linked"))
+_rows, _man, probs_sym, _ri = cli.load_registration(pkg_sym,
+                                                    phase="preliminary")
+check("v85 symlink path escaping the package is a problem",
+      any("escapes the registration package" in p for p in probs_sym))
+expect_error("v85 fractional peak_min_distance is bad_config",
+             "bad_config",
+             lambda: gc.analyze_gray(
+                 np.zeros((8, 8)), 2.5,
+                 {**gc.default_config(), "peak_min_distance": 3.5},
+                 (0, 0, 8, 8)))
+_fdoc85 = os.path.join(tmp, "findings85")
+os.makedirs(_fdoc85)
+with open(os.path.join(_fdoc85, "eligibility_findings.json"), "w",
+          encoding="utf-8") as f:
+    json.dump({"findings": [{"criterion": "full_coverage",
+                             "note": "no keys"}]}, f)
+with open(os.path.join(_fdoc85, "results_manifest.json"), "w",
+          encoding="utf-8") as f:
+    json.dump({"entries": [], "deviations": [],
+               "findings_sha256": gc.file_sha256(
+                   os.path.join(_fdoc85, "eligibility_findings.json"))}, f)
+_probs85, _devs85 = cli.findings_problems(
+    _fdoc85, json.load(open(os.path.join(_fdoc85, "results_manifest.json"))),
+    [], {})
+check("v85 malformed finding entry is a problem, not a crash",
+      any("malformed" in p for p in _probs85))
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

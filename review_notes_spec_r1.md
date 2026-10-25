@@ -818,3 +818,12 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - CRITICAL (Kiro, 기준선 경로): **기각** — r80과 같은 지적의 재제출. 실제 repo에서 기준선은 grain_validation/FIXTURE_BASELINE.json에 있고 G1 v83이 양 플랫폼에서 그 경로로 통과했다. 패킷 평면 배치의 착시이며, 같은 기각이 세 번째 반복되고 있다.
 - 검증: 단위 185 PASS (전이성 1건 제외), 판정 77건 (Codex 자체 실행 포함).
 - G1 v84: 양 플랫폼 PASS 12/12, 스위트 종료 코드 0/0, 스위트 해시 동일. 동결 트리 VM 0de2297 / 미니 8b3b8c1. r82 dispatch.
+
+## r82 (v84 대상) → v85 (2026-10-25)
+- Codex: NOT-READY — CRITICAL 0, MAJOR 2, MINOR 3 (부채 명시 1 포함). Kiro: CRITICAL 1, HIGH 2, MEDIUM 2. Codex는 검증 한계에서 "패킷의 평면 배치는 실물 기준선 경로 결함의 증거가 아니다"라고 명시 — Kiro CRITICAL은 네 번째 같은 지적, **기각**.
+- MAJOR 1 (Codex) = HIGH 1 (Kiro): v84 포함성이 어휘 판정이라 패키지 안 디렉터리 심링크가 밖을 가리키면 통과하고, os.walk 트리 대조는 심링크 디렉터리를 따라가지 않아 미커밋 외부 콘텐츠가 남았다. 처분: realpath 해소 판정 (행 경로 + 원본 그림 경로).
+- MAJOR 2 (Codex): finalize가 제출 summary의 입자별 null (ECD·면적을 null로 바꾸면 `(_sym_diff(...) or 0)`이 0 차이로 취급)과 최상위 status를 대조하지 않아, GUI가 거부할 자기모순 summary가 인증될 수 있었다 (판정 입력은 재생본이라 결론 자체는 안전). 처분: null-ness 선행 대조 + status 정확 일치 + 정체성 문자열 (run_id·config·유효 캘리브레이션·파일 해시들) 재생본 일치 + 제출 캘리브레이션 스케일 유한성 (Kiro HIGH 2의 abs(NaN) 지점과 합류).
+- MINOR (Codex) = MEDIUM (Kiro): peak_min_distance 3.5가 int()로 절삭됐다. 처분: 정수 강제 (기록 파라미터는 반올림 대상이 아니다).
+- MINOR (Codex): analyze summary에 pixel_aspect 가정이 없었다 (§2.2). 처분: "square" 기록.
+- MEDIUM (Kiro): 소견 항목의 필수 키가 없으면 finalize가 KeyError로 죽었다. 처분: 거부 사유로 변환.
+- MINOR (Codex, i18n): 종전 처분 (구현 부채).

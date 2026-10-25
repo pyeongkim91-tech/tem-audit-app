@@ -251,6 +251,11 @@ def validate_config(cfg):
         raise GrainError("bad_config", "smooth_sigma_px must be positive")
     if float(cfg["peak_min_distance"]) < 1:
         raise GrainError("bad_config", "peak_min_distance must be at least 1")
+    if float(cfg["peak_min_distance"]) != int(float(cfg["peak_min_distance"])):
+        raise GrainError(
+            "bad_config",
+            "peak_min_distance must be integral (it is an exact "
+            "recorded parameter, not a derived pixel quantity)")
     if not 0.0 < float(cfg["core_tau_frac"]) < 1.0:
         raise GrainError("bad_config", "core_tau_frac must lie in (0, 1)")
     if float(cfg["watershed_compactness"]) < 0:

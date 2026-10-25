@@ -1453,11 +1453,11 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
             _pv = (row.get(_pk) or "").strip()
             if not _pv:
                 continue
-            _full = os.path.normpath(os.path.join(pkg_dir, _pv))
+            _base_real = os.path.realpath(pkg_dir)
+            _full = os.path.realpath(os.path.join(pkg_dir, _pv))
             try:
                 _inside = os.path.commonpath(
-                    [_full, os.path.normpath(pkg_dir)]) == os.path.normpath(
-                        pkg_dir)
+                    [_full, _base_real]) == _base_real
             except ValueError:
                 _inside = False
             if os.path.isabs(_pv) or not _inside:
@@ -1795,6 +1795,18 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
         if row["parent_sha256"]:
             parent_rel = (manifest.get("parent_files") or {}).get(row["parent_sha256"])
             parent_path = os.path.join(base, parent_rel) if parent_rel else ""
+            if parent_rel:
+                _pbase = os.path.realpath(base)
+                _pfull = os.path.realpath(parent_path)
+                try:
+                    _pinside = os.path.commonpath(
+                        [_pfull, _pbase]) == _pbase
+                except ValueError:
+                    _pinside = False
+                if os.path.isabs(parent_rel) or not _pinside:
+                    problems.append(
+                        f"{rid}: parent figure path escapes the "
+                        f"registration package ({parent_rel})")
             if not parent_rel or not os.path.isfile(parent_path):
                 problems.append(f"{rid}: parent figure file missing from package")
             else:
@@ -2463,6 +2475,7 @@ def _run_analyze_with_scale(image_path, cal_path, roi_path, cfg, nm_per_px, out_
                         "bar_px": bar_px, "file_sha256": gc.file_sha256(cal_path),
                         "effective_hash": eff_cal_h},
         "config": cfg,
+        "pixel_aspect": "square",
         "groove_area_fraction": res["groove_area_fraction"],
         "n_all": res["n_all"], "operating_range": res["operating_range"],
         "ecd": res["ecd"], "lbar": res["lbar"],
@@ -2908,6 +2921,13 @@ def findings_problems(results_dir, results, entries, judge_deviations):
         problems.append("eligibility findings file unreadable")
         return problems, deviations
     for f in fdoc.get("findings") or []:
+        if not isinstance(f, dict) or not all(
+                isinstance(f.get(_k), str) and f.get(_k)
+                for _k in ("paper_id", "condition_id", "detail")):
+            problems.append(
+                "eligibility finding entry is malformed (paper_id, "
+                "condition_id and detail are required strings)")
+            continue
         key = (f["paper_id"], f["condition_id"])
         if f.get("criterion") not in ("grooves_continuous", "full_coverage"):
             problems.append(f"eligibility finding for {key} lacks a valid "
@@ -4219,7 +4239,13 @@ def cmd_finalize(args):
             nm_expected = row["_nm_per_px"]
             if kind in ("perturb_plus", "perturb_minus"):
                 nm_expected = gc.perturb_nm_per_px(nm_expected, row["_u"], kind)
-            if abs(s["calibration"]["nm_per_px"] - nm_expected) > 1e-9 * nm_expected:
+            _cal = s.get("calibration")
+            _nm_sub = _cal.get("nm_per_px") if isinstance(_cal, dict) else None
+            try:
+                _nm_ok = math.isfinite(float(_nm_sub))
+            except (TypeError, ValueError):
+                _nm_ok = False
+            if not _nm_ok or abs(float(_nm_sub) - nm_expected) > 1e-9 * nm_expected:
                 refusals.append(f"{rid}/{kind}: summary calibration scale mismatch")
 
     # deviated rows own no artifacts in the certified tree (spec
@@ -4334,6 +4360,35 @@ def cmd_finalize(args):
                 if kind in ("primary", "sensitivity_0.7", "sensitivity_1.4"):
                     row_res[kind] = _r
                 s1 = summaries[(rid, kind)]
+                if s1.get("status") != s2.get("status"):
+                    refusals.append(f"{rid}/{kind}: re-executed status differs")
+                def _dig(doc, *_keys):
+                    _cur = doc
+                    for _k in _keys:
+                        if not isinstance(_cur, dict):
+                            return None
+                        _cur = _cur.get(_k)
+                    return _cur
+                for _what, _v1, _v2 in (
+                        ("run_id", s1.get("run_id"), s2.get("run_id")),
+                        ("config hash",
+                         _dig(s1, "experiment_identity", "config_hash"),
+                         _dig(s2, "experiment_identity", "config_hash")),
+                        ("calibration effective hash",
+                         _dig(s1, "calibration", "effective_hash"),
+                         _dig(s2, "calibration", "effective_hash")),
+                        ("calibration file hash",
+                         _dig(s1, "calibration", "file_sha256"),
+                         _dig(s2, "calibration", "file_sha256")),
+                        ("roi file hash",
+                         _dig(s1, "roi", "file_sha256"),
+                         _dig(s2, "roi", "file_sha256")),
+                        ("image hash",
+                         _dig(s1, "image", "sha256"),
+                         _dig(s2, "image", "sha256"))):
+                    if _v1 != _v2:
+                        refusals.append(
+                            f"{rid}/{kind}: re-executed {_what} differs")
                 # None-vs-value is a mismatch, never a pass: _sym_diff
                 # alone cannot express it, so null-ness is compared first
                 def _num_eq(a, b, what):
@@ -4372,12 +4427,20 @@ def cmd_finalize(args):
                 else:
                     for _lab, _a in _g1.items():
                         _b = _g2[_lab]
-                        if _a["used"] != _b["used"] or \
-                                _a["touches_border"] != _b["touches_border"] or \
-                                (_sym_diff(_a["ecd_nm"], _b["ecd_nm"])
-                                 or 0) > 0.001 or \
-                                (_sym_diff(_a["area_nm2"], _b["area_nm2"])
-                                 or 0) > 0.001:
+                        _bad = (_a["used"] != _b["used"]
+                                or _a["touches_border"] != _b["touches_border"])
+                        if not _bad:
+                            for _fld in ("ecd_nm", "area_nm2"):
+                                _va, _vb = _a[_fld], _b[_fld]
+                                if (_va is None) != (_vb is None):
+                                    _bad = True
+                                    break
+                                if _va is not None:
+                                    _d = _sym_diff(_va, _vb)
+                                    if _d is None or _d > 0.001:
+                                        _bad = True
+                                        break
+                        if _bad:
                             refusals.append(
                                 f"{rid}/{kind}: re-executed grain "
                                 f"{_lab} record differs")
