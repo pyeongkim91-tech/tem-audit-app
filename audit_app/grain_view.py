@@ -669,6 +669,23 @@ class GrainView(QWidget):
         _ledger_path = os.path.join(run_dir, ACTIONS_FILENAME)
         actions = load_actions(_ledger_path)
         self._discarded_ledger_sha = None
+        if os.path.isfile(_ledger_path):
+            # a ledger whose header lacks the mandatory columns is
+            # malformed even with zero data rows (a header-only file
+            # parses to [] and would otherwise be overwritten
+            # silently at save)
+            with open(_ledger_path, newline="",
+                      encoding="utf-8") as _lf:
+                _fields = csv.DictReader(_lf).fieldnames or []
+            if not set(ACTION_COLUMNS) <= set(_fields):
+                QMessageBox.critical(
+                    self, "감사 원장 형식 오류",
+                    "원장의 머리글이 필수 열을 갖추지 못했습니다. "
+                    "원장을 적용하지 않습니다 (fail-closed).")
+                if os.path.isfile(_ledger_path):
+                    self._discarded_ledger_sha = gc.file_sha256(
+                        _ledger_path)
+                actions = []
 
         def _mark_discarded():
             if os.path.isfile(_ledger_path):
@@ -738,9 +755,9 @@ class GrainView(QWidget):
             chk.setChecked(g["grain_label"] in excluded)
             self.table.setCellWidget(i, 4, chk)
             self.table.setItem(i, 5, QTableWidgetItem(
-                prev["reason"] if prev else ""))
+                (prev.get("reason") or "") if prev else ""))
             self.table.setItem(i, 6, QTableWidgetItem(
-                prev["review_actor"] if prev else ""))
+                (prev.get("review_actor") or "") if prev else ""))
 
     def _refresh_stats(self, excluded: set[int]) -> None:
         s = self.summary

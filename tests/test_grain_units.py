@@ -2222,6 +2222,53 @@ check("v86 effective calibration hash is the writer formula",
       != gc.effective_calibration_hash(2.5, 0.02, "bar_click"))
 
 
+# --- v87 (r84): _dig ordering + malformed g1_report reference ---
+import ast as _ast87
+_src87 = _ast87.parse(open(cli.__file__, encoding="utf-8").read())
+_fin87 = next(n for n in _ast87.walk(_src87)
+              if isinstance(n, _ast87.FunctionDef)
+              and n.name == "cmd_finalize")
+_def87 = [n.lineno for n in _ast87.walk(_fin87)
+          if isinstance(n, _ast87.FunctionDef) and n.name == "_dig"]
+_call87 = [n.lineno for n in _ast87.walk(_fin87)
+           if isinstance(n, _ast87.Call)
+           and isinstance(n.func, _ast87.Name) and n.func.id == "_dig"]
+check("v87 _dig is defined before every use in cmd_finalize",
+      bool(_def87) and all(_def87[0] < c for c in _call87))
+_m87 = {"g1_report": ["not-a-dict"], "core_set_hash": "x"}
+check("v87 malformed g1_report reference is a problem, not a crash",
+      cli.verify_g1_report(_m87, tmp)
+      == ["manifest's G1 report reference is malformed"])
+
+# r84 Codex MAJOR 2 residuals: every bound container is validated
+check("v87 report with a list runtime record is refused, not crashed",
+      _verify(_synth_report(runtime=["damaged"])) != [])
+_pi87 = _synth_report()
+_pi87["per_image"] = [{"name": [], "pass": True}]
+check("v87 per-image entry with a non-string name is refused",
+      _verify(_pi87) != [])
+_load87 = cli._load_json
+cli._load_json = lambda pth: ({"platforms": ["damaged"]}
+                              if pth == cli.BASELINE_PATH
+                              else _load87(pth))
+try:
+    _probs87 = _verify(_synth_report())
+finally:
+    cli._load_json = _load87
+check("v87 baseline with a list platforms map is refused, not crashed",
+      isinstance(_probs87, list) and len(_probs87) > 0)
+
+# r84 Codex MINOR 5: seeded-marker placement is deterministic --
+# repeated analysis of the same field is byte-identical
+_r1 = gc.analyze_gray(_disk_field("pair"), 2.5, gc.default_config(),
+                      (0, 0, 900, 900))
+_r2 = gc.analyze_gray(_disk_field("pair"), 2.5, gc.default_config(),
+                      (0, 0, 900, 900))
+check("v87 seeded analysis is deterministic (label hash identical)",
+      gc.labels_canonical_hash(_r1["labels"])
+      == gc.labels_canonical_hash(_r2["labels"]))
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

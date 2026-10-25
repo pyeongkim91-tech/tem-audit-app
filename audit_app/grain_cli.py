@@ -1286,6 +1286,9 @@ def cmd_fixture(args):
                            cwd=REPO_ROOT)
         suites[name] = {"exit_code": r.returncode,
                         "passed": r.returncode == 0,
+                        "skips": sum(1 for _ln in
+                                     (r.stdout or "").splitlines()
+                                     if _ln.startswith("SKIP ")),
                         # the suites are part of the frozen evaluation
                         # identity (spec 2.6/6): their source bytes are
                         # recorded so a weakened expectation cannot
@@ -1944,7 +1947,11 @@ def verify_g1_report(manifest, pkg_dir):
     running platform's report is selected, since one platform's
     environment lock cannot satisfy another platform's check."""
     ref = manifest.get("g1_report") or {}
+    if not isinstance(ref, dict):
+        return ["manifest's G1 report reference is malformed"]
     per_platform = ref.get("reports") or {}
+    if not isinstance(per_platform, dict):
+        return ["manifest's G1 report reference is malformed"]
     if per_platform:
         tag = runtime_record()["platform_tag"]
         entry = per_platform.get(tag) or {}
@@ -2001,8 +2008,10 @@ def verify_g1_report(manifest, pkg_dir):
     _tag = _rt.get("platform_tag") if isinstance(_rt, dict) else None
     if os.path.isfile(BASELINE_PATH):
         _bdoc = _load_json(BASELINE_PATH)
-        _bentry = ((_bdoc.get("platforms") or {}).get(_tag)
+        _bplats = (_bdoc.get("platforms")
                    if isinstance(_bdoc, dict) else None)
+        _bentry = (_bplats.get(_tag)
+                   if isinstance(_bplats, dict) else None)
         if isinstance(_bentry, dict) and isinstance(
                 _bentry.get("suite_sources"), dict):
             _entry_suites = _bentry["suite_sources"]
@@ -2016,8 +2025,10 @@ def verify_g1_report(manifest, pkg_dir):
     _expected_names = set()
     if os.path.isfile(BASELINE_PATH):
         _bt_doc = _load_json(BASELINE_PATH)
-        _bt_entry = ((_bt_doc.get("platforms") or {}).get(_tag)
+        _bt_plats = (_bt_doc.get("platforms")
                      if isinstance(_bt_doc, dict) else None)
+        _bt_entry = (_bt_plats.get(_tag)
+                     if isinstance(_bt_plats, dict) else None)
         _bt_arts = (_bt_entry.get("artifacts")
                     if isinstance(_bt_entry, dict) else None)
         if isinstance(_bt_arts, dict):
@@ -2032,7 +2043,8 @@ def verify_g1_report(manifest, pkg_dir):
     else:
         if _expected_names and \
                 {e.get("name") for e in _per_image
-                 if isinstance(e, dict)} != _expected_names:
+                 if isinstance(e, dict)
+                 and isinstance(e.get("name"), str)} != _expected_names:
             problems.append("G1 report's fixture set does not match the "
                             "baseline's fixture images (spec 2.6)")
         if any(not isinstance(e, dict) or e.get("pass") is not True
@@ -2088,6 +2100,8 @@ def verify_g1_report(manifest, pkg_dir):
             problems.append("G1 report baseline bytes are not the bytes "
                             "committed in its baseline_commit (spec 2.6)")
     rep_rt = report.get("runtime") or {}
+    if not isinstance(rep_rt, dict):
+        rep_rt = {}
     cur_rt = runtime_record()
     for field in ("implementation", "python", "soabi", "abiflags",
                   "platform_tag"):
@@ -4385,6 +4399,13 @@ def cmd_finalize(args):
                 if kind in ("primary", "sensitivity_0.7", "sensitivity_1.4"):
                     row_res[kind] = _r
                 s1 = summaries[(rid, kind)]
+                def _dig(doc, *_keys):
+                    _cur = doc
+                    for _k in _keys:
+                        if not isinstance(_cur, dict):
+                            return None
+                        _cur = _cur.get(_k)
+                    return _cur
                 if s1.get("status") != s2.get("status"):
                     refusals.append(f"{rid}/{kind}: re-executed status differs")
                 _cal1 = (s1.get("calibration")
@@ -4412,13 +4433,6 @@ def cmd_finalize(args):
                     refusals.append(
                         f"{rid}/{kind}: submitted config record "
                         f"inconsistent with its config hash")
-                def _dig(doc, *_keys):
-                    _cur = doc
-                    for _k in _keys:
-                        if not isinstance(_cur, dict):
-                            return None
-                        _cur = _cur.get(_k)
-                    return _cur
                 for _what, _v1, _v2 in (
                         ("run_id", s1.get("run_id"), s2.get("run_id")),
                         ("config hash",
