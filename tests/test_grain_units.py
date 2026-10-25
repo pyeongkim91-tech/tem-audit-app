@@ -1577,20 +1577,23 @@ expect_error("v75 non-object bar is bad_calibration", "bad_calibration",
                  {"image_sha256": "h", "image_width": 4,
                   "image_height": 4, "bar": []}, "h", 4, 4))
 
-# --write-baseline is a recording act on EVERY invocation (r72)
-import types as _types
-_fix_out = os.path.join(tmp, "fixw")
-_fix_base = os.path.join(tmp, "fixbase.json")
-_ns = _types.SimpleNamespace(out=_fix_out, write_baseline=True,
-                             baseline_path=_fix_base, config=None)
-_rc1 = cli.cmd_fixture(_ns)
-_rep1 = json.load(open(os.path.join(_fix_out, "g1_report.json")))
-_rc2 = cli.cmd_fixture(_ns)
-_rep2 = json.load(open(os.path.join(_fix_out, "g1_report.json")))
-check("v75 --write-baseline never issues a gate verdict",
-      _rc1 == 0 and _rc2 == 0
-      and _rep1["verdict"] == "BASELINE_WRITTEN"
-      and _rep2["verdict"] == "BASELINE_WRITTEN")
+if os.environ.get("GRAIN_FIXTURE_SUITE_NESTED"):
+    print("SKIP v75 fixture-command baseline sections (nested invocation from cmd_fixture)")
+else:
+    # --write-baseline is a recording act on EVERY invocation (r72)
+    import types as _types
+    _fix_out = os.path.join(tmp, "fixw")
+    _fix_base = os.path.join(tmp, "fixbase.json")
+    _ns = _types.SimpleNamespace(out=_fix_out, write_baseline=True,
+                                 baseline_path=_fix_base, config=None)
+    _rc1 = cli.cmd_fixture(_ns)
+    _rep1 = json.load(open(os.path.join(_fix_out, "g1_report.json")))
+    _rc2 = cli.cmd_fixture(_ns)
+    _rep2 = json.load(open(os.path.join(_fix_out, "g1_report.json")))
+    check("v75 --write-baseline never issues a gate verdict",
+          _rc1 == 0 and _rc2 == 0
+          and _rep1["verdict"] == "BASELINE_WRITTEN"
+          and _rep2["verdict"] == "BASELINE_WRITTEN")
 
 # G1 report authentication enforces suites + committed baseline (r72)
 _g1dir = os.path.join(tmp, "g1synth")
@@ -1613,7 +1616,7 @@ def _synth_report(**over):
          "libraries": cli.library_versions(),
          "env_lock_sha256": cli.env_lock_hash(),
          "runtime": cli.runtime_record(),
-         "suites": {n: {"exit_code": 0, "passed": True,
+         "suites": {n: {"exit_code": 0, "passed": True, "skips": 0,
                         "sha256": gc.file_sha256(os.path.join(
                             cli.REPO_ROOT, "tests", s))}
                     for n, s in (("units", "test_grain_units.py"),
@@ -1987,23 +1990,26 @@ _probs83, _devs83 = _find83([_f1, dict(_f1)])
 check("v83 exact duplicate finding is a problem",
       any("duplicate" in p for p in _probs83))
 
-# --- v83 (r80): malformed baseline entry is INVALID, not a crash ------
-_fix_out83 = os.path.join(tmp, "fixw83")
-_fix_base83 = os.path.join(tmp, "fixbase83.json")
-_ns83w = _types.SimpleNamespace(out=_fix_out83, write_baseline=True,
-                                baseline_path=_fix_base83, config=None)
-cli.cmd_fixture(_ns83w)
-_bdoc83 = json.load(open(_fix_base83))
-_tag83 = next(iter(_bdoc83["platforms"]))
-_bdoc83["platforms"][_tag83] = "garbage"
-with open(_fix_base83, "w", encoding="utf-8") as f:
-    json.dump(_bdoc83, f)
-_ns83g = _types.SimpleNamespace(out=_fix_out83, write_baseline=False,
-                                baseline_path=_fix_base83, config=None)
-_rc83 = cli.cmd_fixture(_ns83g)
-_rep83 = json.load(open(os.path.join(_fix_out83, "g1_report.json")))
-check("v83 malformed baseline entry yields INVALID, not a traceback",
-      _rc83 == 1 and _rep83["verdict"] == "INVALID")
+if os.environ.get("GRAIN_FIXTURE_SUITE_NESTED"):
+    print("SKIP v83 fixture-command malformed-baseline section (nested invocation from cmd_fixture)")
+else:
+    # --- v83 (r80): malformed baseline entry is INVALID, not a crash ------
+    _fix_out83 = os.path.join(tmp, "fixw83")
+    _fix_base83 = os.path.join(tmp, "fixbase83.json")
+    _ns83w = _types.SimpleNamespace(out=_fix_out83, write_baseline=True,
+                                    baseline_path=_fix_base83, config=None)
+    cli.cmd_fixture(_ns83w)
+    _bdoc83 = json.load(open(_fix_base83))
+    _tag83 = next(iter(_bdoc83["platforms"]))
+    _bdoc83["platforms"][_tag83] = "garbage"
+    with open(_fix_base83, "w", encoding="utf-8") as f:
+        json.dump(_bdoc83, f)
+    _ns83g = _types.SimpleNamespace(out=_fix_out83, write_baseline=False,
+                                    baseline_path=_fix_base83, config=None)
+    _rc83 = cli.cmd_fixture(_ns83g)
+    _rep83 = json.load(open(os.path.join(_fix_out83, "g1_report.json")))
+    check("v83 malformed baseline entry yields INVALID, not a traceback",
+          _rc83 == 1 and _rep83["verdict"] == "INVALID")
 
 
 # --- v84 (r81): numeric hardening + findings command + containment ----
@@ -2268,6 +2274,43 @@ check("v87 seeded analysis is deterministic (label hash identical)",
       gc.labels_canonical_hash(_r1["labels"])
       == gc.labels_canonical_hash(_r2["labels"]))
 
+
+# v88 (r85): per-image entries must be exactly the expected set
+# (duplicates refused), suite records must carry a valid skip
+# count, the fixture gate's platforms lookup is type-guarded, and
+# finalize validates the results entries schema before use
+_dup = _synth_report()
+_dup["per_image"] = _dup["per_image"] + [dict(_dup["per_image"][0])]
+check("v88 G1 report with a duplicated per-image entry is refused",
+      len(_verify(_dup)) > 0)
+_noskip = _synth_report()
+del _noskip["suites"]["units"]["skips"]
+check("v88 G1 report without a suite skip count is refused",
+      len(_verify(_noskip)) > 0)
+_cli_src = open(cli.__file__, encoding="utf-8").read()
+check("v88 fixture gate platforms lookup is type-guarded",
+      "if isinstance(platforms, dict) else None" in _cli_src)
+_seg_src = _cli_src[_cli_src.index(
+    "    # results manifest completeness + binding"):]
+_seg_src = _seg_src[:_seg_src.index("    live_rows =")]
+_seg = "\n".join(ln[4:] if ln.startswith("    ") else ln
+                 for ln in _seg_src.splitlines())
+_ns = {"results": {"entries": [{"row_id": "r1",
+                                "run_kind": "primary"},
+                               "junk", {"row_id": "r2"}]},
+       "refusals": [], "rows": [],
+       "row_id_of": lambda r: "x",
+       "RUN_KINDS": cli.RUN_KINDS}
+exec(_seg, _ns)
+check("v88 finalize entries validation refuses malformed entries "
+      "without crashing",
+      len(_ns["refusals"]) >= 2 and len(_ns["entries"]) == 1)
+from scipy import ndimage as _ndi2
+_tie = np.zeros((3, 5))
+_tie[0, 4] = 7.0
+_tie[2, 1] = 7.0
+check("v88 DT tie oracle: first maximum in row-major order",
+      tuple(_ndi2.maximum_position(_tie)) == (0, 4))
 
 print()
 if FAILED:

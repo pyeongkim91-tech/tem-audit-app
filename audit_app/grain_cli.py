@@ -1084,6 +1084,32 @@ def cmd_fixture(args):
                                            gc.DEFAULT_D_EXPECTED_NM)
         return gt["border_excluded"]["N"] >= 30 and gt["border_included"]["N"] >= 30
 
+    # suites run FIRST (spec 6: the decision-table tests are a
+    # prerequisite of G1) and their outcomes are part of this
+    # report; the fixture analyses follow for evidence
+    # completeness, and no PASS is issued unless both passed
+    suites = {}
+    for name, script in (("units", "test_grain_units.py"),
+                         ("judge", "test_grain_judge.py")):
+        r = subprocess.run([sys.executable,
+                            os.path.join(REPO_ROOT, "tests", script)],
+                           capture_output=True, text=True,
+                           cwd=REPO_ROOT,
+                           env={**os.environ,
+                                "GRAIN_FIXTURE_SUITE_NESTED": "1"})
+        suites[name] = {"exit_code": r.returncode,
+                        "passed": r.returncode == 0,
+                        "skips": sum(1 for _ln in
+                                     (r.stdout or "").splitlines()
+                                     if _ln.startswith("SKIP ")),
+                        # the suites are part of the frozen evaluation
+                        # identity (spec 2.6/6): their source bytes are
+                        # recorded so a weakened expectation cannot
+                        # inherit an earlier PASS (r71)
+                        "sha256": gc.file_sha256(
+                            os.path.join(REPO_ROOT, "tests", script))}
+    suites_pass = all(s["passed"] for s in suites.values())
+
     artifacts = {}
     conditions_meta = {}
     images = []
@@ -1171,7 +1197,8 @@ def cmd_fixture(args):
                         "with --write-baseline and commit it before gating")
     doc = _load_json(baseline_path)
     platforms = doc.get("platforms") if isinstance(doc, dict) else None
-    committed = platforms.get(tag) if platforms else None
+    committed = (platforms.get(tag)
+                 if isinstance(platforms, dict) else None)
     if committed is None:
         return _invalid(f"FIXTURE_BASELINE has no entry for platform {tag}; "
                         "create it deliberately with --write-baseline")
@@ -1276,26 +1303,7 @@ def cmd_fixture(args):
 
     # G1 is the fixture results AND the two suites together (spec 6):
     # a fixture PASS on its own does not establish the gate, so the
-    # suites run here and their outcomes are part of this report
-    suites = {}
-    for name, script in (("units", "test_grain_units.py"),
-                         ("judge", "test_grain_judge.py")):
-        r = subprocess.run([sys.executable,
-                            os.path.join(REPO_ROOT, "tests", script)],
-                           capture_output=True, text=True,
-                           cwd=REPO_ROOT)
-        suites[name] = {"exit_code": r.returncode,
-                        "passed": r.returncode == 0,
-                        "skips": sum(1 for _ln in
-                                     (r.stdout or "").splitlines()
-                                     if _ln.startswith("SKIP ")),
-                        # the suites are part of the frozen evaluation
-                        # identity (spec 2.6/6): their source bytes are
-                        # recorded so a weakened expectation cannot
-                        # inherit an earlier PASS (r71)
-                        "sha256": gc.file_sha256(
-                            os.path.join(REPO_ROOT, "tests", script))}
-    suites_pass = all(s["passed"] for s in suites.values())
+
     report = {"verdict": "PASS" if (all_pass and suites_pass) else "FAIL",
               "per_image": per_image, "suites": suites,
               "core_set": core_file_set(), "core_set_hash": core_set_hash(core_file_set()),
@@ -1965,6 +1973,9 @@ def verify_g1_report(manifest, pkg_dir):
         path, sha = ref.get("path"), ref.get("sha256")
     if not path:
         return ["manifest has no G1 report reference"]
+    if not isinstance(path, str) or not isinstance(sha, str):
+        return ["manifest's G1 report reference is malformed "
+                "(path and sha256 must be strings)"]
     full = path if os.path.isabs(path) else os.path.join(pkg_dir, path)
     if not os.path.isfile(full):
         return ["G1 report file missing"]
@@ -2006,6 +2017,10 @@ def verify_g1_report(manifest, pkg_dir):
     _entry_suites = {}
     _rt = report.get("runtime")
     _tag = _rt.get("platform_tag") if isinstance(_rt, dict) else None
+    if not isinstance(_tag, str):
+        problems.append("G1 report runtime carries no valid "
+                        "platform_tag (spec 2.6)")
+        _tag = None
     if os.path.isfile(BASELINE_PATH):
         _bdoc = _load_json(BASELINE_PATH)
         _bplats = (_bdoc.get("platforms")
@@ -2036,15 +2051,22 @@ def verify_g1_report(manifest, pkg_dir):
                 os.path.splitext(os.path.basename(k))[0]
                 for k in _bt_arts if isinstance(k, str)
                 and k.endswith(".png")}
+    if not _expected_names:
+        problems.append("the baseline entry for the G1 report's "
+                        "platform carries no fixture image set; the "
+                        "report's fixture evidence cannot be "
+                        "authenticated (spec 2.6)")
     _per_image = report.get("per_image")
     if not isinstance(_per_image, list) or not _per_image:
         problems.append("G1 report carries no per-image fixture results "
                         "(spec 2.6)")
     else:
-        if _expected_names and \
-                {e.get("name") for e in _per_image
-                 if isinstance(e, dict)
-                 and isinstance(e.get("name"), str)} != _expected_names:
+        _pi_names = [e.get("name") if isinstance(e, dict) else None
+                     for e in _per_image]
+        if (
+                len(_per_image) != len(_expected_names)
+                or any(not isinstance(_n, str) for _n in _pi_names)
+                or set(_pi_names) != _expected_names):
             problems.append("G1 report's fixture set does not match the "
                             "baseline's fixture images (spec 2.6)")
         if any(not isinstance(e, dict) or e.get("pass") is not True
@@ -2066,6 +2088,13 @@ def verify_g1_report(manifest, pkg_dir):
         if _srec.get("passed") is not True or _srec.get("exit_code") != 0:
             problems.append(f"G1 report {_sname} suite did not pass "
                             f"(spec 2.6/6)")
+        _skips = _srec.get("skips")
+        if not isinstance(_skips, int) or isinstance(_skips, bool) \
+                or _skips < 0:
+            problems.append(f"G1 report {_sname} suite record has no "
+                            f"valid capability-skip count (spec 2.6/6: "
+                            f"the report must distinguish a fully "
+                            f"exercised suite from a skipped one)")
         _sp = os.path.join(REPO_ROOT, "tests", _script)
         if not os.path.isfile(_sp) \
                 or _srec.get("sha256") != gc.file_sha256(_sp):
@@ -4047,6 +4076,9 @@ def cmd_finalize(args):
 
     results_dir = os.path.dirname(os.path.abspath(args.results_manifest))
     results = _load_json(args.results_manifest)
+    if not isinstance(results, dict):
+        return {"verdict": "DEVELOPMENT",
+                "refusals": ["results manifest is not a JSON object"]}
     # as in batch, the registration commit's identity comes from the
     # registration attestation; the results manifest (written by batch
     # after the attestation existed) must AGREE with it, and the
@@ -4174,6 +4206,19 @@ def cmd_finalize(args):
 
     # results manifest completeness + binding
     entries = results.get("entries") or []
+    if not isinstance(entries, list):
+        refusals.append("results manifest entries is not a list")
+        entries = []
+    _entries_ok = []
+    for e in entries:
+        if not isinstance(e, dict) or not e.get("row_id") \
+                or not e.get("run_kind"):
+            refusals.append("results manifest carries a malformed "
+                            "entry (not an object with row_id and "
+                            "run_kind)")
+            continue
+        _entries_ok.append(e)
+    entries = _entries_ok
     by_key = {}
     for e in entries:
         k = (e["row_id"], e["run_kind"])
@@ -4512,6 +4557,72 @@ def cmd_finalize(args):
                                 f"{rid}/{kind}: re-executed grain "
                                 f"{_lab} record differs")
                             break
+                # the submitted grains.csv is a certified
+                # deliverable too (Codex r85 MAJOR): it must agree
+                # with the replayed grain records under the same
+                # rules as the summary records
+                _e_csv = by_key.get((rid, kind)) or {}
+                _csv_path = os.path.join(
+                    results_dir, _e_csv.get("dir", ""), "grains.csv")
+                _csv_rows = None
+                try:
+                    with open(_csv_path, newline="",
+                              encoding="utf-8") as _fh:
+                        _csv_rows = list(csv.DictReader(_fh))
+                except (OSError, UnicodeDecodeError, csv.Error):
+                    _csv_rows = None
+                if _csv_rows is None:
+                    refusals.append(f"{rid}/{kind}: submitted "
+                                    f"grains.csv is missing or "
+                                    f"unreadable")
+                else:
+                    _cg = {}
+                    _csv_bad = False
+                    for _r in _csv_rows:
+                        try:
+                            _lab = int(_r["grain_label"])
+                            _cg[_lab] = {
+                                "ecd_nm": (float(_r["ecd_nm"])
+                                           if _r["ecd_nm"] else None),
+                                "area_nm2": (float(_r["area_nm2"])
+                                             if _r["area_nm2"]
+                                             else None),
+                                "touches_border":
+                                    _r["touches_border"] == "True",
+                                "used": _r["used"] == "True"}
+                        except (KeyError, TypeError, ValueError):
+                            _csv_bad = True
+                            break
+                    if _csv_bad or len(_cg) != len(_csv_rows) \
+                            or set(_cg) != set(_g2):
+                        refusals.append(f"{rid}/{kind}: submitted "
+                                        f"grains.csv grain set "
+                                        f"differs from the "
+                                        f"re-executed records")
+                    else:
+                        for _lab, _a in _cg.items():
+                            _b = _g2[_lab]
+                            _bad = (_a["used"] != _b["used"]
+                                    or _a["touches_border"]
+                                    != _b["touches_border"])
+                            if not _bad:
+                                for _fld in ("ecd_nm", "area_nm2"):
+                                    _va, _vb = _a[_fld], _b[_fld]
+                                    if (_va is None) != (_vb is None):
+                                        _bad = True
+                                        break
+                                    if _va is not None:
+                                        _d = _sym_diff(_va, _vb)
+                                        if _d is None or _d > 0.001:
+                                            _bad = True
+                                            break
+                            if _bad:
+                                refusals.append(
+                                    f"{rid}/{kind}: submitted "
+                                    f"grains.csv record for grain "
+                                    f"{_lab} differs from the "
+                                    f"re-executed record")
+                                break
                 if s1["n_all"] != s2["n_all"]:
                     refusals.append(f"{rid}/{kind}: re-executed n_all differs")
                 if s1["groove_area_fraction"] != s2["groove_area_fraction"]:
