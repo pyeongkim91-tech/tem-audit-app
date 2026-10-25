@@ -806,3 +806,4 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - Kiro HIGH 1 (기준선 경로): **기각** — BASELINE_PATH는 grain_validation/FIXTURE_BASELINE.json을 가리키고 실제 repo에 그 위치에 있으며 G1 v82가 양 플랫폼에서 그 경로로 통과했다. 패킷의 평면 배치가 만든 착시.
 - 자체 발견 (탬퍼 프로브 실행 중): load_run 안의 지역 `import math`가 모듈 수준 import를 가려, 내 V1 유한성 검사가 그 import보다 앞에서 실행되며 NameError를 냈다 — 지역 import를 제거해 처분. 프로브가 없었다면 GUI 불러오기 전체가 죽은 채로 동결될 뻔했다.
 - 검증: 단위 179 PASS (전이성 1건 제외), 판정 76건 (케이스 9b 추가), 미니 탬퍼 프로브 9/9 (control·CSV NaN·summary NaN·label 9999·N null·분율 편집·L̄ 편집·rect 이동 거부, ROI 문서 부재 시 라벨 단독 강등), GUI E2E·overlay 프로브 재통과.
+- G1 v83: 양 플랫폼 PASS 12/12, 스위트 종료 코드 0/0, 스위트 해시 동일. 동결 트리 VM 3173ad0 / 미니 00cd516. r81 dispatch.
