@@ -827,3 +827,4 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - MINOR (Codex): analyze summary에 pixel_aspect 가정이 없었다 (§2.2). 처분: "square" 기록.
 - MEDIUM (Kiro): 소견 항목의 필수 키가 없으면 finalize가 KeyError로 죽었다. 처분: 거부 사유로 변환.
 - MINOR (Codex, i18n): 종전 처분 (구현 부채).
+- G1 v85: 양 플랫폼 PASS 12/12, 스위트 종료 코드 0/0, 스위트 해시 동일. 동결 트리 VM dfef308 / 미니 e46717d. r83 dispatch.
