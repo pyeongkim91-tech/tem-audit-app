@@ -300,11 +300,17 @@ def remote_host_problem(manifest):
     _ssh_family = ("ssh" in url.split("://", 1)[0]) if "://" in url \
         else ("@" in url)
     if _ssh_family:
-        effective = _ssh_effective_host(url_host)
+        _dest = url_host
+        _ui = (url.split("://", 1)[1] if "://" in url else url)
+        if "@" in _ui:
+            _user = _ui.split("@", 1)[0].split(":", 1)[0]
+            if _user:
+                _dest = f"{_user}@{url_host}"
+        effective = _ssh_effective_host(_dest)
         if effective and effective != url_host and _host_is_local(effective):
             return ("remote host resolves through ssh config to this "
                     "machine (spec 4.2)")
-        if _ssh_proxy_present(url_host):
+        if _ssh_proxy_present(_dest):
             return ("remote ssh config routes through a proxy; the "
                     "effective endpoint cannot be verified (spec 4.2)")
     if url_host != host:
@@ -4077,12 +4083,19 @@ def cmd_finalize(args):
     results_dir = os.path.dirname(os.path.abspath(args.results_manifest))
     results = _load_json(args.results_manifest)
     if not isinstance(results, dict):
-        return {"verdict": "DEVELOPMENT",
-                "refusals": ["results manifest is not a JSON object"]}
+        # not an early return: the refusal flows through the
+        # normal path so callers get the documented verdict
+        # record (Codex r86 MINOR)
+        results = {}
+        _manifest_not_object = True
+    else:
+        _manifest_not_object = False
     # as in batch, the registration commit's identity comes from the
     # registration attestation; the results manifest (written by batch
     # after the attestation existed) must AGREE with it, and the
     # package manifest never sources it (spec 4.2)
+    if _manifest_not_object:
+        refusals.append("results manifest is not a JSON object")
     reg_att = _attestation_fields(getattr(args, "registration_attestation", None))
     reg_commit = reg_att.get("registration_commit") if reg_att else None
     if not reg_commit:
@@ -4211,12 +4224,26 @@ def cmd_finalize(args):
         entries = []
     _entries_ok = []
     for e in entries:
-        if not isinstance(e, dict) or not e.get("row_id") \
-                or not e.get("run_kind"):
+        if not isinstance(e, dict) or any(
+                not isinstance(e.get(_f), str) or not e.get(_f)
+                for _f in ("row_id", "run_kind", "dir",
+                           "summary_sha256", "labels_sha256",
+                           "config_hash", "calibration_source")):
             refusals.append("results manifest carries a malformed "
-                            "entry (not an object with row_id and "
-                            "run_kind)")
+                            "entry (an entry must be an object with "
+                            "string row_id, run_kind, dir, "
+                            "summary_sha256, labels_sha256, "
+                            "config_hash and calibration_source)")
             continue
+        _rd = os.path.realpath(os.path.join(results_dir,
+                                            e.get("dir", "")))
+        if _rd != os.path.realpath(results_dir) and not _rd.startswith(
+                os.path.realpath(results_dir) + os.sep):
+            refusals.append("results manifest entry dir escapes "
+                            "the results tree whose committed bytes "
+                            "were checked (spec 4.2)")
+            continue
+        e["dir"] = os.path.relpath(_rd, os.path.realpath(results_dir))
         _entries_ok.append(e)
     entries = _entries_ok
     by_key = {}
@@ -4238,7 +4265,17 @@ def cmd_finalize(args):
     # no run entries; finalize re-derives the deviation below before it
     # may reach the judge
     dev_by_row = {}
-    for d in results.get("deviations") or []:
+    _devs_in = results.get("deviations") or []
+    if not isinstance(_devs_in, list):
+        refusals.append("results manifest deviations is not a list")
+        _devs_in = []
+    for d in _devs_in:
+        if not isinstance(d, dict) or not d.get("row_id") \
+                or not d.get("code"):
+            refusals.append("results manifest carries a malformed "
+                            "deviation (not an object with row_id "
+                            "and code)")
+            continue
         if d["row_id"] not in live_ids:
             refusals.append(f"deviation recorded for unregistered row {d['row_id']}")
         if d["row_id"] in dev_by_row:
@@ -4568,7 +4605,18 @@ def cmd_finalize(args):
                 try:
                     with open(_csv_path, newline="",
                               encoding="utf-8") as _fh:
-                        _csv_rows = list(csv.DictReader(_fh))
+                        _rd_csv = csv.DictReader(_fh)
+                        if _rd_csv.fieldnames != [
+                                "grain_label", "area_nm2", "ecd_nm",
+                                "feret_diameter_max",
+                                "axis_major_length",
+                                "axis_minor_length", "centroid_x_px",
+                                "centroid_y_px", "solidity",
+                                "touches_border", "used",
+                                "risk_flags"]:
+                            _csv_rows = None
+                        else:
+                            _csv_rows = list(_rd_csv)
                 except (OSError, UnicodeDecodeError, csv.Error):
                     _csv_rows = None
                 if _csv_rows is None:
@@ -4580,6 +4628,11 @@ def cmd_finalize(args):
                     _csv_bad = False
                     for _r in _csv_rows:
                         try:
+                            if _r["touches_border"] not in ("True",
+                                                            "False") \
+                                    or _r["used"] not in ("True",
+                                                          "False"):
+                                raise ValueError("boolean token")
                             _lab = int(_r["grain_label"])
                             _cg[_lab] = {
                                 "ecd_nm": (float(_r["ecd_nm"])

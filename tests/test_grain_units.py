@@ -2295,8 +2295,13 @@ _seg_src = _cli_src[_cli_src.index(
 _seg_src = _seg_src[:_seg_src.index("    live_rows =")]
 _seg = "\n".join(ln[4:] if ln.startswith("    ") else ln
                  for ln in _seg_src.splitlines())
-_ns = {"results": {"entries": [{"row_id": "r1",
-                                "run_kind": "primary"},
+_ns = {"os": os, "results_dir": tmp,
+       "results": {"entries": [{"row_id": "r1",
+                                "run_kind": "primary",
+                                "dir": "d1", "summary_sha256": "s",
+                                "labels_sha256": "l",
+                                "config_hash": "c",
+                                "calibration_source": "cal"},
                                "junk", {"row_id": "r2"}]},
        "refusals": [], "rows": [],
        "row_id_of": lambda r: "x",
@@ -2305,12 +2310,29 @@ exec(_seg, _ns)
 check("v88 finalize entries validation refuses malformed entries "
       "without crashing",
       len(_ns["refusals"]) >= 2 and len(_ns["entries"]) == 1)
+_seg2_src = _cli_src[_cli_src.index("    dev_by_row = {}"):]
+_seg2_src = _seg2_src[:_seg2_src.index("    expected_cfg =")]
+_seg2 = "\n".join(ln[4:] if ln.startswith("    ") else ln
+                  for ln in _seg2_src.splitlines())
+_ns2 = {"results": {"deviations": ["junk", {"row_id": "rX"},
+                                   {"row_id": "rX",
+                                    "code": "no_coverage"}]},
+        "refusals": [], "live_ids": {"rX"}, "entries": []}
+exec(_seg2, _ns2)
+check("v89 finalize deviations validation refuses malformed "
+      "deviations without crashing",
+      len(_ns2["refusals"]) >= 2 and "rX" in _ns2["dev_by_row"])
 from scipy import ndimage as _ndi2
 _tie = np.zeros((3, 5))
 _tie[0, 4] = 7.0
 _tie[2, 1] = 7.0
 check("v88 DT tie oracle: first maximum in row-major order",
       tuple(_ndi2.maximum_position(_tie)) == (0, 4))
+_comp = np.ones((3, 5), dtype=int)
+check("v89 DT tie oracle (production labeled form): first maximum "
+      "in row-major order",
+      tuple(_ndi2.maximum_position(_tie, labels=_comp, index=1))
+      == (0, 4))
 
 print()
 if FAILED:

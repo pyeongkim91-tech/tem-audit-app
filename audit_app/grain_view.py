@@ -686,6 +686,18 @@ class GrainView(QWidget):
                     self._discarded_ledger_sha = gc.file_sha256(
                         _ledger_path)
                 actions = []
+            elif not actions:
+                # a header-only ledger (complete header, zero data
+                # rows) is malformed under the frozen contract: it
+                # would otherwise be overwritten silently at save
+                QMessageBox.critical(
+                    self, "감사 원장 형식 오류",
+                    "원장에 데이터 행이 없습니다 (머리글만 있는 "
+                    "원장). 원장을 적용하지 않습니다 (fail-closed).")
+                if os.path.isfile(_ledger_path):
+                    self._discarded_ledger_sha = gc.file_sha256(
+                        _ledger_path)
+                actions = []
 
         def _mark_discarded():
             if os.path.isfile(_ledger_path):
