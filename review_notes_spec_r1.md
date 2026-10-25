@@ -807,3 +807,13 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - 자체 발견 (탬퍼 프로브 실행 중): load_run 안의 지역 `import math`가 모듈 수준 import를 가려, 내 V1 유한성 검사가 그 import보다 앞에서 실행되며 NameError를 냈다 — 지역 import를 제거해 처분. 프로브가 없었다면 GUI 불러오기 전체가 죽은 채로 동결될 뻔했다.
 - 검증: 단위 179 PASS (전이성 1건 제외), 판정 76건 (케이스 9b 추가), 미니 탬퍼 프로브 9/9 (control·CSV NaN·summary NaN·label 9999·N null·분율 편집·L̄ 편집·rect 이동 거부, ROI 문서 부재 시 라벨 단독 강등), GUI E2E·overlay 프로브 재통과.
 - G1 v83: 양 플랫폼 PASS 12/12, 스위트 종료 코드 0/0, 스위트 해시 동일. 동결 트리 VM 3173ad0 / 미니 00cd516. r81 dispatch.
+
+## r81 (v83 대상) → v84 (2026-10-25)
+- Codex: NOT-READY — CRITICAL 0, MAJOR 2, MINOR 1 (판정 77건 자체 실행 통과). Kiro: CRITICAL 1, HIGH 2, MEDIUM 1.
+- MAJOR 1 (Codex): v83의 내용 탐색이 전역 유일성을 요구해, 이전 패키지를 같은 repo에 보존하면 (정상 운용) 종결 트리에 매니페스트가 2개가 되어 정당한 승계가 거부됐다. 처분: 바인딩은 완료 체인을 따른다 — 후보는 그 매니페스트가 묶은 로그가 종결 커밋에 있고 현재 로그가 그 바이트로 시작할 때 확정되고, 전임자는 확정 후보 중 로그가 다른 확정 후보 로그의 진부분 접두사가 아닌 것 (가장 긴 접두사). 단위 테스트 repo64 (매니페스트 2개 보존 계보) 추가.
+- MAJOR 2 (Codex): finalize의 재생 대조 헬퍼가 유한성을 검사하지 않아 제출값 NaN이 유한한 재생값과 일치로 판정됐다 (GUI 쪽은 v83에서 닫혔으나 finalize에 평행 구멍). 처분: symmetric_rel_diff가 비유한·비수치 피연산자를 무한 차이로 반환 — finalize·진단의 모든 대조가 함께 닫힌다.
+- MINOR (Codex) = MEDIUM (Kiro): findings 기록 명령의 중복 키가 조건 단위라 두 기준을 함께 기록할 수 없었다 (v83에서 finalize 쪽만 고친 비대칭). 처분: 명령의 키도 (paper, condition, criterion).
+- HIGH 1 (Kiro): 분석 설정값이 검증 없이 비교식에 흘러 NaN 설정이 조용히 빈 모집단을 냈다. 처분: analyze_gray 진입점에서 설정 전체의 유한성·물리 범위 검증 (bad_config).
+- HIGH 2 (Kiro): 등록 행 경로가 절대 경로·../ 탈출을 허용해 등록 트리에 커밋된 적 없는 외부 콘텐츠가 해시로만 묶일 수 있었다. 행 파일 해시는 진단·배치에서 대조되지만 등록 생성 시점의 포함성은 강제된 적이 없다. 처분: 패키지 밖 경로는 등록 문제.
+- CRITICAL (Kiro, 기준선 경로): **기각** — r80과 같은 지적의 재제출. 실제 repo에서 기준선은 grain_validation/FIXTURE_BASELINE.json에 있고 G1 v83이 양 플랫폼에서 그 경로로 통과했다. 패킷 평면 배치의 착시이며, 같은 기각이 세 번째 반복되고 있다.
+- 검증: 단위 185 PASS (전이성 1건 제외), 판정 77건 (Codex 자체 실행 포함).

@@ -2006,6 +2006,160 @@ check("v83 malformed baseline entry yields INVALID, not a traceback",
       _rc83 == 1 and _rep83["verdict"] == "INVALID")
 
 
+# --- v84 (r81): numeric hardening + findings command + containment ----
+check("v84 symmetric_rel_diff treats NaN as an unbounded difference",
+      gc.symmetric_rel_diff(float("nan"), 500.0) == float("inf")
+      and gc.symmetric_rel_diff(500.0, float("inf")) == float("inf")
+      and gc.symmetric_rel_diff("x", 1.0) == float("inf")
+      and gc.symmetric_rel_diff(500.0, 500.0) == 0.0
+      and gc.symmetric_rel_diff(None, 1.0) is None)
+expect_error("v84 NaN gate_frac is bad_config", "bad_config",
+             lambda: gc.analyze_gray(
+                 np.zeros((8, 8)), 2.5,
+                 {**gc.default_config(), "gate_frac": float("nan")},
+                 (0, 0, 8, 8)))
+expect_error("v84 zero d_expected is bad_config", "bad_config",
+             lambda: gc.analyze_gray(
+                 np.zeros((8, 8)), 2.5,
+                 {**gc.default_config(), "d_expected_nm": 0},
+                 (0, 0, 8, 8)))
+check("v84 findings command records the second criterion (r81)",
+      cli.cmd_findings(_ap.Namespace(
+          results=_rdir58, paper="P1", condition="C1",
+          criterion="grooves_continuous",
+          note="grooves break at triple junctions")) == 0
+      and cli.cmd_findings(_ap.Namespace(
+          results=_rdir58, paper="P1", condition="C1",
+          criterion="grooves_continuous", note="again")) == 1)
+pkg_esc = _write_pkg("pkg_escape", [
+    _blank_row(condition_id="C1", role="primary", panel_id="F1",
+               image_path="../escape.png", image_sha256="0" * 64,
+               roi_file="ok.roi.json", roi_sha256="0" * 64,
+               calibration_file="ok.cal.json", calibration_sha256="0" * 64,
+               reported_source="printed", reported_value="500",
+               reported_verbatim="500", reported_precision="1"),
+])
+_rows, _man, probs_esc, _ri = cli.load_registration(pkg_esc,
+                                                    phase="preliminary")
+check("v84 registration path escaping the package is a problem",
+      any("escapes the registration package" in p for p in probs_esc))
+
+# --- v84 (r81): lineage chain binding with preserved packages ---------
+# batch 2's registration tree preserves batch 1's package, so its
+# tree holds TWO manifests; the chain (not global uniqueness) must
+# identify batch 2's manifest for the batch-3 continuation
+_repo64 = os.path.join(tmp, "repo64")
+_bare64 = os.path.join(tmp, "bare64.git")
+os.makedirs(_repo64)
+_sp.run(["git", "init", "--bare", "-q", _bare64], check=True,
+        capture_output=True)
+def _g64(*a):
+    _sp.run(["git", "-C", _repo64, *a], check=True, env=_env57,
+            capture_output=True)
+_g64("init", "-q")
+_g64("remote", "add", "origin", _bare64)
+def _head64():
+    return _sp.run(["git", "-C", _repo64, "rev-parse", "HEAD"],
+                   capture_output=True, text=True, env=_env57).stdout.strip()
+_pkg64a = os.path.join(_repo64, "batch1", "pkg")
+os.makedirs(_pkg64a)
+_diag64a = os.path.join(_pkg64a, "diagnostics.json")
+with open(_diag64a, "w", encoding="utf-8") as f:
+    f.write("{}")
+_g64("add", ".")
+_g64("commit", "-qm", "preliminary-1")
+_A64a = _head64()
+_log64a = os.path.join(_repo64, "batch1", "attempts_B1.jsonl")
+cli.append_attempt(_log64a, {"kind": "lineage", "previous_batch": "",
+                             "previous_results_commit": ""})
+cli.append_attempt(_log64a, {"kind": "diagnostic",
+                             "preliminary_commit": _A64a,
+                             "diagnostics_sha256": gc.file_sha256(_diag64a)})
+with open(os.path.join(_pkg64a, "manifest.json"), "w",
+          encoding="utf-8") as f:
+    json.dump({"preliminary_commit": _A64a,
+               "attempts_log_sha256": gc.file_sha256(_log64a)}, f)
+_g64("add", ".")
+_g64("commit", "-qm", "registration closing-1")
+_B64a = _head64()
+os.makedirs(os.path.join(_repo64, "results"))
+with open(os.path.join(_repo64, "results", "results_manifest.json"),
+          "w", encoding="utf-8") as f:
+    json.dump({"registration_commit": _B64a}, f)
+_g64("add", ".")
+_g64("commit", "-qm", "results-1")
+_R64a = _head64()
+os.makedirs(os.path.join(_repo64, "verdicts"))
+with open(os.path.join(_repo64, "verdicts", _R64a + ".json"),
+          "w", encoding="utf-8") as f:
+    json.dump({"registration_commit": _B64a, "results_commit": _R64a,
+               "verdict": "PASS"}, f)
+_g64("add", ".")
+_g64("commit", "-qm", "verdict-1")
+_V64a = _head64()
+_pkg64b = os.path.join(_repo64, "batch2", "pkg2")
+os.makedirs(_pkg64b)
+_diag64b = os.path.join(_pkg64b, "diagnostics.json")
+with open(_diag64b, "w", encoding="utf-8") as f:
+    f.write("{}")
+_g64("add", ".")
+_g64("commit", "-qm", "preliminary-2")
+_A64b = _head64()
+_log64b = os.path.join(_repo64, "attempts_B2.jsonl")
+with open(_log64a, "rb") as f:
+    _b64 = f.read()
+with open(_log64b, "wb") as f:
+    f.write(_b64)
+cli.append_attempt(_log64b, {"kind": "lineage", "previous_batch": _V64a,
+                             "previous_results_commit": _R64a})
+cli.append_attempt(_log64b, {"kind": "diagnostic",
+                             "preliminary_commit": _A64b,
+                             "diagnostics_sha256": gc.file_sha256(_diag64b)})
+with open(os.path.join(_pkg64b, "manifest.json"), "w",
+          encoding="utf-8") as f:
+    json.dump({"preliminary_commit": _A64b,
+               "attempts_log_sha256": gc.file_sha256(_log64b)}, f)
+_g64("add", ".")
+_g64("commit", "-qm", "registration closing-2")
+_B64b = _head64()
+with open(os.path.join(_repo64, "results", "results_manifest.json"),
+          "w", encoding="utf-8") as f:
+    json.dump({"registration_commit": _B64b}, f)
+_g64("add", ".")
+_g64("commit", "-qm", "results-2")
+_R64b = _head64()
+with open(os.path.join(_repo64, "verdicts", _R64b + ".json"),
+          "w", encoding="utf-8") as f:
+    json.dump({"registration_commit": _B64b, "results_commit": _R64b,
+               "verdict": "PASS"}, f)
+_g64("add", ".")
+_g64("commit", "-qm", "verdict-2")
+_V64b = _head64()
+_pkg64c = os.path.join(_repo64, "batch3", "pkg3")
+os.makedirs(_pkg64c)
+_diag64c = os.path.join(_pkg64c, "diagnostics.json")
+with open(_diag64c, "w", encoding="utf-8") as f:
+    f.write("{}")
+_g64("add", ".")
+_g64("commit", "-qm", "preliminary-3")
+_A64c = _head64()
+_g64("push", "-q", "origin", "HEAD:refs/heads/main")
+_log64c = os.path.join(_repo64, "attempts_B3.jsonl")
+with open(_log64b, "rb") as f:
+    _b64 = f.read()
+with open(_log64c, "wb") as f:
+    f.write(_b64)
+cli.append_attempt(_log64c, {"kind": "lineage", "previous_batch": _V64b,
+                             "previous_results_commit": _R64b})
+cli.append_attempt(_log64c, {"kind": "diagnostic",
+                             "preliminary_commit": _A64c,
+                             "diagnostics_sha256": gc.file_sha256(_diag64c)})
+_man64 = {"attempts_log_sha256": gc.file_sha256(_log64c),
+          "preliminary_commit": _A64c}
+check("v84 two preserved manifests still bind via the chain",
+      cli.attempts_log_problem(_log64c, _man64, _pkg64c, _repo64) is None)
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

@@ -128,13 +128,13 @@
    },
    "generator_sources": {
     "audit_app/__init__.py": "e26dd416fd0bcc9ac8668102e6bd7563e35cb389ad3d30dd14a9594695930b77",
-    "audit_app/grain_cli.py": "2867c1ada8836834f71958f404bf7de3bf45b76289cdc7c722c9fb3f373e5d52",
-    "audit_app/grain_core.py": "7d34b37d9c3f0b72cdc417e5d6266059e38d14b7325f57a1f9db1f8c427237d0",
+    "audit_app/grain_cli.py": "8a42dce51be6ba9792aa8ba62ebbbc5b82de0a3c0a627fa3b5c368951422fe25",
+    "audit_app/grain_core.py": "7d879f8745646761ec53adab3ab078e294fdb631c31bed94e5e1e2ab04b2c15e",
     "audit_app/grain_reference.py": "53364ced4bb604221e7b57f8c5cb4e6223ec53ff53418ef65c02268a793db9cb"
    },
    "suite_sources": {
     "judge": "a208cab17d99640b4d4e31e54545915bf9f866c8ad902cea57a5975a62bdc484",
-    "units": "76b4c00ac39b73b0cd090e38fa515110f94fa1c253d000ae2818ee9d061f8c54"
+    "units": "482deaeed3c3db380247a58f29e211b01550e0abdad410fd85350a39b3d823aa"
    }
   },
   "macosx-26.0-arm64": {
@@ -264,13 +264,13 @@
    },
    "generator_sources": {
     "audit_app/__init__.py": "e26dd416fd0bcc9ac8668102e6bd7563e35cb389ad3d30dd14a9594695930b77",
-    "audit_app/grain_cli.py": "2867c1ada8836834f71958f404bf7de3bf45b76289cdc7c722c9fb3f373e5d52",
-    "audit_app/grain_core.py": "7d34b37d9c3f0b72cdc417e5d6266059e38d14b7325f57a1f9db1f8c427237d0",
+    "audit_app/grain_cli.py": "8a42dce51be6ba9792aa8ba62ebbbc5b82de0a3c0a627fa3b5c368951422fe25",
+    "audit_app/grain_core.py": "7d879f8745646761ec53adab3ab078e294fdb631c31bed94e5e1e2ab04b2c15e",
     "audit_app/grain_reference.py": "53364ced4bb604221e7b57f8c5cb4e6223ec53ff53418ef65c02268a793db9cb"
    },
    "suite_sources": {
     "judge": "a208cab17d99640b4d4e31e54545915bf9f866c8ad902cea57a5975a62bdc484",
-    "units": "76b4c00ac39b73b0cd090e38fa515110f94fa1c253d000ae2818ee9d061f8c54"
+    "units": "482deaeed3c3db380247a58f29e211b01550e0abdad410fd85350a39b3d823aa"
    }
   }
  },

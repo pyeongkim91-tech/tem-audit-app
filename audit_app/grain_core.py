@@ -226,6 +226,39 @@ def config_hash(cfg):
     return sha256_hex(canonical_json_bytes(cfg))
 
 
+def validate_config(cfg):
+    """Reject a config whose values cannot drive the frozen pipeline
+    (spec 2.3, v84): every field must be a finite number inside its
+    physical range. A NaN gate fraction or expected size otherwise
+    flows into comparisons that all evaluate False and silently
+    yields empty or partial populations instead of a coded error."""
+    if not isinstance(cfg, dict):
+        raise GrainError("bad_config", "config must be a JSON object")
+    for key in ("d_expected_nm", "prior_upper_nm", "bg_sigma_frac",
+                "smooth_sigma_px", "peak_min_distance", "core_tau_frac",
+                "watershed_compactness", "gate_frac"):
+        v = cfg.get(key)
+        if not _is_finite_number(v):
+            raise GrainError(
+                "bad_config", f"config field {key} must be a finite number")
+    if float(cfg["d_expected_nm"]) <= 0:
+        raise GrainError("bad_config", "d_expected_nm must be positive")
+    if float(cfg["prior_upper_nm"]) <= 0:
+        raise GrainError("bad_config", "prior_upper_nm must be positive")
+    if float(cfg["bg_sigma_frac"]) <= 0:
+        raise GrainError("bad_config", "bg_sigma_frac must be positive")
+    if float(cfg["smooth_sigma_px"]) <= 0:
+        raise GrainError("bad_config", "smooth_sigma_px must be positive")
+    if float(cfg["peak_min_distance"]) < 1:
+        raise GrainError("bad_config", "peak_min_distance must be at least 1")
+    if not 0.0 < float(cfg["core_tau_frac"]) < 1.0:
+        raise GrainError("bad_config", "core_tau_frac must lie in (0, 1)")
+    if float(cfg["watershed_compactness"]) < 0:
+        raise GrainError("bad_config", "watershed_compactness must be >= 0")
+    if not 0.0 < float(cfg["gate_frac"]) <= 1.0:
+        raise GrainError("bad_config", "gate_frac must lie in (0, 1]")
+
+
 # ---------------------------------------------------------------- calibration
 
 def _is_finite_number(x):
@@ -542,6 +575,7 @@ def analyze_gray(gray, nm_per_px, cfg, roi_rect, roi_offset=(0, 0)):
     gray: full image array in [0, 1]; roi_rect selects the analysis domain.
     Returns a result dict (labels/groove are ROI-domain arrays).
     """
+    validate_config(cfg)
     x0, y0, x1, y1 = roi_rect
     roi = np.ascontiguousarray(gray[y0:y1, x0:x1], dtype=np.float64)
     H, W = roi.shape
@@ -900,7 +934,13 @@ def match_populations(prod_labels, gt_labels, prod_ids, gt_ids):
 def symmetric_rel_diff(a, b):
     if a is None or b is None:
         return None
-    denom = (abs(a) + abs(b)) / 2.0
+    try:
+        fa, fb = float(a), float(b)
+    except (TypeError, ValueError):
+        return math.inf
+    if not (math.isfinite(fa) and math.isfinite(fb)):
+        return math.inf
+    denom = (abs(fa) + abs(fb)) / 2.0
     if denom == 0:
         return 0.0
-    return abs(a - b) / denom
+    return abs(fa - fb) / denom

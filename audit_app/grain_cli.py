@@ -594,6 +594,59 @@ def attempts_log_problem(log_path, manifest, pkg, repo):
                                 if len(_pairs) == 1:
                                     info["prelim"], info["hash"] = \
                                         next(iter(_pairs))
+                                elif len(_pairs) > 1:
+                                    # historical packages preserved in
+                                    # the same tree make the pair set
+                                    # non-unique (r81): bind through
+                                    # the chain instead -- a candidate
+                                    # is confirmed when the log bytes
+                                    # its manifest bound sit at the
+                                    # terminal commit AND the current
+                                    # log begins with them; the
+                                    # predecessor is the confirmed
+                                    # candidate whose log is not a
+                                    # proper prefix of another
+                                    # confirmed candidate's log
+                                    try:
+                                        with open(log_path, "rb") as _lf:
+                                            _disk = _lf.read()
+                                    except OSError:
+                                        _disk = b""
+                                    _blobs = {}
+                                    _lt2 = subprocess.run(
+                                        ["git", "-C", repo, "ls-tree",
+                                         "-r", "--name-only", pb],
+                                        capture_output=True)
+                                    if _lt2.returncode == 0:
+                                        for _cand in _lt2.stdout.decode(
+                                                "utf-8", "replace"
+                                                ).splitlines():
+                                            if not _cand.endswith(".jsonl"):
+                                                continue
+                                            _rr = subprocess.run(
+                                                ["git", "-C", repo, "show",
+                                                 f"{pb}:{_cand}"],
+                                                capture_output=True)
+                                            if _rr.returncode == 0:
+                                                _blobs[hashlib.sha256(
+                                                    _rr.stdout).hexdigest()
+                                                    ] = _rr.stdout
+                                    _conf = {}
+                                    for _pc, _hh in _pairs:
+                                        _b = _blobs.get(_hh)
+                                        if _b is not None and _disk.startswith(
+                                                _b):
+                                            _conf[(_pc, _hh)] = _b
+                                    _max = [(pc, hh) for (pc, hh), b
+                                            in _conf.items()
+                                            if not any(
+                                                b is not b2
+                                                and b2.startswith(b)
+                                                and len(b2) > len(b)
+                                                for b2 in _conf.values())]
+                                    if len(_max) == 1:
+                                        info["prelim"], info["hash"] = \
+                                            _max[0]
                 resolved[pb] = info
     exempt = {i["prelim"] for i in resolved.values()
               if i["terminal"] and i["prelim"]}
@@ -1395,6 +1448,23 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
             _seen_ids[_fold] = _idv
         rid = row_id_of(row)
         row["role"] = (row["role"] or "").strip()  # canonical token
+        for _pk in ("image_path", "roi_file", "calibration_file",
+                    "second_calibration_file"):
+            _pv = (row.get(_pk) or "").strip()
+            if not _pv:
+                continue
+            _full = os.path.normpath(os.path.join(pkg_dir, _pv))
+            try:
+                _inside = os.path.commonpath(
+                    [_full, os.path.normpath(pkg_dir)]) == os.path.normpath(
+                        pkg_dir)
+            except ValueError:
+                _inside = False
+            if os.path.isabs(_pv) or not _inside:
+                problems.append(
+                    f"{rid}: {_pk} escapes the registration package "
+                    f"({_pv}) (spec 2.9: registered inputs live inside "
+                    f"the package and its committed tree)")
         if row["role"] not in ("primary", "secondary", "excluded"):
             problems.append(f"{rid}: unknown role {row['role']!r}")
             continue
@@ -2883,9 +2953,11 @@ def cmd_findings(args):
     doc = ({"findings": []} if not os.path.isfile(fpath)
            else _load_json(fpath))
     if any(f["paper_id"] == args.paper and f["condition_id"] == args.condition
+           and f.get("criterion") == args.criterion
            for f in doc["findings"]):
         print(json.dumps({"findings": "refused",
-                          "reason": "finding already recorded for the condition"},
+                          "reason": "finding already recorded for the "
+                                    "condition and criterion"},
                          ensure_ascii=False))
         return 1
     if not (getattr(args, "note", "") or "").strip():
