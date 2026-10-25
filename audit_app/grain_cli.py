@@ -281,8 +281,15 @@ def remote_host_problem(manifest):
                     f"registered set (scp form, ssh://, https://, "
                     f"git://; spec 4.2)")
         rest = url.split("://", 1)[1]
-        authority = rest.split("/", 1)[0]
-        url_host = authority.rsplit("@", 1)[-1].split(":", 1)[0]
+        authority = rest.split("/", 1)[0].rsplit("@", 1)[-1]
+        if authority.startswith("["):
+            # IPv6 literal: the host is the bracketed part -- a naive
+            # colon split would read "[" and skip every locality
+            # check (r75)
+            _end = authority.find("]")
+            url_host = authority[1:_end] if _end > 0 else ""
+        else:
+            url_host = authority.split(":", 1)[0]
     elif "@" in url and ":" in url.split("@", 1)[1]:
         url_host = url.split("@", 1)[1].split(":", 1)[0]
     if not url_host:
@@ -1723,6 +1730,44 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
         for sk, axes in series_axes.items():
             if len(axes) > 1:
                 problems.append(f"{sk}: one series spans multiple axes {sorted(axes)}")
+        # candidate-register join (spec 4.1, r75): the register's
+        # candidate values ARE paper_ids, and the register is the
+        # batch's scope ledger -- an included candidate must reach
+        # the inventory/registration, an excluded one must not, and
+        # a registered paper must have been screened. Without the
+        # join, a candidate omitted from BOTH other files passed
+        # every check and the scope was unaudited.
+        _reg_path = os.path.join(pkg_dir, "candidate_register.csv")
+        if os.path.isfile(_reg_path):
+            try:
+                with open(_reg_path, newline="",
+                          encoding="utf-8-sig") as f:
+                    _reg_rows = [dict(r) for r in csv.DictReader(f)]
+            except Exception:
+                _reg_rows = []
+            _inv_papers = {p for (p, _c) in inv_keys}
+            _reg_papers = {r["paper_id"] for r in rows}
+            _seen_cand = set()
+            for _rr in _reg_rows:
+                _cand = (_rr.get("candidate") or "").strip()
+                _st = (_rr.get("status") or "").strip()
+                if not _cand:
+                    continue
+                _seen_cand.add(_cand)
+                if _st == "include" and _cand not in _inv_papers \
+                        and _cand not in _reg_papers:
+                    problems.append(
+                        f"candidate register includes {_cand} but it "
+                        f"never reaches the condition inventory or "
+                        f"registration (spec 4.1 scope join)")
+                if _st == "exclude" and _cand in _reg_papers:
+                    problems.append(
+                        f"candidate register excludes {_cand} but it "
+                        f"is registered (spec 4.1 scope join)")
+            for _p in sorted(_reg_papers - _seen_cand):
+                problems.append(
+                    f"registered paper {_p} has no candidate register "
+                    f"row (spec 4.1 scope join)")
     else:
         problems.append("condition_inventory.csv missing")
 
@@ -2601,6 +2646,15 @@ def cmd_batch(args):
         # an aborted re-run must not leave a previous batch's manifest
         # behind as if it were this run's output (spec 2.9, v58)
         os.remove(_stale)
+    # a rerun also clears every registered row's output directory:
+    # a row that becomes a deviation on this run must leave NO
+    # artifacts behind -- the contract is that a deviated row's
+    # summary/label outputs do not exist (spec 2.9, r75)
+    import shutil as _shutil
+    for _row in rows:
+        _rd = os.path.join(out_root, _safe_dir(row_id_of(_row)))
+        if os.path.isdir(_rd):
+            _shutil.rmtree(_rd)
     entries = []
     deviations = []
     for row in rows:
@@ -2735,7 +2789,13 @@ def _panel_measurement(summary, row):
     # population: spec 4.2 ends the whole condition as no_result.
     # The distinction rides on this flag through every aggregate
     # (r74 CRITICAL)
-    no_result = summary.get("status") not in (None, "ok")
+    # completion vocabulary of the frozen core: "ok" and "partial"
+    # (a completed analysis in which some block is below its floor
+    # -- e.g. ECD reportable with insufficient intercepts, or panels
+    # that must pool) are COMPLETED; anything else is a termination
+    # reason (uniform_roi, no_grains_detected, ...). An unknown
+    # status fails closed as a termination (r75 CRITICAL)
+    no_result = summary.get("status") not in (None, "ok", "partial")
     if row["statistic"] == "mean_ecd":
         out = {"no_result": no_result}
         grains = summary.get("grains") or []
@@ -3567,7 +3627,8 @@ def _parse_tsa_time(s):
     if s is None:
         return None
     s = " ".join(s.replace("GMT", "").split())
-    for fmt in ("%b %d %H:%M:%S %Y", "%b %d %H:%M:%S %Y %Z"):
+    for fmt in ("%b %d %H:%M:%S.%f %Y", "%b %d %H:%M:%S.%f %Y %Z",
+                "%b %d %H:%M:%S %Y", "%b %d %H:%M:%S %Y %Z"):
         try:
             return datetime.strptime(s, fmt)
         except ValueError:
@@ -3918,6 +3979,24 @@ def cmd_finalize(args):
                 nm_expected = gc.perturb_nm_per_px(nm_expected, row["_u"], kind)
             if abs(s["calibration"]["nm_per_px"] - nm_expected) > 1e-9 * nm_expected:
                 refusals.append(f"{rid}/{kind}: summary calibration scale mismatch")
+
+    # deviated rows own no artifacts in the certified tree (spec
+    # 2.9): any summary/labels/grains file under a deviated row's
+    # output directory is a refusal, however it got committed (r75)
+    _tree = subprocess.run(
+        ["git", "-C", repo, "ls-tree", "-r", "--name-only",
+         results_commit], capture_output=True, text=True)
+    if _tree.returncode == 0:
+        _dev_dirs = {_safe_dir(rid) for rid in dev_by_row}
+        for _path in _tree.stdout.splitlines():
+            _parts = _path.split("/")
+            if any(part in _dev_dirs for part in _parts) and \
+                    _parts[-1] in ("summary.json", "labels.tif",
+                                   "grains.csv"):
+                refusals.append(
+                    f"deviated row artifacts present in the results "
+                    f"tree: {_path} (spec 2.9)")
+                break
 
     # deviation re-derivation: a recorded deviation reaches the judge
     # only if it reproduces from the registered inputs -- for a

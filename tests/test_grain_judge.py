@@ -963,6 +963,27 @@ check("v77 envelope fallback tolerates a zero-gated panel",
       env67 is not None and env67[0] is not None
       and env67[1] is not None and env67[3] is False, str(env67))
 
+# 68 — v78 'partial' is a completed analysis (Codex r75 CRITICAL,
+# Kiro HIGH): the core returns status "partial" when any block is
+# below its floor. Two individually sub-floor ECD panels (N=20 each,
+# partial) pool to a reportable 40 and must judge; an intercept
+# comparison whose ECD blocks are insufficient is still a completed
+# run and judges on Lbar.
+p68a = row(cond="C1", panel="a")
+p68b = row(cond="C1", panel="b")
+s68a = ecd_summary(500.0, n=20); s68a["status"] = "partial"
+s68b = ecd_summary(500.0, n=20); s68b["status"] = "partial"
+conds, _ = judge([p68a, p68b],
+                 {row_id_of(p68a): s68a, row_id_of(p68b): s68b})
+check("v78 partial panels pool and judge",
+      conds["P1/C1"]["measured"] == 500.0
+      and conds["P1/C1"]["status"] == "PASS", str(conds["P1/C1"]))
+i68 = row(cond="C2", statistic="intercept", population="all_labels")
+s68i = lbar_summary(480.0); s68i["status"] = "partial"
+conds, _ = judge([i68], {row_id_of(i68): s68i})
+check("v78 partial intercept run judges on Lbar",
+      conds["P1/C2"]["status"] == "PASS", str(conds["P1/C2"]))
+
 print()
 if FAILURES:
     print(f"{len(FAILURES)} JUDGE TEST(S) FAILED: {FAILURES}")

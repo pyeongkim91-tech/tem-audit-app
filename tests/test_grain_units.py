@@ -1681,6 +1681,41 @@ _sch = cli.remote_host_problem(
 check("v77 http remote_url is refused by scheme",
       _sch is not None and "scheme" in _sch)
 
+# ---------------------------------------------------------------
+# v78 (Codex r75 CRITICAL + MAJOR x4 + MINOR, Kiro r75 HIGH x2)
+
+# fractional-second RFC 3161 timestamps parse (Codex r75)
+check("v78 fractional TSA timestamp parses",
+      cli._parse_tsa_time("Oct 25 00:00:00.123 2026") is not None)
+
+# IPv6 loopback remotes are parsed as hosts, not as "[" (Kiro r75)
+_v6 = cli.remote_host_problem(
+    {"remote_host": "::1", "remote_url": "ssh://git@[::1]/repo.git"})
+check("v78 IPv6 loopback remote is refused", _v6 is not None)
+
+# candidate-register join: an included candidate that never reaches
+# the inventory or registration is a scope problem (Codex r75)
+pkg_j = _write_pkg("pkg_register_join", [
+    _blank_row(role="primary", series_id="S1", panel_id="a",
+               statistic="mean_ecd", population="border_excluded",
+               reported_verbatim="500 nm",
+               distribution_evidence="published",
+               sub90_fraction_reported="indeterminate",
+               aggregation="multi_field_pooled")])
+with open(os.path.join(pkg_j, "condition_inventory.csv"), "w",
+          encoding="utf-8") as f:
+    f.write("paper_id,condition_id,axis_label,axis_quote,exclusion_reason\n"
+            "P1,C1,dose,\"dose axis\",\n")
+with open(os.path.join(pkg_j, "candidate_register.csv"), "w",
+          encoding="utf-8") as f:
+    f.write("candidate,status,reason,source\n"
+            "P1,include,survey,pool\n"
+            "PX,include,survey,pool\n")
+_rows, _man, probs_j, _ri = cli.load_registration(pkg_j,
+                                                  phase="preliminary")
+check("v78 included-but-unregistered candidate is a problem",
+      any("PX" in x and "candidate register" in x for x in probs_j))
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

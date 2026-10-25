@@ -497,7 +497,7 @@ class GrainView(QWidget):
                     break
             if src:
                 from . import grain_core as _gc
-                gray, _s = _gc.load_image_gray(src)
+                gray = _gc.load_image_gray(src)
                 rect = (self.summary.get("roi") or {}).get("rect")
                 if rect and len(rect) == 4:
                     x0, y0, x1, y1 = (int(v) for v in rect)

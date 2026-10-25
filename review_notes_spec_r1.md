@@ -751,3 +751,11 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - MAJOR: 엔벨롭 폴백이 빈 패널의 None 경계와 숫자를 섞어 TypeError (판정 67). GUI 몽타주가 라벨만 그리고 원본 SEM을 깔지 않음 — summary에 given_path를 기록하고 뷰가 ROI로 잘라 합성하게 구현. 환경 잠금의 payload 인벤토리 부재 (dist.files 없음)가 빈 dict로 "검증됨" 처리됨 — files=None으로 기록하고 검증 문제로 승격.
 - MINOR: remote_url 스킴 목록 (ssh·https·git + scp형) 강제.
 - 기준선 병합 교훈 (v76 사이클): --write-baseline은 자기 플랫폼 항목만 다시 쓰므로, 병합은 각 파일에서 자기 플랫폼 항목을 취해야 한다 (상대 플랫폼의 낡은 항목과 대조하면 어긋나는 게 정상).
+
+## r75 (v77 대상) → v78 (2026-10-25)
+- Codex: NOT-READY — CRITICAL 1, MAJOR 4, MINOR 1. Kiro: HIGH 3, MEDIUM 2 (i18n 재제기 1건 포함).
+- CRITICAL (양 채널): v77의 no_result 술어가 코어의 완료 상태인 "partial"까지 종료로 취급 — ECD가 보고 가능하고 절편만 부족한 정상 분석, 풀로 보고 가능해지는 부분 하한 패널이 전부 INCONCLUSIVE로 버려졌다. 내 v77 수정의 회귀. 처분: 완료 어휘 {ok, partial} 고정, 그 외·미지는 종료로 fail-closed. 판정 68로 고정.
+- MAJOR (양 채널): GUI underlay가 load_image_gray 반환값 단일 배열을 2개로 풀어 항상 조용히 라벨 단독으로 degrade — 내 v77 코드의 버그. 처분 + 맥미니 차분 프로브로 픽셀 검증 (underlay 렌더 vs 라벨 단독 평균 채널차 112).
+- MAJOR (Codex): TSA 소수 초 파싱 거부 → 파서 확장. 후보 등록부와 등록·인벤토리 사이의 join 부재 (candidate=paper_id 정의 + 3방향 join 강제). batch 재실행 시 이탈 행의 낡은 산출물 잔존 → 시작 시 행 디렉터리 전수 정리 + finalize의 결과 트리 부재 검사.
+- HIGH (Kiro): IPv6 리터럴 URL 호스트 파싱 ("[") → 대괄호 파싱으로 로컬 판정 적용. MEDIUM (Kiro): summary의 n_all·operating_range는 최상위 필드임을 명세에 명시.
+- MINOR (Codex): §5 단계 번호 (6→7), §6 run_id 공식 위치 (§2.3→§2.5) 정정.
