@@ -137,6 +137,20 @@ def load_image_gray(path):
         raise GrainError("unsupported_image_format",
                          f"image format {im.format} is not in the "
                          f"registered set (PNG, TIFF, JPEG, BMP)")
+    try:
+        return _gray_from_open_image(im)
+    except GrainError:
+        raise
+    except Exception as e:
+        # a readable header with a truncated or corrupt payload
+        # fails HERE, at decode time (np.asarray forces the load) --
+        # that is the same coded load failure as an unopenable file,
+        # never a raw Pillow/OSError leak (r79)
+        raise GrainError("image_load_failed",
+                         f"cannot decode image data: {e}")
+
+
+def _gray_from_open_image(im):
     mode = im.mode
     if mode in ("I;16S", "I;16BS"):
         raise GrainError("signed_int_image",

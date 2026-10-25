@@ -297,6 +297,27 @@ class GrainView(QWidget):
                 "summary의 run_id가 기록된 구성 요소에서 재계산한 값과 "
                 "다릅니다. 이 실행은 신뢰할 수 없어 불러오지 않습니다.")
             return
+        # the identity hashes are recomputed from the VALUES they
+        # bind before any of those values are used (spec 2.5, v82):
+        # expected_run_id concatenates the recorded hash strings, so
+        # a config or calibration edited in place (with used, N,
+        # median and flags updated to match) would otherwise keep
+        # its recorded hashes and pass -- the r79 counterexample
+        # changed gate membership wholesale that way
+        _cal_v = summary.get("calibration") or {}
+        _eff_v = gc.sha256_hex(gc.canonical_json_bytes({
+            "nm_per_px": _cal_v.get("nm_per_px"), "u": _cal_v.get("u"),
+            "method": _cal_v.get("method")}))
+        if _eff_v != _cal_v.get("effective_hash") or gc.config_hash(
+                summary.get("config") or {}) != (
+                summary.get("experiment_identity") or {}
+                ).get("config_hash"):
+            QMessageBox.critical(
+                self, "정체성 해시 불일치",
+                "summary의 캘리브레이션·config 값이 기록된 정체성 "
+                "해시와 다릅니다. 이 실행은 신뢰할 수 없어 불러오지 "
+                "않습니다.")
+            return
         # artifact authentication (spec 2.5): the run_id check above
         # only binds hashes DECLARED in the summary -- the label array
         # itself must hash to the declared labels_sha256, and the
@@ -399,6 +420,9 @@ class GrainView(QWidget):
                         or bool(g.get("used")) != r["used"] \
                         or abs(float(g.get("ecd_nm")) - r["ecd_nm"]) \
                         > 1e-9 \
+                        or g.get("area_nm2") is None \
+                        or abs(float(g.get("area_nm2")) - r["area_nm2"]) \
+                        > 1e-9 * max(1.0, r["area_nm2"]) \
                         or abs(r["area_nm2"] - math.pi
                                * (r["ecd_nm"] / 2.0) ** 2) \
                         > 1e-6 * max(1.0, r["area_nm2"]) \
@@ -446,35 +470,65 @@ class GrainView(QWidget):
                 return
         _pop = [r for r in rows
                 if r["used"] and not r["touches_border"]]
-        _blk = (summary.get("ecd", {}).get("border_excluded") or {})
-        if _blk.get("N") is not None and int(_blk["N"]) != len(_pop):
+        # both recorded ECD blocks are recomputed in full from the
+        # authenticated rows (spec 2.5, v82): N, status, mean,
+        # median and SD for the border-excluded AND border-included
+        # populations -- a forged block statistic (either
+        # population, any field) is refused like any other mismatch.
+        # The block rules mirror the core's: below 30 grains the
+        # statistics are None under insufficient_grains.
+        def _expected_block(vals):
+            if len(vals) < 30:
+                return {"status": "insufficient_grains",
+                        "N": len(vals), "mean": None, "median": None,
+                        "sd": None}
+            return {"status": "ok", "N": len(vals),
+                    "mean": float(np.mean(vals)),
+                    "median": float(np.median(vals)),
+                    "sd": float(np.std(vals, ddof=1))}
+        if not rows and summary.get("status") == "no_grains_detected":
+            # a terminated run records the no-grains block shape
+            # (spec 2.3); there is nothing to audit but the record
+            # itself is well-formed
+            _term = {"status": "no_grains_detected", "N": 0,
+                     "mean": None, "median": None, "sd": None}
+            _exp_blocks = {"border_excluded": dict(_term),
+                           "border_included": dict(_term)}
+        else:
+            _exp_blocks = {
+                "border_excluded": _expected_block(
+                    [r["ecd_nm"] for r in _pop]),
+                "border_included": _expected_block(
+                    [r["ecd_nm"] for r in rows if r["used"]])}
+        _blocks_ok = True
+        for _name, _exp in _exp_blocks.items():
+            _got = (summary.get("ecd", {}).get(_name) or {})
+            if _got.get("status") != _exp["status"] or (
+                    _got.get("N") is not None
+                    and int(_got["N"]) != _exp["N"]):
+                _blocks_ok = False
+                break
+            for _f in ("mean", "median", "sd"):
+                _gv, _ev = _got.get(_f), _exp[_f]
+                if (_gv is None) != (_ev is None) or (
+                        _gv is not None and abs(
+                            float(_gv) - _ev)
+                        > 1e-9 * max(1.0, abs(_ev))):
+                    _blocks_ok = False
+                    break
+            if not _blocks_ok:
+                break
+        if not _blocks_ok:
             QMessageBox.critical(
                 self, "summary 모집단 불일치",
-                "summary의 ECD 모집단 N이 인증된 입자 목록과 다릅니다. "
-                "이 실행은 신뢰할 수 없어 불러오지 않습니다.")
+                "summary의 ECD 모집단 통계가 인증된 입자 목록에서 다시 "
+                "계산한 값과 다릅니다. 이 실행은 신뢰할 수 없어 "
+                "불러오지 않습니다.")
             return
-        _blk_med = _blk.get("median")
-        if _blk_med is not None:
-            # the median the flags rest on is recomputed from the
-            # authenticated rows themselves and must agree with the
-            # recorded block -- median and flags edited together
-            # must not pass as a consistent set (r77). A block that
-            # reports no median (insufficient population) produced
-            # no ECD flags in the writer either.
-            _recomputed = float(np.median(
-                [r["ecd_nm"] for r in _pop])) if _pop else None
-            if _recomputed is None or abs(
-                    _recomputed - float(_blk_med)) > 1e-9 * max(
-                    1.0, abs(_recomputed)):
-                QMessageBox.critical(
-                    self, "summary 모집단 불일치",
-                    "summary의 ECD 중앙값이 인증된 입자 목록에서 다시 "
-                    "계산한 값과 다릅니다. 이 실행은 신뢰할 수 없어 "
-                    "불러오지 않습니다.")
-                return
-            _med = _recomputed
-        else:
-            _med = None
+        # the flags' reference median is the recomputed one (the
+        # writer's rule: a block that reports no median produced no
+        # ECD flags either)
+        _med = _exp_blocks["border_excluded"]["median"]
         _sols = sorted(r["solidity"] for r in rows
                        if r["used"] and not r["touches_border"]
                        and r["solidity"] is not None)

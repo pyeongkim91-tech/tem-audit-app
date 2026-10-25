@@ -683,14 +683,15 @@ check("49 B2 PASS with unreportable branch is inconclusive",
       str(conds["P1/C1"]))
 
 # 50 — v66 diagnostic failure caps a primary (Codex r64): the
-# diagnostic run terminated without labels (gate-dependent
-# unseeded_foreground) while the primary produced a passing number.
+# diagnostic run terminated without labels (a gate-dependent
+# termination such as foreground_empty) while the primary produced
+# a passing number.
 # Null ratios must not leave the condition uncapped.
 _r50 = row(reported="500")
 conds, batch = judge([_r50], {row_id_of(_r50): ecd_summary(505.0)},
                      diagnostics={"P1/C1": {
                          "cap": False, "diagnostic_failed": True,
-                         "diagnostic_failure_reasons": ["unseeded_foreground"]}})
+                         "diagnostic_failure_reasons": ["foreground_empty"]}})
 check("50 failed diagnostic caps primary as population_mismatch",
       conds["P1/C1"]["status"] == "INCONCLUSIVE"
       and "population_mismatch" in conds["P1/C1"]["codes"],
@@ -702,7 +703,7 @@ _r51 = row(role="secondary", reported="500")
 conds, batch = judge([_r51], {row_id_of(_r51): ecd_summary(505.0)},
                      diagnostics={"P1/C1": {
                          "cap": False, "diagnostic_failed": True,
-                         "diagnostic_failure_reasons": ["unseeded_foreground"]}})
+                         "diagnostic_failure_reasons": ["foreground_empty"]}})
 check("51 failed diagnostic on secondary records a note only",
       conds["P1/C1"]["status"] == "PASS"
       and "population_mismatch_note" in conds["P1/C1"]["codes"],
@@ -986,6 +987,29 @@ s68i = lbar_summary(480.0); s68i["status"] = "partial"
 conds, _ = judge([i68], {row_id_of(i68): s68i})
 check("v78 partial intercept run judges on Lbar",
       conds["P1/C2"]["status"] == "PASS", str(conds["P1/C2"]))
+
+# 75 — v82 endpoint breakpoint (Codex r79 CRITICAL): five small grains
+# enter the gate exactly at the upper admissible scale s_hi. The
+# 60-grain branch must keep its supremum (about 222.2 nm), so the
+# admissible reversal against C2 (214 nm) caps both conditions; with
+# the endpoint probe missing, the branch collapsed to 212.1 nm and
+# the pair passed.
+_u75 = 0.099971608
+_small75 = 90.0 / (1.0 / (1.0 - _u75))
+_g75a = ([{"ecd_nm": 200.011855, "touches_border": False, "used": True}] * 60
+         + [{"ecd_nm": _small75, "touches_border": False, "used": False}] * 5)
+_g75b = [{"ecd_nm": 214.0, "touches_border": False, "used": True}] * 40
+r75a = row(cond="C1", series="S1", reported="200", precision="1")
+r75b = row(cond="C2", series="S1", reported="214", precision="1")
+s75a = ecd_summary(200.011855, n=60, grains=_g75a, u=_u75)
+s75b = ecd_summary(214.0, n=40, grains=_g75b, u=0.001)
+conds, batch = judge([r75a, r75b],
+                     {row_id_of(r75a): s75a, row_id_of(r75b): s75b})
+check("v82 endpoint-breakpoint reversal caps both conditions",
+      conds["P1/C1"]["status"] == "INCONCLUSIVE"
+      and "calibration_sensitive" in conds["P1/C1"]["codes"]
+      and conds["P1/C2"]["status"] == "INCONCLUSIVE"
+      and batch["verdict"] != "PASS", str(conds))
 
 print()
 if FAILURES:

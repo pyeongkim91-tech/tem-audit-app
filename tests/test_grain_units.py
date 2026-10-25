@@ -463,6 +463,8 @@ with open(os.path.join(_pkg60, "diagnostics.json"), "w",
           encoding="utf-8") as f:
     f.write("{}")
 _log60 = os.path.join(_repo60, "attempts.jsonl")
+cli.append_attempt(_log60, {"kind": "lineage", "previous_batch": "",
+                            "previous_results_commit": ""})
 cli.append_attempt(_log60, {"kind": "diagnostic",
                             "preliminary_commit": "P_OLD",
                             "diagnostics_sha256": "x"})
@@ -531,6 +533,8 @@ _g61("commit", "-qm", "preliminary-1")
 _A61 = _sp.run(["git", "-C", _repo61, "rev-parse", "HEAD"],
                capture_output=True, text=True, env=_env57).stdout.strip()
 _log61 = os.path.join(_repo61, "attempts.jsonl")
+cli.append_attempt(_log61, {"kind": "lineage", "previous_batch": "",
+                            "previous_results_commit": ""})
 cli.append_attempt(_log61, {"kind": "diagnostic",
                             "preliminary_commit": _A61,
                             "diagnostics_sha256": gc.file_sha256(_diag61)})
@@ -578,7 +582,10 @@ check("v63 genuine verdict-chain lineage passes attempts_log_problem",
 with open(_log61, "rb") as f:
     _lines61 = f.read().splitlines(keepends=True)
 with open(_log61, "wb") as f:
-    f.write(b"".join(_lines61[1:]))
+    # drop a line from the inherited history (the genesis head is
+    # kept, so the refusal must come from the inheritance prefix
+    # comparison itself, not the v82 head form check)
+    f.write(b"".join(_lines61[:1] + _lines61[2:]))
 _man61t = {"attempts_log_sha256": gc.file_sha256(_log61),
            "preliminary_commit": _C61}
 _prob61 = cli.attempts_log_problem(_log61, _man61t, _pkg61, _repo61)
@@ -606,6 +613,8 @@ with open(os.path.join(_pkg63, "diagnostics.json"), "w",
           encoding="utf-8") as f:
     f.write("{}")
 _log63 = os.path.join(_repo63, "attempts.jsonl")
+cli.append_attempt(_log63, {"kind": "lineage", "previous_batch": "",
+                            "previous_results_commit": ""})
 cli.append_attempt(_log63, {"kind": "diagnostic",
                             "preliminary_commit": "P_DEV",
                             "diagnostics_sha256": "x"})
@@ -663,7 +672,8 @@ _g60b("commit", "-qm", "closing")
 _close60b = _sp.run(["git", "-C", _repo60b, "rev-parse", "HEAD"],
                     capture_output=True, text=True, env=_env57).stdout.strip()
 _log60b = os.path.join(_repo60b, "attempts.jsonl")
-cli.append_attempt(_log60b, {"kind": "lineage", "previous_batch": _close60b})
+cli.append_attempt(_log60b, {"kind": "lineage", "previous_batch": _close60b,
+                             "previous_results_commit": ""})
 cli.append_attempt(_log60b, {"kind": "diagnostic",
                              "preliminary_commit": "P_OLD",
                              "diagnostics_sha256": "x"})
@@ -785,6 +795,8 @@ print("ALL GRAIN UNIT TESTS PASSED")
 # --- v54 attempt log + G1 environment lock binding -----------------------
 import json as _json
 _log = os.path.join(tmp, "attempts.jsonl")
+cli.append_attempt(_log, {"kind": "lineage", "previous_batch": "",
+                          "previous_results_commit": ""})
 cli.append_attempt(_log, {"kind": "diagnostic", "preliminary_commit": "P0",
                           "diagnostics_sha256": "D0"})
 cli.append_attempt(_log, {"kind": "diagnostic", "preliminary_commit": "P1",
@@ -792,7 +804,8 @@ cli.append_attempt(_log, {"kind": "diagnostic", "preliminary_commit": "P1",
 cli.append_attempt(_log, {"kind": "abandon", "preliminary_commit": "P0",
                           "reason": "pool changed"})
 _ents = cli.read_attempts(_log)
-check("v54 attempts log roundtrip", len(_ents) == 3 and _ents[0]["kind"] == "diagnostic")
+check("v54 attempts log roundtrip", len(_ents) == 4 and _ents[0]["kind"] == "lineage"
+      and _ents[1]["kind"] == "diagnostic")
 _pkg54 = os.path.join(tmp, "pkg54"); os.makedirs(_pkg54, exist_ok=True)
 with open(os.path.join(_pkg54, "diagnostics.json"), "w", encoding="utf-8") as _f:
     _f.write('{"x": 1}')
@@ -1815,6 +1828,60 @@ rc = subprocess.run([sys.executable, "-m", "audit_app.grain_cli",
                     cwd=os.path.dirname(os.path.dirname(
                         os.path.abspath(__file__))))
 check("v81 corrupt image exits 1 with image_load_failed",
+      rc.returncode == 1 and "image_load_failed" in rc.stdout
+      and "Traceback" not in rc.stderr)
+
+# ---------------------------------------------------------------
+# v82 (r79): lineage head + truncated image
+
+# a log containing only the current diagnostic (no lineage head) is
+# refused by attempts_log_problem before any other check can pass
+_log82 = os.path.join(tmp, "attempts_headless.jsonl")
+cli.append_attempt(_log82, {"kind": "diagnostic",
+                            "preliminary_commit": "PX",
+                            "diagnostics_sha256": "z"})
+_prob82 = cli.attempts_log_problem(
+    _log82, {"attempts_log_sha256": gc.file_sha256(_log82),
+             "preliminary_commit": "PX"}, tmp, "")
+check("v82 headless attempts log is refused",
+      _prob82 is not None and "lineage" in _prob82, )
+
+# a PNG with a valid header but a truncated payload is the coded
+# image_load_failed, not a raw Pillow/OSError leak (r79)
+import io as _io82
+_buf82 = _io82.BytesIO()
+Image.fromarray((np.random.rand(24, 24) * 255).astype(np.uint8)).save(
+    _buf82, format="PNG")
+_png82 = _buf82.getvalue()
+_trunc82 = os.path.join(tmp, "truncated.png")
+with open(_trunc82, "wb") as f:
+    f.write(_png82[:len(_png82) // 2])
+# the truncated file gets its OWN bound calibration/roi pair: with
+# the original pair the run would (correctly) stop at the image
+# binding check and never reach the decoder under test
+_sha82 = gc.file_sha256(_trunc82)
+_cal82 = os.path.join(tmp, "trunc.cal.json")
+with open(_cal82, "w", encoding="utf-8") as f:
+    json.dump({"nm_per_px": 2.5, "uncertainty_rel": 0.01,
+               "source": "fixture", "image_sha256": _sha82,
+               "image_width": 24, "image_height": 24}, f)
+_roi82 = os.path.join(tmp, "trunc.roi.json")
+with open(_roi82, "w", encoding="utf-8") as f:
+    json.dump({"roi": None, "annotation_strip_bbox": None,
+               "annotation_free_confirmed": True,
+               "modality": "SE-SEM-top-view",
+               "eligibility": {"grooves_continuous": True,
+                                 "full_coverage": True},
+               "image_sha256": _sha82, "image_width": 24,
+               "image_height": 24}, f)
+rc = subprocess.run([sys.executable, "-m", "audit_app.grain_cli",
+                     "analyze", "--image", _trunc82,
+                     "--calibration", _cal82, "--roi", _roi82,
+                     "--out", os.path.join(tmp, "out_trunc")],
+                    capture_output=True, text=True,
+                    cwd=os.path.dirname(os.path.dirname(
+                        os.path.abspath(__file__))))
+check("v82 truncated PNG exits 1 with image_load_failed",
       rc.returncode == 1 and "image_load_failed" in rc.stdout
       and "Traceback" not in rc.stderr)
 

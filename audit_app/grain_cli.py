@@ -492,6 +492,20 @@ def attempts_log_problem(log_path, manifest, pkg, repo):
         entries = read_attempts(log_path)
     except gc.GrainError as e:
         return f"attempts log unreadable: {e.message}"
+    # the log opens with its lineage head (spec 4.2, v82): a genesis
+    # entry (both predecessor fields empty) or a continuation entry
+    # (both set). A log that starts with anything else -- in
+    # particular a fresh log containing only the current diagnostic
+    # -- does not declare its lineage and is not accepted; replacing
+    # the whole log remains the operator-collusion residual of
+    # section 7, but an undeclared log is invalid on its face (r79)
+    if not entries or entries[0].get("kind") != "lineage" or (
+            "previous_batch" not in entries[0]
+            or "previous_results_commit" not in entries[0]) or (
+            not entries[0].get("previous_batch")
+            and entries[0].get("previous_results_commit")):
+        return ("attempts log does not open with a valid lineage "
+                "head entry (spec 4.2)")
     prelim = manifest.get("preliminary_commit")
     diag_path = os.path.join(pkg, "diagnostics.json")
     diag_hash = gc.file_sha256(diag_path) if os.path.isfile(diag_path) else None
@@ -2014,7 +2028,7 @@ def run_diagnostics(rows, pkg_dir, cfg_diag):
         if res["status"] == "no_grains_detected":
             # a diagnostic run that terminates without labels is a
             # FAILED diagnostic for the condition (spec 4.1, v66):
-            # gate-dependent terminations (unseeded_foreground) can
+            # gate-dependent terminations (foreground_empty) can
             # fire here while the primary run succeeds, so silently
             # recording null ratios would leave the condition uncapped
             acc["failed_reasons"].append(res.get("reason") or "no_grains_detected")
@@ -2510,6 +2524,14 @@ def _closing_transition_problems(pkg_dir, repo, prelim_commit, closing_commit):
     if not prelim_commit or not closing_commit:
         return ["closing transition check needs both the preliminary "
                 "and the closing commit"]
+    # the preliminary must be an ANCESTOR of the closing commit
+    # (spec 4.2): tree-content equality alone would let an unrelated
+    # history with byte-compatible trees pose as this registration's
+    # closing (r79)
+    if repo and not git_is_ancestor(repo, prelim_commit, closing_commit):
+        problems.append(
+            "preliminary registration commit is not an ancestor of "
+            "the closing registration commit (spec 4.2)")
     pkg_rel = _repo_rel(pkg_dir, repo)
     if pkg_rel == ".":
         pkg_rel = ""
@@ -3049,17 +3071,23 @@ def _row_scale_model(summary, row):
     for e in vals:
         if e > 0:
             b = cut / e
-            if s_lo < b < s_hi:
+            if s_lo <= b <= s_hi:
                 cand.add(b)
-                # probes on BOTH sides of the breakpoint: float
-                # division does not guarantee cut / (cut / e) == e, so
-                # evaluating only at and below b can skip the
-                # population that exists immediately above it and lose
-                # a reachable branch (r69). Probes must stay inside
-                # the admissible interval (r70).
-                for probe in (b * (1 - 1e-9), b * (1 + 1e-9)):
-                    if s_lo < probe < s_hi:
-                        cand.add(probe)
+            # probes on BOTH sides of the breakpoint: float
+            # division does not guarantee cut / (cut / e) == e, so
+            # evaluating only at and below b can skip the
+            # population that exists immediately above it and lose
+            # a reachable branch (r69). Probes must stay inside
+            # the admissible interval (r70). A breakpoint AT an
+            # interval endpoint still needs its interior side probe:
+            # without it the adjacent branch collapses to its far
+            # endpoint evaluation and its supremum at the boundary
+            # is lost (r79 CRITICAL -- a 60-grain branch whose small
+            # grains enter exactly at s_hi lost its 222.2 nm upper
+            # extreme and a trend reversal went undetected).
+            for probe in (b * (1 - 1e-9), b * (1 + 1e-9)):
+                if s_lo < probe < s_hi:
+                    cand.add(probe)
     return sorted(cand), _at
 
 
@@ -4045,6 +4073,25 @@ def cmd_finalize(args):
                 except Exception as ex:
                     refusals.append(f"{rid}/{kind}: labels.tif unreadable "
                                     f"({type(ex).__name__})")
+            # the groove mask is a run artifact of the same standing
+            # as labels.tif (spec 2.5, v81): present, and its array
+            # hashes to the summary's recorded component (r79)
+            gm_path = os.path.join(results_dir, e["dir"], "groove_mask.tif")
+            if not s.get("groove_mask_sha256"):
+                refusals.append(f"{rid}/{kind}: summary lacks groove_mask_sha256")
+            elif not os.path.isfile(gm_path):
+                refusals.append(f"{rid}/{kind}: groove_mask.tif missing")
+            else:
+                try:
+                    import tifffile as _tf2
+                    if gc.labels_canonical_hash(_tf2.imread(gm_path)) \
+                            != s["groove_mask_sha256"]:
+                        refusals.append(
+                            f"{rid}/{kind}: groove_mask.tif array does "
+                            f"not match the summary groove_mask_sha256")
+                except Exception as ex:
+                    refusals.append(f"{rid}/{kind}: groove_mask.tif "
+                                    f"unreadable ({type(ex).__name__})")
             nm_expected = row["_nm_per_px"]
             if kind in ("perturb_plus", "perturb_minus"):
                 nm_expected = gc.perturb_nm_per_px(nm_expected, row["_u"], kind)
@@ -4221,6 +4268,8 @@ def cmd_finalize(args):
                     refusals.append(f"{rid}/{kind}: re-executed n_all differs")
                 if s1["groove_area_fraction"] != s2["groove_area_fraction"]:
                     refusals.append(f"{rid}/{kind}: re-executed groove_area_fraction differs")
+                if s1.get("groove_mask_sha256") != s2.get("groove_mask_sha256"):
+                    refusals.append(f"{rid}/{kind}: re-executed groove_mask_sha256 differs")
             # matched-pair capture for the 4.4 effect decomposition
             if row["statistic"] == "mean_ecd" and "primary" in row_res:
                 pop = row["population"]
