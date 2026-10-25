@@ -1751,6 +1751,16 @@ check("v79 equal timestamps establish no ordering", _o2 is False)
 check("v79 nine-digit fractional TSA timestamp parses",
       cli._parse_tsa_time("Oct 25 00:00:00.123456789 2026") is not None)
 
+# ---------------------------------------------------------------
+# v80 (Kiro r77 HIGH 1 + MEDIUM 2)
+
+# fixture Voronoi ties go to the lowest site index (spec 2.6)
+_tie_sites = np.array([[0.5, 0.5], [2.5, 0.5]])
+_tie_lab = gc.voronoi_labels(_tie_sites, 3)
+check("v80 Voronoi exact ties resolve to the lowest site index",
+      _tie_lab[0, 1] == 1 and _tie_lab[1, 1] == 1
+      and _tie_lab[0, 0] == 1 and _tie_lab[0, 2] == 2)
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

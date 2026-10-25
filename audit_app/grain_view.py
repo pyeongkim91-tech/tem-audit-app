@@ -388,8 +388,37 @@ class GrainView(QWidget):
         # cleared or invented is refused like any other field
         # mismatch, because the flags decide which grains the audit
         # table shows at all (r76)
-        _med = (summary.get("ecd", {}).get("border_excluded") or {}
-                ).get("median")
+        _pop = [r for r in rows
+                if r["used"] and not r["touches_border"]]
+        _blk = (summary.get("ecd", {}).get("border_excluded") or {})
+        if _blk.get("N") is not None and int(_blk["N"]) != len(_pop):
+            QMessageBox.critical(
+                self, "summary 모집단 불일치",
+                "summary의 ECD 모집단 N이 인증된 입자 목록과 다릅니다. "
+                "이 실행은 신뢰할 수 없어 불러오지 않습니다.")
+            return
+        _blk_med = _blk.get("median")
+        if _blk_med is not None:
+            # the median the flags rest on is recomputed from the
+            # authenticated rows themselves and must agree with the
+            # recorded block -- median and flags edited together
+            # must not pass as a consistent set (r77). A block that
+            # reports no median (insufficient population) produced
+            # no ECD flags in the writer either.
+            _recomputed = float(np.median(
+                [r["ecd_nm"] for r in _pop])) if _pop else None
+            if _recomputed is None or abs(
+                    _recomputed - float(_blk_med)) > 1e-9 * max(
+                    1.0, abs(_recomputed)):
+                QMessageBox.critical(
+                    self, "summary 모집단 불일치",
+                    "summary의 ECD 중앙값이 인증된 입자 목록에서 다시 "
+                    "계산한 값과 다릅니다. 이 실행은 신뢰할 수 없어 "
+                    "불러오지 않습니다.")
+                return
+            _med = _recomputed
+        else:
+            _med = None
         _sols = sorted(r["solidity"] for r in rows
                        if r["used"] and not r["touches_border"]
                        and r["solidity"] is not None)
@@ -533,17 +562,25 @@ class GrainView(QWidget):
             if src:
                 gray = _gc.load_image_gray(src)
                 rect = (self.summary.get("roi") or {}).get("rect")
+                _usable = False
                 if rect and len(rect) == 4:
                     x0, y0, x1, y1 = (int(v) for v in rect)
                     gray = gray[y0:y1, x0:x1]
+                    _usable = gray.shape == labels.shape
+                if not _usable:
+                    # the recorded source is present and authenticated
+                    # but its recorded crop cannot frame the labels:
+                    # a surfaced failure, not the declared fallback
+                    # (r77)
+                    raise ValueError(
+                        "ROI crop does not match the labels shape")
                 g8 = np.clip(gray * 255.0, 0, 255).astype(np.float32)
-                if g8.shape == labels.shape:
-                    base = np.repeat(g8[:, :, None], 3, axis=2)
-                    tint = rgb.astype(np.float32)
-                    mask = (labels > 0)[:, :, None]
-                    rgb = np.where(
-                        mask, 0.45 * base + 0.55 * tint,
-                        base).astype(np.uint8)
+                base = np.repeat(g8[:, :, None], 3, axis=2)
+                tint = rgb.astype(np.float32)
+                mask = (labels > 0)[:, :, None]
+                rgb = np.where(
+                    mask, 0.45 * base + 0.55 * tint,
+                    base).astype(np.uint8)
         except Exception as _e:
             # a resolvable, hash-matching source that fails to decode
             # or crop is not the declared fallback situation: the

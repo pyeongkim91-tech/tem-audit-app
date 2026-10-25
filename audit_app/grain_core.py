@@ -742,6 +742,31 @@ def fixture_gt_populations(gt_labels, boundary_mask, nm_per_px, d_expected_nm):
             "border_excluded_ids": excl_ids, "border_included_ids": incl_ids}
 
 
+def voronoi_labels(sites, F):
+    """Rasterize the nearest-site labelling on the F x F pixel-centre
+    grid ((col + 0.5, row + 0.5), spec 2.6). cKDTree does not specify
+    which site it returns for an exactly equidistant pixel; the
+    frozen rule is the LOWEST site index, so exact ties (bitwise
+    equal distances to the two nearest sites) are resolved by an
+    explicit exact computation whose argmin takes the first minimum.
+    Non-tie pixels keep the KDTree result, which is a true nearest
+    site."""
+    yy, xx = np.mgrid[0:F, 0:F]
+    pts = np.stack([xx.ravel() + 0.5, yy.ravel() + 0.5], axis=1)
+    dists, idx = cKDTree(sites).query(pts, k=2)
+    first = idx[:, 0].copy()
+    tie = dists[:, 1] == dists[:, 0]
+    if tie.any():
+        tie_pts = pts[tie]
+        resolved = np.empty(len(tie_pts), dtype=np.int64)
+        for lo in range(0, len(tie_pts), 4096):
+            chunk = tie_pts[lo:lo + 4096]
+            d2 = ((chunk[:, None, :] - sites[None, :, :]) ** 2).sum(-1)
+            resolved[lo:lo + len(chunk)] = np.argmin(d2, axis=1)
+        first[tie] = resolved
+    return (first + 1).reshape(F, F).astype(np.int32)
+
+
 def generate_fixture(target_nm, nm_per_px, seed, validity_fn=None):
     """Spec 2.6 generator. Returns (image_uint8, gt_labels, boundary, F,
     n_sites, enlargement_steps) or None when the field cap makes the
@@ -760,10 +785,7 @@ def generate_fixture(target_nm, nm_per_px, seed, validity_fn=None):
         n_base = rhu(F * F / (math.pi / 4 * target_px ** 2))
         n_sites = rhu(n_base * n_scale) if n_scale != 1.0 else n_base
         sites = rng.random((n_sites, 2)) * F
-        yy, xx = np.mgrid[0:F, 0:F]
-        pts = np.stack([xx.ravel() + 0.5, yy.ravel() + 0.5], axis=1)
-        _, idx = cKDTree(sites).query(pts, k=1)
-        labels = (idx + 1).reshape(F, F).astype(np.int32)
+        labels = voronoi_labels(sites, F)
         diff = np.zeros((F, F), bool)
         diff[:-1, :] |= labels[:-1, :] != labels[1:, :]
         diff[1:, :] |= labels[:-1, :] != labels[1:, :]
