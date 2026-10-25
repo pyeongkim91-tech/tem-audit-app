@@ -41,7 +41,8 @@ def ecd_summary(mean, n=120, status="ok", incl_mean=None, grains=None, u=0.02):
     if grains is None:
         grains = ([{"ecd_nm": mean, "touches_border": False, "used": True}] * n
                   if mean is not None else [])
-    return {"ecd": {"border_excluded": blk(mean),
+    return {"status": "ok",
+            "ecd": {"border_excluded": blk(mean),
                     "border_included": blk(incl_mean if incl_mean is not None else mean)},
             "lbar": {"status": "ok", "lbar_nm": 480.0, "segment_total": 120,
                      "line_length_total": 57600.0},
@@ -51,7 +52,8 @@ def ecd_summary(mean, n=120, status="ok", incl_mean=None, grains=None, u=0.02):
 
 
 def lbar_summary(val, segments=120, status="ok"):
-    return {"ecd": {"border_excluded": {"status": "ok", "mean": 500.0, "median": 500.0,
+    return {"status": "ok",
+            "ecd": {"border_excluded": {"status": "ok", "mean": 500.0, "median": 500.0,
                                         "sd": 40.0, "N": 120},
                     "border_included": {"status": "ok", "mean": 500.0, "median": 500.0,
                                         "sd": 40.0, "N": 120}},
@@ -870,7 +872,8 @@ check("62 attainable branch above the breakpoint rescues the FAIL",
 # states, so the FAIL candidate cannot stand.
 def _s63(mean, n, grains, u=0.10):
     blk = {"status": "ok", "mean": mean, "median": mean, "sd": 40.0, "N": n}
-    return {"ecd": {"border_excluded": blk, "border_included": blk},
+    return {"status": "ok",
+            "ecd": {"border_excluded": blk, "border_included": blk},
             "lbar": {"status": "ok", "lbar_nm": 480.0, "segment_total": 120,
                      "line_length_total": 57600.0},
             "grains": grains, "config": {"d_expected_nm": 300},

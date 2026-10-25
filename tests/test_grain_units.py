@@ -1583,6 +1583,11 @@ _head = _sp.run(["git", "-C", cli.REPO_ROOT, "rev-parse", "HEAD"],
 
 
 def _synth_report(**over):
+    _tag = cli.runtime_record()["platform_tag"]
+    _arts = json.load(open(cli.BASELINE_PATH))["platforms"][_tag]["artifacts"]
+    _per_image = [{"name": os.path.splitext(os.path.basename(k))[0],
+                   "pass": True}
+                  for k in _arts if k.endswith(".png")]
     r = {"verdict": "PASS",
          "core_set_hash": cli.core_set_hash(cli.core_file_set()),
          "config_hash": gc.config_hash(gc.default_config()),
@@ -1595,7 +1600,8 @@ def _synth_report(**over):
                         "sha256": gc.file_sha256(os.path.join(
                             cli.REPO_ROOT, "tests", s))}
                     for n, s in (("units", "test_grain_units.py"),
-                                 ("judge", "test_grain_judge.py"))}}
+                                 ("judge", "test_grain_judge.py"))},
+         "per_image": _per_image}
     r.update(over)
     return r
 
@@ -1663,6 +1669,14 @@ _tampered = _synth_report()
 _tampered["runtime"] = dict(_tampered["runtime"], platform_tag="plan9")
 check("v76 G1 report with a foreign platform tag is refused",
       _verify(_tampered) != [])
+_hollow = _synth_report()
+_hollow["per_image"] = [{"name": "bad", "pass": False}]
+check("v79 G1 report with a failing fixture image is refused",
+      any("fixture" in x for x in _verify(_hollow)))
+_hollow2 = _synth_report()
+del _hollow2["per_image"]
+check("v79 G1 report without fixture results is refused",
+      any("per-image" in x for x in _verify(_hollow2)))
 
 # ---------------------------------------------------------------
 # v77 (Codex r74 CRITICAL x2 + MAJOR x2 + MINOR, Kiro r74 CRITICAL)
@@ -1715,6 +1729,27 @@ _rows, _man, probs_j, _ri = cli.load_registration(pkg_j,
                                                   phase="preliminary")
 check("v78 included-but-unregistered candidate is a problem",
       any("PX" in x and "candidate register" in x for x in probs_j))
+
+# ---------------------------------------------------------------
+# v79 (Codex r76 CRITICAL + MAJOR x3, Kiro r76 CRITICAL + HIGH)
+
+# a negative policy accuracy cannot manufacture ordering (r76)
+_o = cli.token_order_established(
+    {"gen_time": "Oct 25 00:00:10 2026", "accuracy_s": None,
+     "ordering": False},
+    {"gen_time": "Oct 25 00:00:09 2026", "accuracy_s": None,
+     "ordering": False}, default_accuracy_s=-1)
+check("v79 negative accuracy establishes no ordering", _o is False)
+_o2 = cli.token_order_established(
+    {"gen_time": "Oct 25 00:00:10 2026", "accuracy_s": 1.0,
+     "ordering": False},
+    {"gen_time": "Oct 25 00:00:10 2026", "accuracy_s": 1.0,
+     "ordering": False})
+check("v79 equal timestamps establish no ordering", _o2 is False)
+
+# nanosecond-precision TSA timestamps still parse (r76 MINOR)
+check("v79 nine-digit fractional TSA timestamp parses",
+      cli._parse_tsa_time("Oct 25 00:00:00.123456789 2026") is not None)
 
 print()
 if FAILED:

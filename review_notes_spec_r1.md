@@ -759,3 +759,13 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - MAJOR (Codex): TSA 소수 초 파싱 거부 → 파서 확장. 후보 등록부와 등록·인벤토리 사이의 join 부재 (candidate=paper_id 정의 + 3방향 join 강제). batch 재실행 시 이탈 행의 낡은 산출물 잔존 → 시작 시 행 디렉터리 전수 정리 + finalize의 결과 트리 부재 검사.
 - HIGH (Kiro): IPv6 리터럴 URL 호스트 파싱 ("[") → 대괄호 파싱으로 로컬 판정 적용. MEDIUM (Kiro): summary의 n_all·operating_range는 최상위 필드임을 명세에 명시.
 - MINOR (Codex): §5 단계 번호 (6→7), §6 run_id 공식 위치 (§2.3→§2.5) 정정.
+
+## r76 (v78 대상) → v79 (2026-10-25)
+- Codex: NOT-READY — CRITICAL 1, MAJOR 5 (구현 간극 2건 포함), MINOR 3. Kiro: CRITICAL 1, HIGH 2, MEDIUM 1.
+- CRITICAL (Codex): verify_g1_report가 per_image를 전혀 대조하지 않아 verdict만 PASS인 빈 보고서가 batch의 G1 전제를 충족했다. 처분: 인증이 이미지 이름 집합 (그 플랫폼 기준선 항목의 fixture 이미지) + 전 이미지 pass를 요구한다. 단위 스위트의 합성 보고서도 실제 per_image를 갖추게 했다.
+- CRITICAL (Kiro) = MAJOR (Codex): 음수 tsa.accuracy_s가 순서 판정을 뒤집었다 (결과가 등록보다 1초 앞인데 성립). 처분: accuracy 정의역 (유한·0 이상) 강제 + 결과 genTime의 엄격 후행을 별도로 요구.
+- MAJOR (Codex): v78의 이탈 행 산출물 검사가 결과 repo 전체 트리를 스캔해 이전 배치 이력까지 거부했다 — 내 v78 수정의 과잉 스코프. 처분: 제출된 결과 디렉터리의 서브트리로 한정.
+- MAJOR (Codex) + MEDIUM (Kiro): underlay가 경로만으로 합성돼 같은 경로의 다른 이미지가 라벨 아래에 깔릴 수 있었고, 넓은 except가 실패를 조용히 degrade했다. 처분: summary 기록 이미지 해시와 일치할 때만 합성, 디코드·크롭 실패는 경고 표시.
+- HIGH (Kiro): grains.csv의 risk_flags가 인증되지 않는 캐시였다 — 플래그를 지우면 감사 표의 모집단이 조용히 바뀐다. 처분: 검증된 측정값에서 작성자 규칙으로 재계산해 대조, 불일치 시 불러오기 거부.
+- MINOR (Codex): 소수 초 6자리 초과 시 파싱 불가 → 절단 (반올림 아님) 수용. status 부재 summary가 완료로 취급됨 → fail-closed로 바꾸고 테스트 합성 summary에 생산 형태 status를 부여 (판정 70건 유지). fixture 무결과 분기에 도달하는 회귀 테스트 부재 → 스위트 안에서 게이트를 실행하면 재귀가 되므로 독립 프로브 (fixture_noresult_probe.py, 코어 스텁 + repo 복사본)로 처분.
+- MAJOR 2건 (Codex): §2.7 GUI 저작 워크플로와 i18n 문자열 — Codex 스스로 "구현 마일스톤 미완"으로 분류. 종전 처분 (구현 단계 부채, 설계 결함 아님) 유지.

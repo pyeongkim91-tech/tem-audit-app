@@ -867,6 +867,20 @@ def token_order_established(info_r, info_s, default_accuracy_s=None):
     a_s = default_accuracy_s if a_s is None else a_s
     if a_r is None or a_s is None:
         return False
+    try:
+        a_r = float(a_r)
+        a_s = float(a_s)
+    except (TypeError, ValueError):
+        return False
+    # an accuracy outside its domain (negative, NaN, infinite) would
+    # manufacture ordering out of a negative bound (r76); a result
+    # not strictly after the registration also never orders,
+    # whatever the accuracies say (spec 4.2)
+    if not (math.isfinite(a_r) and math.isfinite(a_s)) \
+            or a_r < 0 or a_s < 0:
+        return False
+    if not t_s > t_r:
+        return False
     return (t_s - t_r).total_seconds() > a_r + a_s
 
 
@@ -1835,6 +1849,28 @@ def verify_g1_report(manifest, pkg_dir):
         problems.append("FIXTURE_BASELINE has no frozen suite sources for "
                         "the G1 report's platform (spec 2.6: the gate "
                         "does not exist on that platform)")
+    # the fixture evidence itself (spec 2.6: all twelve images, every
+    # criterion): a verdict string over an absent or failing
+    # per-image record authenticates nothing (r76 CRITICAL)
+    _expected_names = set()
+    if os.path.isfile(BASELINE_PATH):
+        _bt_doc = _load_json(BASELINE_PATH)
+        _bt_entry = ((_bt_doc.get("platforms") or {}).get(_tag) or {})
+        _expected_names = {
+            os.path.splitext(os.path.basename(k))[0]
+            for k in (_bt_entry.get("artifacts") or {}) if k.endswith(".png")}
+    _per_image = report.get("per_image")
+    if not isinstance(_per_image, list) or not _per_image:
+        problems.append("G1 report carries no per-image fixture results "
+                        "(spec 2.6)")
+    else:
+        if _expected_names and \
+                {e.get("name") for e in _per_image} != _expected_names:
+            problems.append("G1 report's fixture set does not match the "
+                            "baseline's fixture images (spec 2.6)")
+        if any(e.get("pass") is not True for e in _per_image):
+            problems.append("G1 report contains a failing fixture image "
+                            "(spec 2.6: all twelve must pass)")
     for _sname, _script in (("units", "test_grain_units.py"),
                             ("judge", "test_grain_judge.py")):
         _srec = _suites.get(_sname)
@@ -2792,10 +2828,11 @@ def _panel_measurement(summary, row):
     # completion vocabulary of the frozen core: "ok" and "partial"
     # (a completed analysis in which some block is below its floor
     # -- e.g. ECD reportable with insufficient intercepts, or panels
-    # that must pool) are COMPLETED; anything else is a termination
-    # reason (uniform_roi, no_grains_detected, ...). An unknown
-    # status fails closed as a termination (r75 CRITICAL)
-    no_result = summary.get("status") not in (None, "ok", "partial")
+    # that must pool) are COMPLETED; the core's terminations carry
+    # status "no_grains_detected" with a reason. A summary WITHOUT a
+    # status is not a production summary at all -- it fails closed
+    # as a termination, like any unknown status (r75, r76)
+    no_result = summary.get("status") not in ("ok", "partial")
     if row["statistic"] == "mean_ecd":
         out = {"no_result": no_result}
         grains = summary.get("grains") or []
@@ -3622,11 +3659,27 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
 
 # ------------------------------------------------------------------ finalize
 
+_TSA_FRAC_RE = None
+
+
+def _normalize_tsa_fraction(s):
+    """strptime's %f accepts at most six digits; RFC 3161 permits
+    longer fractions. Truncate (never round) beyond microseconds --
+    ordering semantics are unaffected at TSA accuracy scales, and a
+    valid timestamp must not become unparseable (r76)."""
+    import re as _re
+    m = _re.match(r"^(.*\.)(\d{7,})( .*)$", s)
+    if m:
+        return m.group(1) + m.group(2)[:6] + m.group(3)
+    return s
+
+
 def _parse_tsa_time(s):
     from datetime import datetime
     if s is None:
         return None
     s = " ".join(s.replace("GMT", "").split())
+    s = _normalize_tsa_fraction(s)
     for fmt in ("%b %d %H:%M:%S.%f %Y", "%b %d %H:%M:%S.%f %Y %Z",
                 "%b %d %H:%M:%S %Y", "%b %d %H:%M:%S %Y %Z"):
         try:
@@ -3984,11 +4037,17 @@ def cmd_finalize(args):
     # 2.9): any summary/labels/grains file under a deviated row's
     # output directory is a refusal, however it got committed (r75)
     _tree = subprocess.run(
-        ["git", "-C", repo, "ls-tree", "-r", "--name-only",
+        ["git", "-C", results_repo, "ls-tree", "-r", "--name-only",
          results_commit], capture_output=True, text=True)
     if _tree.returncode == 0:
         _dev_dirs = {_safe_dir(rid) for rid in dev_by_row}
+        _prefix = _repo_rel(results_dir, results_repo)
         for _path in _tree.stdout.splitlines():
+            if _prefix and _path != _prefix and \
+                    not _path.startswith(_prefix + "/"):
+                continue  # outside the submitted results subtree:
+                        # preserved history of earlier batches is not
+                        # this batch's artifact set (r76)
             _parts = _path.split("/")
             if any(part in _dev_dirs for part in _parts) and \
                     _parts[-1] in ("summary.json", "labels.tif",

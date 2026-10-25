@@ -382,6 +382,35 @@ class GrainView(QWidget):
                 "grains.csv의 측정값이 summary의 입자 목록·labels.tif와 "
                 "다릅니다. 이 실행은 신뢰할 수 없어 불러오지 않습니다.")
             return
+        # risk flags are part of the authenticated record too: they
+        # are recomputed here from the verified measurements with
+        # the writer's rule (spec 2.5) -- a CSV whose flags were
+        # cleared or invented is refused like any other field
+        # mismatch, because the flags decide which grains the audit
+        # table shows at all (r76)
+        _med = (summary.get("ecd", {}).get("border_excluded") or {}
+                ).get("median")
+        _sols = sorted(r["solidity"] for r in rows
+                       if r["used"] and not r["touches_border"]
+                       and r["solidity"] is not None)
+        _cut = float(np.percentile(_sols, 10)) if _sols else None
+        for r in rows:
+            _exp = []
+            if r["used"] and not r["touches_border"]:
+                if _med and r["ecd_nm"] > 1.8 * _med:
+                    _exp.append("large")
+                if _med and r["ecd_nm"] < 0.4 * _med:
+                    _exp.append("small")
+                if _cut is not None and r["solidity"] is not None \
+                        and r["solidity"] < _cut:
+                    _exp.append("low_solidity")
+            if sorted(r["flags"]) != sorted(_exp):
+                QMessageBox.critical(
+                    self, "risk flag 불일치",
+                    "grains.csv의 risk_flags가 검증된 측정값에서 다시 "
+                    "계산한 플래그와 다릅니다. 이 실행은 신뢰할 수 "
+                    "없어 불러오지 않습니다.")
+                return
         self.summary = summary
         self.grain_rows = rows
         self.run_dir = run_dir
@@ -497,6 +526,11 @@ class GrainView(QWidget):
                     break
             if src:
                 from . import grain_core as _gc
+                if _gc.file_sha256(src) != (
+                        self.summary.get("image") or {}).get("sha256"):
+                    src = None  # not the recorded image: the declared
+                                # labels-only fallback applies (r76)
+            if src:
                 gray = _gc.load_image_gray(src)
                 rect = (self.summary.get("roi") or {}).get("rect")
                 if rect and len(rect) == 4:
@@ -510,8 +544,15 @@ class GrainView(QWidget):
                     rgb = np.where(
                         mask, 0.45 * base + 0.55 * tint,
                         base).astype(np.uint8)
-        except Exception:
-            pass
+        except Exception as _e:
+            # a resolvable, hash-matching source that fails to decode
+            # or crop is not the declared fallback situation: the
+            # audit must not proceed on a silently degraded montage
+            # (r76)
+            QMessageBox.warning(
+                self, "underlay 표시 실패",
+                f"원본 SEM underlay를 표시하지 못했습니다: {_e}. "
+                f"라벨만으로 표시합니다.")
         h, w, _ = rgb.shape
         img = QImage(rgb.data, w, h, 3 * w, QImage.Format_RGB888)
         pix = QPixmap.fromImage(img.copy())
