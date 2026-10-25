@@ -18,6 +18,7 @@ import csv
 import json
 import math
 import os
+import shutil
 
 import numpy as np
 from PySide6.QtCore import Qt, Signal
@@ -153,6 +154,7 @@ class GrainView(QWidget):
         self.grain_rows: list[dict] = []
         self.run_dir: str = ""
         self._rect_ok: bool = False
+        self._discarded_ledger_sha: str | None = None
         self._build_ui()
 
     # ------------------------------------------------------------ UI --
@@ -664,7 +666,22 @@ class GrainView(QWidget):
         self.summary = summary
         self.grain_rows = rows
         self.run_dir = run_dir
-        actions = load_actions(os.path.join(run_dir, ACTIONS_FILENAME))
+        _ledger_path = os.path.join(run_dir, ACTIONS_FILENAME)
+        actions = load_actions(_ledger_path)
+        self._discarded_ledger_sha = None
+
+        def _mark_discarded():
+            if os.path.isfile(_ledger_path):
+                self._discarded_ledger_sha = gc.file_sha256(_ledger_path)
+        if any(any(a.get(_k) is None
+                   for _k in ("run_id", "grain_label", "action"))
+               for a in actions):
+            QMessageBox.critical(
+                self, "감사 원장 형식 오류",
+                "원장에 필수 열이 없는 행이 있습니다. 원장을 적용하지 "
+                "않습니다 (fail-closed).")
+            _mark_discarded()
+            actions = []
         stale = [a for a in actions
                  if a["run_id"] != summary["run_id"]]
         if stale:
@@ -672,6 +689,7 @@ class GrainView(QWidget):
                 self, "stale 감사 원장",
                 "원장에 현재 run_id와 다른 액션이 있습니다. 원장을 "
                 "적용하지 않습니다 (fail-closed).")
+            _mark_discarded()
             actions = []
         if any(_action_label(a) not in arr_labels
                for a in actions if a["run_id"] == summary["run_id"]):
@@ -679,6 +697,7 @@ class GrainView(QWidget):
                 self, "감사 원장 라벨 불일치",
                 "원장에 이 실행에 존재하지 않는 입자 라벨의 액션이 "
                 "있습니다. 원장을 적용하지 않습니다 (fail-closed).")
+            _mark_discarded()
             actions = []
         if any(a.get("action") != "exclude"
                for a in actions if a["run_id"] == summary["run_id"]):
@@ -686,6 +705,7 @@ class GrainView(QWidget):
                 self, "감사 원장 액션 오류",
                 "원장에 지원하지 않는 액션이 있습니다. 원장을 적용하지 "
                 "않습니다 (fail-closed).")
+            _mark_discarded()
             actions = []
         self._loaded_actions = actions
         excluded = excluded_labels(actions, summary["run_id"])
@@ -850,6 +870,15 @@ class GrainView(QWidget):
                 "review_actor": actor_item.text() if actor_item else "",
             })
         path = os.path.join(self.run_dir, ACTIONS_FILENAME)
+        if self._discarded_ledger_sha and os.path.isfile(path) \
+                and gc.file_sha256(path) == self._discarded_ledger_sha:
+            _keep = os.path.join(
+                self.run_dir,
+                f"review_actions_grain.discarded-"
+                f"{self._discarded_ledger_sha[:8]}.csv")
+            if not os.path.isfile(_keep):
+                shutil.copyfile(path, _keep)
+            self._discarded_ledger_sha = None
         with open(path, "w", newline="", encoding="utf-8") as f:
             w = csv.DictWriter(f, fieldnames=ACTION_COLUMNS)
             w.writeheader()

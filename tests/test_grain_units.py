@@ -2173,11 +2173,22 @@ pkg_sym = _write_pkg("pkg_symlink", [
                reported_source="printed", reported_value="500",
                reported_verbatim="500", reported_precision="1"),
 ])
-os.symlink(_outside85, os.path.join(pkg_sym, "linked"))
+_link_ok85 = True
+try:
+    os.symlink(_outside85, os.path.join(pkg_sym, "linked"))
+except OSError:
+    # symlink creation needs Developer Mode or privilege on
+    # Windows: the capability is reported distinctly, and the
+    # containment case is skipped rather than aborting the suite
+    _link_ok85 = False
+    print("SKIP v85 symlink containment: symlink creation is "
+          "unavailable on this platform")
 _rows, _man, probs_sym, _ri = cli.load_registration(pkg_sym,
                                                     phase="preliminary")
-check("v85 symlink path escaping the package is a problem",
-      any("escapes the registration package" in p for p in probs_sym))
+if _link_ok85:
+    check("v85 symlink path escaping the package is a problem",
+          any("escapes the registration package" in p
+              for p in probs_sym))
 expect_error("v85 fractional peak_min_distance is bad_config",
              "bad_config",
              lambda: gc.analyze_gray(
@@ -2200,6 +2211,15 @@ _probs85, _devs85 = cli.findings_problems(
     [], {})
 check("v85 malformed finding entry is a problem, not a crash",
       any("malformed" in p for p in _probs85))
+
+
+# --- v86 (r83): calibration provenance formula + ledger preservation ---
+check("v86 effective calibration hash is the writer formula",
+      gc.effective_calibration_hash(2.5, 0.01, "bar_click")
+      == gc.sha256_hex(gc.canonical_json_bytes(
+          {"nm_per_px": 2.5, "u": 0.01, "method": "bar_click"}))
+      and gc.effective_calibration_hash(2.5, 0.01, "bar_click")
+      != gc.effective_calibration_hash(2.5, 0.02, "bar_click"))
 
 
 print()

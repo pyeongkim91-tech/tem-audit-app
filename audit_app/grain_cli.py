@@ -1453,6 +1453,10 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
             _pv = (row.get(_pk) or "").strip()
             if not _pv:
                 continue
+            # the validated spelling IS the consumed spelling (r83):
+            # execution joins the row's fields, so the stripped
+            # value is written back before any consumer reads it
+            row[_pk] = _pv
             _base_real = os.path.realpath(pkg_dir)
             _full = os.path.realpath(os.path.join(pkg_dir, _pv))
             try:
@@ -1946,6 +1950,9 @@ def verify_g1_report(manifest, pkg_dir):
         entry = per_platform.get(tag) or {}
         if not entry:
             return [f"manifest binds no G1 report for platform {tag}"]
+        if not isinstance(entry, dict):
+            return [f"manifest's G1 report entry for platform {tag} "
+                    f"is malformed"]
         path, sha = entry.get("path"), entry.get("sha256")
     else:
         path, sha = ref.get("path"), ref.get("sha256")
@@ -1957,6 +1964,8 @@ def verify_g1_report(manifest, pkg_dir):
     if gc.file_sha256(full) != sha:
         return ["G1 report hash mismatch"]
     report = _load_json(full)
+    if not isinstance(report, dict):
+        return ["G1 report is not a JSON object"]
     problems = []
     if report.get("verdict") != "PASS":
         problems.append("G1 report verdict is not PASS")
@@ -1985,12 +1994,18 @@ def verify_g1_report(manifest, pkg_dir):
     # report with missing or failed suites authenticates nothing
     # (r72)
     _suites = report.get("suites") or {}
+    if not isinstance(_suites, dict):
+        _suites = {}
     _entry_suites = {}
-    _tag = (report.get("runtime") or {}).get("platform_tag")
+    _rt = report.get("runtime")
+    _tag = _rt.get("platform_tag") if isinstance(_rt, dict) else None
     if os.path.isfile(BASELINE_PATH):
         _bdoc = _load_json(BASELINE_PATH)
-        _entry_suites = (((_bdoc.get("platforms") or {}).get(_tag) or {})
-                         .get("suite_sources") or {})
+        _bentry = ((_bdoc.get("platforms") or {}).get(_tag)
+                   if isinstance(_bdoc, dict) else None)
+        if isinstance(_bentry, dict) and isinstance(
+                _bentry.get("suite_sources"), dict):
+            _entry_suites = _bentry["suite_sources"]
     if not _entry_suites:
         problems.append("FIXTURE_BASELINE has no frozen suite sources for "
                         "the G1 report's platform (spec 2.6: the gate "
@@ -2001,20 +2016,27 @@ def verify_g1_report(manifest, pkg_dir):
     _expected_names = set()
     if os.path.isfile(BASELINE_PATH):
         _bt_doc = _load_json(BASELINE_PATH)
-        _bt_entry = ((_bt_doc.get("platforms") or {}).get(_tag) or {})
-        _expected_names = {
-            os.path.splitext(os.path.basename(k))[0]
-            for k in (_bt_entry.get("artifacts") or {}) if k.endswith(".png")}
+        _bt_entry = ((_bt_doc.get("platforms") or {}).get(_tag)
+                     if isinstance(_bt_doc, dict) else None)
+        _bt_arts = (_bt_entry.get("artifacts")
+                    if isinstance(_bt_entry, dict) else None)
+        if isinstance(_bt_arts, dict):
+            _expected_names = {
+                os.path.splitext(os.path.basename(k))[0]
+                for k in _bt_arts if isinstance(k, str)
+                and k.endswith(".png")}
     _per_image = report.get("per_image")
     if not isinstance(_per_image, list) or not _per_image:
         problems.append("G1 report carries no per-image fixture results "
                         "(spec 2.6)")
     else:
         if _expected_names and \
-                {e.get("name") for e in _per_image} != _expected_names:
+                {e.get("name") for e in _per_image
+                 if isinstance(e, dict)} != _expected_names:
             problems.append("G1 report's fixture set does not match the "
                             "baseline's fixture images (spec 2.6)")
-        if any(e.get("pass") is not True for e in _per_image):
+        if any(not isinstance(e, dict) or e.get("pass") is not True
+               for e in _per_image):
             problems.append("G1 report contains a failing fixture image "
                             "(spec 2.6: all twelve must pass)")
     for _sname, _script in (("units", "test_grain_units.py"),
@@ -2024,6 +2046,10 @@ def verify_g1_report(manifest, pkg_dir):
             problems.append(f"G1 report has no {_sname} suite record "
                             f"(spec 6: a fixture PASS without suite "
                             f"results is not a G1 verdict)")
+            continue
+        if not isinstance(_srec, dict):
+            problems.append(f"G1 report {_sname} suite record is "
+                            f"malformed")
             continue
         if _srec.get("passed") is not True or _srec.get("exit_code") != 0:
             problems.append(f"G1 report {_sname} suite did not pass "
@@ -2451,8 +2477,7 @@ def _run_analyze_with_scale(image_path, cal_path, roi_path, cfg, nm_per_px, out_
         res["groove_mask"].astype(np.uint8))
     cfg_h = gc.config_hash(cfg)
     core_h = core_set_hash(core_file_set())
-    eff_cal = {"nm_per_px": nm_per_px, "u": u, "method": method}
-    eff_cal_h = gc.sha256_hex(gc.canonical_json_bytes(eff_cal))
+    eff_cal_h = gc.effective_calibration_hash(nm_per_px, u, method)
     roi_h = gc.file_sha256(roi_path)
     # run_id (spec 2.3): SHA-256 over the plain concatenation of the
     # seven component hashes -- each is a fixed-length 64-char hex
@@ -4362,6 +4387,31 @@ def cmd_finalize(args):
                 s1 = summaries[(rid, kind)]
                 if s1.get("status") != s2.get("status"):
                     refusals.append(f"{rid}/{kind}: re-executed status differs")
+                _cal1 = (s1.get("calibration")
+                         if isinstance(s1.get("calibration"), dict)
+                         else {})
+                try:
+                    _prov_ok = (
+                        math.isfinite(float(_cal1.get("nm_per_px")))
+                        and math.isfinite(float(_cal1.get("u")))
+                        and isinstance(_cal1.get("method"), str)
+                        and gc.effective_calibration_hash(
+                            _cal1.get("nm_per_px"), _cal1.get("u"),
+                            _cal1.get("method"))
+                        == _cal1.get("effective_hash"))
+                except (TypeError, ValueError):
+                    _prov_ok = False
+                if not _prov_ok:
+                    refusals.append(
+                        f"{rid}/{kind}: submitted calibration "
+                        f"provenance inconsistent")
+                _cfg1 = s1.get("config")
+                if not isinstance(_cfg1, dict) or \
+                        gc.config_hash(_cfg1) != _dig(
+                            s1, "experiment_identity", "config_hash"):
+                    refusals.append(
+                        f"{rid}/{kind}: submitted config record "
+                        f"inconsistent with its config hash")
                 def _dig(doc, *_keys):
                     _cur = doc
                     for _k in _keys:
@@ -4421,6 +4471,9 @@ def cmd_finalize(args):
                 # area within the numeric tolerance
                 _g1 = {g["grain_label"]: g for g in s1["grains"]}
                 _g2 = {g["grain_label"]: g for g in s2["grains"]}
+                if len(s1["grains"]) != len(s2["grains"]):
+                    refusals.append(f"{rid}/{kind}: re-executed grain "
+                                    f"record count differs")
                 if set(_g1) != set(_g2):
                     refusals.append(f"{rid}/{kind}: re-executed grain "
                                     f"label set differs")

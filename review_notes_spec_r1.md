@@ -828,3 +828,14 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - MEDIUM (Kiro): 소견 항목의 필수 키가 없으면 finalize가 KeyError로 죽었다. 처분: 거부 사유로 변환.
 - MINOR (Codex, i18n): 종전 처분 (구현 부채).
 - G1 v85: 양 플랫폼 PASS 12/12, 스위트 종료 코드 0/0, 스위트 해시 동일. 동결 트리 VM dfef308 / 미니 e46717d. r83 dispatch.
+
+## r83 (v85 대상) → v86 (2026-10-25, Codex 재실행분 도착 시 합류)
+- Kiro: HIGH 2. Codex 1차 실행은 ChatGPT 사용량 제한으로 판정 없이 종료 (판정 스위트 77건은 실행해 통과) — 같은 패킷으로 재실행.
+- HIGH 1 (Kiro): finalize가 제출 summary의 nm_per_px 값과 effective_hash 문자열은 대조하지만, 제출 레코드 자체의 (nm, u, method)에서 해시를 재계산하지 않아 u·method를 바꾼 위조 레코드가 자기 해시와 모순된 채 인증될 수 있었다 (GUI 불러오기는 v82에서 재계산을 하는데 finalize에는 없었다). 처분: 유효 캘리브레이션 해시 공식을 코어 단일 헬퍼로 통일 (작성자·finalize 공용)하고, finalize가 제출값에서 재계산해 제출 해시와 대조한다.
+- HIGH 2 (Kiro): GUI 원장이 stale·malformed로 폐기돼도 불러오기가 계속되고, 이후 저장이 그 원장 파일을 덮어써 다른 실행의 감사 증거가 사라졌다. 처분 범위를 좁혀 채택: 불러오기 계속 + 액션 미적용은 동결 계약 (stale 판정은 원장에 대한 것)이라 유지하되, ① 필수 열이 없는 행은 KeyError 추적이 아니라 폐기+대화로 처리하고, ② 폐기된 원장은 저장 시점에 discarded-<해시> 사본으로 보존한 뒤에만 새 원장을 쓴다. 미니 GUI E2E에 보존 케이스를 추가해 검증.
+- Codex r83 (재실행분): NOT-READY, CRITICAL 0, MAJOR 3, MINOR 1. 판정 스위트 77건 통과를 재확인.
+- MAJOR 2 (finalize 인증): 제출 summary의 u를 NaN으로 바꾸고(원 해시 유지), config 값을 바꾸고(원 해시 유지), grain 레코드를 중복 추가해도 거부 0건 — 인메모리 프로브 실증. Kiro HIGH 1과 같은 구멍(config·중복까지 확장). 처분: D1b(캘리브레이션 재계산)·E2(config 내부 정합)·E3(grain 레코드 수)로 전부 채택·구현.
+- MINOR 4 (malformed 기준선 소비자): verify_g1_report가 cmd_fixture와 달리 플랫폼 항목을 무검사로 읽어 AttributeError 추적. 처분: E1 — 바인딩 JSON 구조 전반(보고 객체·플랫폼 항목·기준선 항목·suite 레코드·per-image 항목·runtime)에 isinstance 가드, 문제는 추적이 아니라 목록으로.
+- MAJOR 1 (검증 경로≠실행 경로, 신규): 등록 행의 경로 필드는 strip한 값으로 포함성을 검증하지만 행에 되쓰지 않아, 실행은 원본 철자(선행 공백 등)를 열어 다른 디렉터리(패키지 밖 심볼릭 링크)를 읽을 수 있었다. 처분: F1 — 검증한 철자를 행에 되써 모든 소비자가 같은 값을 쓰게 한다.
+- MAJOR 3 (Windows 게이트, 신규): v85 단위 테스트가 os.symlink를 무조건 호출 — Windows 개발자 모드·권한 없으면 스위트 전체가 중단돼 그램 G1이 막힌다. 처분: F2 — capability skip으로 구분 보고.
+- Kiro BASELINE_PATH 재제출 없음. i18n은 Codex가 구현 부채로 재확인 (스펙 결함 아님).

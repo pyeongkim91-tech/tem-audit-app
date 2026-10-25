@@ -226,6 +226,16 @@ def config_hash(cfg):
     return sha256_hex(canonical_json_bytes(cfg))
 
 
+def effective_calibration_hash(nm_per_px, u, method):
+    """Hash of the effective calibration record {nm_per_px, u,
+    method} (spec 2.5): the single formula the summary writer, the
+    audit loader and finalize all use, so recorded provenance is
+    always recomputed from values, never trusted as a string."""
+    return sha256_hex(canonical_json_bytes(
+        {"nm_per_px": float(nm_per_px), "u": float(u),
+         "method": method}))
+
+
 def validate_config(cfg):
     """Reject a config whose values cannot drive the frozen pipeline
     (spec 2.3, v84): every field must be a finite number inside its
