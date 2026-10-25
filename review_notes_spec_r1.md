@@ -790,3 +790,8 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - Codex CRITICAL (재현으로 확정): 캘리브레이션 포락선의 경계점 후보가 구간 끝점의 경계점을 제외해, s_hi에서 정확히 진입하는 작은 입자들의 직전 branch 상한 (222.2 nm)이 소실되고 추세 반전이 통과했다 (계산 212.1 vs 실제 도달 가능 222.2). 처분: 끝점 경계점에도 내부 쪽 프로브를 생성. 판정 케이스 75로 고정.
 - Codex MAJOR: ① GUI가 config·캘리브레이션 값을 기록 해시와 대조 없이 사용 (gate_frac 위조 반례 실행됨) — 불러오기에서 유효 캘리브레이션 해시와 config 해시를 값에서 재계산해 대조. ② finalize가 groove_mask.tif를 인증하지 않음 — labels.tif와 같은 방식으로 존재·해시 검사 + 재실행 summary의 groove 해시 일치 추가. ③ 예비→마감 조상 관계 미강제 — _closing_transition_problems (batch·finalize 공용)에 git_is_ancestor 검사 추가. ④ load_image_gray의 디코드 단계가 코드화 오류 밖 (잘린 PNG 반례) — 디코드 전체를 image_load_failed로 감쌈. MINOR: 퇴역한 unseeded_foreground 문구 정리 (판정 50-51 사유 문자열·CLI 주석).
 - Kiro HIGH: ① batch finalize argv — **기각** (재작성은 parse_args 전에 일어난다; 라인 순서 오독). ② 시도 로그의 lineage 헤드 미검증 — 축소 채택: 로그는 genesis/continuation lineage 헤드로 시작해야 하며 attempts_log_problem이 이를 요구한다 (로그 통째 교체 자체는 §7 운영자 공모 잔여로 명시). ③ i18n — 종전 처분. ④ summary 자체의 입자별 area_nm2 미대조 — 채택 (CSV↔summary 비교에 추가). ⑤ ECD 블록 통계 일부만 검증 — 채택 (양 모집단의 N·status·mean·median·SD 전부 재계산 대조로 교체, 종료 실행의 블록 형태 포함).
+
+## G1 v82 (2026-10-25)
+- VM commit d4ca16b, 맥미니 impl repo commit 5dd088c. 양 플랫폼 PASS 12/12, 스위트 종료 코드 0/0, 스위트 해시 양 플랫폼 동일. GUI E2E·overlay 프로브도 v82 코드로 PASS (평균 채널 차이 112.38).
+- 단위 스위트 175 PASS — 잔여 FAIL은 기준선 재생성으로 해소되는 전이성 1건 (v75 합성 G1 인증)뿐이며 동결 트리에서는 해소됨.
+- r80 (Codex Sol + Kiro)을 v82 대상으로 dispatch한다.
