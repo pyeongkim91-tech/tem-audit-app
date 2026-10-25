@@ -301,16 +301,23 @@ def remote_host_problem(manifest):
         else ("@" in url)
     if _ssh_family:
         _dest = url_host
+        _port = None
         _ui = (url.split("://", 1)[1] if "://" in url else url)
         if "@" in _ui:
             _user = _ui.split("@", 1)[0].split(":", 1)[0]
             if _user:
                 _dest = f"{_user}@{url_host}"
-        effective = _ssh_effective_host(_dest)
+        if "://" in url:
+            _hp = _ui.rsplit("@", 1)[-1].split("/", 1)[0]
+            if not _hp.startswith("[") and _hp.count(":") == 1:
+                _ptxt = _hp.split(":", 1)[1]
+                if _ptxt.isdigit():
+                    _port = int(_ptxt)
+        effective = _ssh_effective_host(_dest, _port)
         if effective and effective != url_host and _host_is_local(effective):
             return ("remote host resolves through ssh config to this "
                     "machine (spec 4.2)")
-        if _ssh_proxy_present(_dest):
+        if _ssh_proxy_present(_dest, _port):
             return ("remote ssh config routes through a proxy; the "
                     "effective endpoint cannot be verified (spec 4.2)")
     if url_host != host:
@@ -338,13 +345,16 @@ def url_rewrite_problem(repo):
     return None
 
 
-def _ssh_effective_host(host):
+def _ssh_effective_host(host, port=None):
     """Resolve a host through the local ssh client configuration
     (ssh -G): a Host alias can redirect an innocuous name to this
     machine although neither DNS nor /etc/hosts shows it (spec 4.2,
-    v58). Returns None when ssh cannot answer."""
+    v58). The destination is evaluated exactly as the git transport
+    builds it -- user and explicit port included (r87). Returns
+    None when ssh cannot answer."""
+    _cmd = ["ssh", "-G"] + (["-p", str(port)] if port else []) + [host]
     try:
-        r = subprocess.run(["ssh", "-G", host], capture_output=True,
+        r = subprocess.run(_cmd, capture_output=True,
                            text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
         return None
@@ -354,12 +364,13 @@ def _ssh_effective_host(host):
     return None
 
 
-def _ssh_proxy_present(host):
+def _ssh_proxy_present(host, port=None):
     """ssh -G also reports ProxyCommand/ProxyJump routing: a proxied
     endpoint cannot be verified as a different host from the config
     alone, so proxied ssh remotes are refused (spec 4.2, v59)."""
+    _cmd = ["ssh", "-G"] + (["-p", str(port)] if port else []) + [host]
     try:
-        r = subprocess.run(["ssh", "-G", host], capture_output=True,
+        r = subprocess.run(_cmd, capture_output=True,
                            text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
         return False
@@ -2569,25 +2580,39 @@ def _run_analyze_with_scale(image_path, cal_path, roi_path, cfg, nm_per_px, out_
         w.writerow(["grain_label", "area_nm2", "ecd_nm", "feret_diameter_max",
                     "axis_major_length", "axis_minor_length", "centroid_x_px",
                     "centroid_y_px", "solidity", "touches_border", "used", "risk_flags"])
-        med = res["ecd"]["border_excluded"]["median"]
-        sols = sorted(g["solidity"] for g in res["grains"]
-                      if g["used"] and not g["touches_border"] and g["solidity"] is not None)
-        sol_cut = float(np.percentile(sols, 10)) if sols else None
+        _flags = _grain_flags(res)
         for g in res["grains"]:
-            flags = []
-            if g["used"] and not g["touches_border"]:
-                if med and g["ecd_nm"] > 1.8 * med:
-                    flags.append("large")
-                if med and g["ecd_nm"] < 0.4 * med:
-                    flags.append("small")
-                if sol_cut is not None and g["solidity"] is not None and g["solidity"] < sol_cut:
-                    flags.append("low_solidity")
+            flags = _flags[g["grain_label"]]
             w.writerow([g["grain_label"], g["area_nm2"], g["ecd_nm"],
                         g["feret_diameter_max"], g["axis_major_length"],
                         g["axis_minor_length"], g["centroid_x_px"], g["centroid_y_px"],
                         g["solidity"], g["touches_border"], g["used"], ";".join(flags)])
     code = 0 if res["status"] == "ok" else 2
     return code, summary, res
+
+
+def _grain_flags(res):
+    """The grains.csv risk_flags rule (spec 2.5/2.9): one
+    implementation for the writer and for finalize's full-table
+    authentication (r87)."""
+    med = res["ecd"]["border_excluded"]["median"]
+    sols = sorted(g["solidity"] for g in res["grains"]
+                  if g["used"] and not g["touches_border"]
+                  and g["solidity"] is not None)
+    sol_cut = float(np.percentile(sols, 10)) if sols else None
+    out = {}
+    for g in res["grains"]:
+        flags = []
+        if g["used"] and not g["touches_border"]:
+            if med and g["ecd_nm"] > 1.8 * med:
+                flags.append("large")
+            if med and g["ecd_nm"] < 0.4 * med:
+                flags.append("small")
+            if sol_cut is not None and g["solidity"] is not None \
+                    and g["solidity"] < sol_cut:
+                flags.append("low_solidity")
+        out[g["grain_label"]] = flags
+    return out
 
 
 def _condition_panel_value(summary, row):
@@ -2915,6 +2940,32 @@ def cmd_batch(args):
         attempts_log_path(args, pkg), repo, reg_commit)
     if att_commit_prob:
         problems.append(att_commit_prob)
+    # section 4.1 closure predicate: without two primary papers,
+    # three numeric primary conditions, both an ECD and an
+    # intercept primary, and an evaluable primary trend pair, the
+    # batch has no route to PASS -- refuse before any measurement
+    # is consumed (Codex r87 MINOR)
+    _prim = [r for r in rows if r.get("role") == "primary"]
+    if len({r["paper_id"] for r in _prim}) < 2:
+        problems.append("batch closure predicate unmet: fewer "
+                        "than two primary papers (spec 4.1)")
+    if len({(r["paper_id"], r["condition_id"]) for r in _prim}) < 3:
+        problems.append("batch closure predicate unmet: fewer "
+                        "than three numeric primary conditions "
+                        "(spec 4.1)")
+    if not any(r.get("statistic") == "mean_ecd" for r in _prim):
+        problems.append("batch closure predicate unmet: no ECD "
+                        "primary (spec 4.1)")
+    if not any(r.get("statistic") == "intercept" for r in _prim):
+        problems.append("batch closure predicate unmet: no "
+                        "intercept primary (spec 4.1)")
+    _series = {}
+    for r in _prim:
+        _series.setdefault((r["paper_id"], r.get("statistic")),
+                           set()).add(r["condition_id"])
+    if not any(len(v) >= 2 for v in _series.values()):
+        problems.append("batch closure predicate unmet: no "
+                        "evaluable primary trend pair (spec 4.1)")
     if problems:
         print(json.dumps({"batch": "refused", "problems": problems}, ensure_ascii=False))
         return 1
@@ -4270,11 +4321,12 @@ def cmd_finalize(args):
         refusals.append("results manifest deviations is not a list")
         _devs_in = []
     for d in _devs_in:
-        if not isinstance(d, dict) or not d.get("row_id") \
-                or not d.get("code"):
+        if not isinstance(d, dict) or not all(
+                isinstance(d.get(_k), str) and d.get(_k)
+                for _k in ("row_id", "code", "detail")):
             refusals.append("results manifest carries a malformed "
-                            "deviation (not an object with row_id "
-                            "and code)")
+                            "deviation (not an object with string "
+                            "row_id, code and detail)")
             continue
         if d["row_id"] not in live_ids:
             refusals.append(f"deviation recorded for unregistered row {d['row_id']}")
@@ -4443,6 +4495,7 @@ def cmd_finalize(args):
 
     pair_store = {}
     replay_summaries = {}
+    replay_full = {}
     # re-execution (the substantive basis of the verdict)
     if not refusals:
         import tempfile
@@ -4478,6 +4531,7 @@ def cmd_finalize(args):
                     refusals.append(f"{rid}/{kind}: re-executed labels differ")
                     continue
                 replay_summaries[(rid, kind)] = s2
+                replay_full[(rid, kind)] = _r
                 if kind in ("primary", "sensitivity_0.7", "sensitivity_1.4"):
                     row_res[kind] = _r
                 s1 = summaries[(rid, kind)]
@@ -4635,31 +4689,37 @@ def cmd_finalize(args):
                                 raise ValueError("boolean token")
                             _lab = int(_r["grain_label"])
                             _cg[_lab] = {
-                                "ecd_nm": (float(_r["ecd_nm"])
-                                           if _r["ecd_nm"] else None),
-                                "area_nm2": (float(_r["area_nm2"])
-                                             if _r["area_nm2"]
-                                             else None),
-                                "touches_border":
-                                    _r["touches_border"] == "True",
-                                "used": _r["used"] == "True"}
+                                _fld: (float(_r[_fld])
+                                       if _r[_fld] else None)
+                                for _fld in ("ecd_nm", "area_nm2", "feret_diameter_max", "axis_major_length", "axis_minor_length", "centroid_x_px", "centroid_y_px", "solidity")}
+                            _cg[_lab]["touches_border"] = \
+                                _r["touches_border"] == "True"
+                            _cg[_lab]["used"] = _r["used"] == "True"
+                            _cg[_lab]["risk_flags"] = \
+                                _r["risk_flags"]
                         except (KeyError, TypeError, ValueError):
                             _csv_bad = True
                             break
+                    _full = replay_full.get((rid, kind)) or {}
+                    _fg = {g["grain_label"]: g
+                           for g in _full.get("grains", [])}
+                    _fflags = _grain_flags(_full) if _full else {}
                     if _csv_bad or len(_cg) != len(_csv_rows) \
-                            or set(_cg) != set(_g2):
+                            or set(_cg) != set(_fg):
                         refusals.append(f"{rid}/{kind}: submitted "
                                         f"grains.csv grain set "
                                         f"differs from the "
                                         f"re-executed records")
                     else:
                         for _lab, _a in _cg.items():
-                            _b = _g2[_lab]
+                            _b = _fg[_lab]
                             _bad = (_a["used"] != _b["used"]
                                     or _a["touches_border"]
-                                    != _b["touches_border"])
+                                    != _b["touches_border"]
+                                    or _a["risk_flags"] != ";".join(
+                                        _fflags.get(_lab, [])))
                             if not _bad:
-                                for _fld in ("ecd_nm", "area_nm2"):
+                                for _fld in ("ecd_nm", "area_nm2", "feret_diameter_max", "axis_major_length", "axis_minor_length", "centroid_x_px", "centroid_y_px", "solidity"):
                                     _va, _vb = _a[_fld], _b[_fld]
                                     if (_va is None) != (_vb is None):
                                         _bad = True

@@ -2316,12 +2316,21 @@ _seg2 = "\n".join(ln[4:] if ln.startswith("    ") else ln
                   for ln in _seg2_src.splitlines())
 _ns2 = {"results": {"deviations": ["junk", {"row_id": "rX"},
                                    {"row_id": "rX",
-                                    "code": "no_coverage"}]},
+                                    "code": "no_coverage",
+                                    "detail": "panel has voids"}]},
         "refusals": [], "live_ids": {"rX"}, "entries": []}
 exec(_seg2, _ns2)
 check("v89 finalize deviations validation refuses malformed "
       "deviations without crashing",
       len(_ns2["refusals"]) >= 2 and "rX" in _ns2["dev_by_row"])
+_ns3 = {"results": {"deviations": [
+            {"row_id": ["P/C/a"], "code": "x", "detail": "y"},
+            {"row_id": "rY", "code": "x"},
+            {"row_id": "rZ", "code": ["x"], "detail": "y"}]},
+        "refusals": [], "live_ids": {"rY", "rZ"}, "entries": []}
+exec(_seg2, _ns3)
+check("v90 deviation entries require string row_id, code, detail",
+      len(_ns3["refusals"]) >= 3 and not _ns3["dev_by_row"])
 from scipy import ndimage as _ndi2
 _tie = np.zeros((3, 5))
 _tie[0, 4] = 7.0

@@ -52,6 +52,16 @@ ACTION_COLUMNS = ["run_id", "image_key", "grain_label", "action",
 # ----------------------------------------------------------------------
 # pure helpers (unit-tested headlessly)
 
+def _strict_bool(tok):
+    """A grains.csv Boolean cell is exactly "True" or "False";
+    any other token is corruption, never a silent False (r87)."""
+    if tok == "True":
+        return True
+    if tok == "False":
+        return False
+    raise ValueError(f"bad boolean token: {tok!r}")
+
+
 def parse_flags(text: str) -> list[str]:
     return [t for t in (text or "").split(";") if t]
 
@@ -376,18 +386,28 @@ class GrainView(QWidget):
         groove_counts = gc.groove_excluded_counts(
             labels_arr, groove_arr.astype(bool))
         rows = []
-        with open(grains_path, newline="", encoding="utf-8") as f:
-            for r in csv.DictReader(f):
-                rows.append({
-                    "grain_label": int(r["grain_label"]),
-                    "area_nm2": float(r["area_nm2"]),
-                    "ecd_nm": float(r["ecd_nm"]),
-                    "solidity": float(r["solidity"])
-                    if r["solidity"] else None,
-                    "touches_border": r["touches_border"] == "True",
-                    "used": r["used"] == "True",
-                    "flags": parse_flags(r["risk_flags"]),
-                })
+        try:
+            with open(grains_path, newline="",
+                      encoding="utf-8") as f:
+                for r in csv.DictReader(f):
+                    rows.append({
+                        "grain_label": int(r["grain_label"]),
+                        "area_nm2": float(r["area_nm2"]),
+                        "ecd_nm": float(r["ecd_nm"]),
+                        "solidity": float(r["solidity"])
+                        if r["solidity"] else None,
+                        "touches_border": _strict_bool(
+                            r["touches_border"]),
+                        "used": _strict_bool(r["used"]),
+                        "flags": parse_flags(r["risk_flags"]),
+                    })
+        except (KeyError, TypeError, ValueError):
+            QMessageBox.critical(
+                self, "grains.csv 손상",
+                "grains.csv의 행을 해석할 수 없습니다 (불리언 "
+                "토큰 포함). 이 실행은 신뢰할 수 없어 불러오지 "
+                "않습니다.")
+            return
         if any(not math.isfinite(r["area_nm2"])
                or not math.isfinite(r["ecd_nm"])
                or (r["solidity"] is not None
@@ -899,6 +919,28 @@ class GrainView(QWidget):
                 "review_actor": actor_item.text() if actor_item else "",
             })
         path = os.path.join(self.run_dir, ACTIONS_FILENAME)
+        if not actions:
+            # zero exclusions are represented by NO ledger file:
+            # a header-only file is malformed by the loader's own
+            # contract, so the writer never creates one (r87)
+            if os.path.isfile(path):
+                os.remove(path)
+            self._discarded_ledger_sha = None
+            _blocks = recompute_ecd_blocks(self.grain_rows, set())
+            _audited = dict(self.summary)
+            _audited["audit"] = {
+                "pre": self.summary["ecd"],
+                "post": {k: v["post"] for k, v in _blocks.items()},
+                "n_excluded": 0,
+                "excluded_labels": [],
+            }
+            with open(os.path.join(self.run_dir,
+                                   "summary_audited.json"),
+                      "w", encoding="utf-8") as f:
+                json.dump(_audited, f, ensure_ascii=False, indent=1)
+            self.stats_label.setText(
+                "제외 0건으로 저장했습니다 (원장 파일 없음).")
+            return
         if self._discarded_ledger_sha and os.path.isfile(path) \
                 and gc.file_sha256(path) == self._discarded_ledger_sha:
             _keep = os.path.join(
