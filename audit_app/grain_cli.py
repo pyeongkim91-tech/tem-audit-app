@@ -309,7 +309,11 @@ def remote_host_problem(manifest):
                 _dest = f"{_user}@{url_host}"
         if "://" in url:
             _hp = _ui.rsplit("@", 1)[-1].split("/", 1)[0]
-            if not _hp.startswith("[") and _hp.count(":") == 1:
+            if _hp.startswith("[") and "]:" in _hp:
+                _ptxt = _hp.rsplit("]:", 1)[1]
+                if _ptxt.isdigit():
+                    _port = int(_ptxt)
+            elif not _hp.startswith("[") and _hp.count(":") == 1:
                 _ptxt = _hp.split(":", 1)[1]
                 if _ptxt.isdigit():
                     _port = int(_ptxt)
@@ -738,6 +742,8 @@ def attestation_problem(token_path, att_path, cert_path, expected):
         att = _load_json(att_path)
     except gc.GrainError as e:
         return f"attestation unreadable: {e.message}", None
+    if not isinstance(att, dict):
+        return "attestation is not a JSON object", None
     for k, v in expected.items():
         if att.get(k) != v:
             return f"attestation field {k} does not match the verified value", None
@@ -2442,7 +2448,13 @@ def _safe_dir(rid):
         else:
             for b in ch.encode("utf-8"):
                 out.append(f"%{b:02X}")
-    return "".join(out)
+    s = "".join(out)
+    if s.endswith((".", " ")):
+        # Windows rejects (and silently strips) trailing periods
+        # and spaces in directory names, which would alias two
+        # distinct identifiers onto one directory (r88)
+        s = s[:-1] + f"%{ord(s[-1]):02X}"
+    return s
 
 
 def _run_variants(row, pkg_dir, out_root):
@@ -2961,9 +2973,27 @@ def cmd_batch(args):
                         "intercept primary (spec 4.1)")
     _series = {}
     for r in _prim:
-        _series.setdefault((r["paper_id"], r.get("statistic")),
-                           set()).add(r["condition_id"])
-    if not any(len(v) >= 2 for v in _series.values()):
+        _series.setdefault((r["paper_id"], r.get("series_id")),
+                           []).append(r)
+    def _pair_evaluable(_rs):
+        for _i in range(len(_rs)):
+            for _j in range(_i + 1, len(_rs)):
+                _a, _b = _rs[_i], _rs[_j]
+                if _a.get("statistic") != _b.get("statistic"):
+                    continue
+                try:
+                    _va = float(_a["reported_value"])
+                    _vb = float(_b["reported_value"])
+                    _pa = derive_precision(_a["reported_verbatim"],
+                                           _a["reported_unit"])
+                    _pb = derive_precision(_b["reported_verbatim"],
+                                           _b["reported_unit"])
+                except (TypeError, ValueError, KeyError):
+                    continue
+                if abs(_va - _vb) > max(_pa, _pb):
+                    return True
+        return False
+    if not any(_pair_evaluable(v) for v in _series.values()):
         problems.append("batch closure predicate unmet: no "
                         "evaluable primary trend pair (spec 4.1)")
     if problems:
@@ -4365,6 +4395,10 @@ def cmd_finalize(args):
                 refusals.append(f"{rid}/{kind}: summary file hash mismatch")
                 continue
             s = _load_json(s_path)
+            if not isinstance(s, dict):
+                refusals.append(f"{rid}/{kind}: summary is not a "
+                                f"JSON object")
+                continue
             summaries[(rid, kind)] = s
             if s["image"]["sha256"] != row["image_sha256"] or \
                     s["roi"]["file_sha256"] != row["roi_sha256"] or \

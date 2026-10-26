@@ -2343,6 +2343,10 @@ check("v89 DT tie oracle (production labeled form): first maximum "
       tuple(_ndi2.maximum_position(_tie, labels=_comp, index=1))
       == (0, 4))
 
+check("v91 safe_dir percent-encodes a trailing period",
+      cli._safe_dir("P/C/a.").endswith("a%2E")
+      and cli._safe_dir("P/C/a") == "P%2FC%2Fa")
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

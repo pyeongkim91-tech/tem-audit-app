@@ -922,7 +922,18 @@ class GrainView(QWidget):
         if not actions:
             # zero exclusions are represented by NO ledger file:
             # a header-only file is malformed by the loader's own
-            # contract, so the writer never creates one (r87)
+            # contract, so the writer never creates one (r87). A
+            # DISCARDED ledger is preserved before removal -- the
+            # preservation duty survives the zero case (r88)
+            if self._discarded_ledger_sha and os.path.isfile(path) \
+                    and gc.file_sha256(path) \
+                    == self._discarded_ledger_sha:
+                _keep = os.path.join(
+                    self.run_dir,
+                    f"review_actions_grain.discarded-"
+                    f"{self._discarded_ledger_sha[:8]}.csv")
+                if not os.path.isfile(_keep):
+                    shutil.copyfile(path, _keep)
             if os.path.isfile(path):
                 os.remove(path)
             self._discarded_ledger_sha = None
