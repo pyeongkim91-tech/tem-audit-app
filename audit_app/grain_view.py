@@ -99,6 +99,14 @@ def recompute_ecd_blocks(grain_rows: list[dict],
                  if g["ecd_nm"] is not None]
         return gc._ecd_block(areas)
 
+    # a terminated run (no grains at all) keeps its termination
+    # status in both populations instead of degrading to
+    # insufficient_grains (Codex r90 MINOR)
+    if not grain_rows:
+        _term = {"status": "no_grains_detected", "N": 0,
+                 "mean": None, "median": None, "sd": None}
+        return {pn: {"pre": dict(_term), "post": dict(_term)}
+                for pn in ("border_excluded", "border_included")}
     out = {}
     for pop_name, keep in (
             ("border_excluded", lambda g: g["used"]

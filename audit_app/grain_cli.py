@@ -3084,6 +3084,11 @@ def findings_problems(results_dir, results, entries, judge_deviations):
     except gc.GrainError:
         problems.append("eligibility findings file unreadable")
         return problems, deviations
+    if not isinstance(fdoc, dict) \
+            or not isinstance(fdoc.get("findings"), list):
+        problems.append("eligibility findings document is "
+                        "malformed")
+        return problems, deviations
     for f in fdoc.get("findings") or []:
         if not isinstance(f, dict) or not all(
                 isinstance(f.get(_k), str) and f.get(_k)
@@ -4308,7 +4313,7 @@ def cmd_finalize(args):
                         "(registration must precede results)")
 
     # results manifest completeness + binding
-    entries = results.get("entries") or []
+    entries = results.get("entries")
     if not isinstance(entries, list):
         refusals.append("results manifest entries is not a list")
         entries = []
@@ -4413,6 +4418,26 @@ def cmd_finalize(args):
                         "experiment_identity")):
                 refusals.append(f"{rid}/{kind}: summary nested "
                                 f"structure is malformed")
+                continue
+            _ecd = s.get("ecd")
+            if not (isinstance(s.get("labels_sha256"), str)
+                    and s.get("labels_sha256")
+                    and all(isinstance(s[_c].get(_kf), str)
+                            and s[_c].get(_kf)
+                            for _c, _kf in (("image", "sha256"),
+                                            ("roi", "file_sha256"),
+                                            ("calibration",
+                                             "file_sha256"),
+                                            ("experiment_identity",
+                                             "config_hash")))
+                    and isinstance(_ecd, dict)
+                    and all(isinstance(_ecd.get(_pop), dict)
+                            for _pop in ("border_excluded",
+                                         "border_included"))
+                    and isinstance(s.get("lbar"), dict)
+                    and isinstance(s.get("grains"), list)):
+                refusals.append(f"{rid}/{kind}: summary fields "
+                                f"are malformed")
                 continue
             summaries[(rid, kind)] = s
             if s["image"]["sha256"] != row["image_sha256"] or \

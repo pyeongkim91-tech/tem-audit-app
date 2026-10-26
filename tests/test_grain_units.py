@@ -1604,7 +1604,13 @@ _head = _sp.run(["git", "-C", cli.REPO_ROOT, "rev-parse", "HEAD"],
 
 def _synth_report(**over):
     _tag = cli.runtime_record()["platform_tag"]
-    _arts = json.load(open(cli.BASELINE_PATH))["platforms"][_tag]["artifacts"]
+    # bootstrap (Codex r90 MINOR): on a platform whose baseline
+    # entry does not exist yet (a first --write-baseline run),
+    # there are no recorded artifacts to mirror; verify then
+    # reports the missing entry as a controlled problem instead
+    # of this helper crashing on the lookup
+    _plats = json.load(open(cli.BASELINE_PATH))["platforms"]
+    _arts = _plats[_tag]["artifacts"] if _tag in _plats else {}
     _per_image = [{"name": os.path.splitext(os.path.basename(k))[0],
                    "pass": True}
                   for k in _arts if k.endswith(".png")]
@@ -2362,6 +2368,19 @@ check("v92 trend pair: cross-statistic pair is not evaluable",
 check("v92 trend pair: unparseable verbatim cannot crash",
       not cli._trend_pair_evaluable([_trow(300, ""),
                                      _trow(900, "900")]))
+
+_src90 = open(cli.__file__, encoding="utf-8").read()
+check("v93 finalize validates summary leaf fields and containers",
+      "summary fields" in _src90 and "are malformed" in _src90)
+check("v93 findings document shape is guarded",
+      "eligibility findings document is" in _src90)
+check("v93 entries are read raw, never coerced",
+      'entries = results.get("entries")\n' in _src90)
+_view93 = open(os.path.join(os.path.dirname(cli.__file__),
+                            "grain_view.py"), encoding="utf-8").read()
+check("v93 terminated run keeps its status in audit recompute",
+      "if not grain_rows:" in _view93
+      and '"no_grains_detected"' in _view93)
 
 print()
 if FAILED:

@@ -855,3 +855,5 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - r89 Kiro 재실행분: CRITICAL (BASELINE_PATH 8번째) 기각, HIGH (단위 파일 793행 종료자 — r86 오독의 재제출; 파일 끝 검사들이 매 실행에서 실제로 돌고 있음이 PASS 누적으로 입증됨) 기각. 채택 2건: GUI 로더가 summary config·calibration 값을 범위·유한성 검사 없이 소비 (NaN 허용 비교 무력화), 등록 manifest 비객체 시 하류 AttributeError. v92 헤더에 (4)(5)로 합쳐 반영.
 - v92 병합 사고 (2026-10-27): 병합 스크립트가 baseline generator_sources의 키를 논리명으로 가정했으나 실제는 파일 경로 키라 검증 assert가 실패했고, 실패한 heredoc 뒤의 셸 줄이 계속 실행돼 미병합 baseline이 양쪽에 커밋되고 게이트까지 걸렸다 (1fda311/d6abb6c). 게이트 판정이 나오기 전에 잡아 양쪽 게이트를 중단하고, 경로 키로 재검증한 올바른 병합 (6069281/e455d01)으로 대체해 게이트를 재실행했다. v89와 같은 실패 형태의 재발 — 병합 스크립트는 assert 실패 시 전체 명령이 중단되도록 한 파이썬 호출 안에서 커밋까지 끝내는 구조로 바꿀 것.
 - G1 v92 (2026-10-27): 양 플랫폼 PASS (VM 6069281, 미니 e455d01; 단위 직접 207 PASS). r90 송부.
+- r90 (v92 대상): **Codex READY** (MINOR 3, 판정을 바꾸는 결함 없음 — 루프 시작 이래 첫 무결 등급 판정). Kiro HIGH 2 · MEDIUM 1은 전부 malformed 입력 예외 경로 (findings 문서 배열, entries falsy 강제, summary 컨테이너 미검사). 여섯 건 전부 v93에 반영 (판정 의미 불변). r91로 확인 라운드를 돌린다.
+- 주말 보고서 §20 필요: r90 READY와 범위 결정 (§10/§15) 연결.
