@@ -861,3 +861,4 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - r91 (v93 대상): Codex NOT-READY (MAJOR 1 — summary 잎 검증 미완성; 심사자 페이로드로 재현, 문자열 검사만으로 통과하던 내 회귀 테스트를 명시적으로 지적받음. MINOR 3 — 부트스트랩 구간의 후단 크래시, cmd_findings 미가드, batch의 확장 조상 검사 인자 누락). Kiro HIGH (cmd_findings manifest — Codex MINOR 3과 동일 지점), MEDIUM (이탈 행 금지 아티팩트에서 groove_mask 누락) 채택, BASELINE_PATH 9번째 제출 기각. 전부 v94에 행동 테스트와 함께 반영.
 - G1 v94 (2026-10-27): 양 플랫폼 PASS (VM e177f78, 미니 9fc2e0a; 단위 직접 217 PASS). r92 확인 라운드 송부.
 - r92 (v94 대상): Codex는 사용량 한도로 무효 (06:15 KST 재시도 가능). Kiro HIGH (술어가 n_all·groove_area_fraction 잎을 안 덮음 — finalize가 직접 역참조), MEDIUM (cmd_findings의 기존 항목 무검사 역참조) 채택해 v95. BASELINE_PATH 10번째 제출 기각.
+- G1 v95 (2026-10-27): 양 플랫폼 PASS (VM 07dcc61, 미니 273e05c; 단위 직접 220 PASS). r93 송부 (Codex 한도 해제 후).
