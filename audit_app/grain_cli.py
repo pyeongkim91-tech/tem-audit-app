@@ -2944,7 +2944,9 @@ def cmd_batch(args):
     uw_problem = url_rewrite_problem(repo)
     if uw_problem:
         problems.append(uw_problem)
-    ep_problem = expansion_protocol_problem(manifest, pkg)
+    ep_problem = expansion_protocol_problem(
+        manifest, pkg, repo=repo,
+        prelim_commit=manifest.get("preliminary_commit"))
     if ep_problem:
         problems.append(ep_problem)
     cr_problem = candidate_register_problem(
@@ -3061,6 +3063,76 @@ def cmd_batch(args):
 
 
 
+def _summary_shape_problems(s):
+    """Spec 2.9 (v94): every leaf the finalize comparisons consume
+    must exist with the right type -- ECD population blocks
+    (status/N/mean/median/sd), the intercept block, and every
+    grain record. Returns a list of problems (empty = well
+    formed). Behavioral counterpart of the loader's container
+    guard; the reviewer's payload {ecd pops {}, lbar {},
+    grains [{}]} must be refused here, never crash downstream."""
+    probs = []
+    ecd = s.get("ecd") or {}
+    for pop in ("border_excluded", "border_included"):
+        blk = ecd.get(pop)
+        if not isinstance(blk, dict):
+            probs.append(f"ecd.{pop} is not an object")
+            continue
+        if not isinstance(blk.get("status"), str):
+            probs.append(f"ecd.{pop}.status is not a string")
+        if not isinstance(blk.get("N"), int) \
+                or isinstance(blk.get("N"), bool):
+            probs.append(f"ecd.{pop}.N is not an integer")
+        for f_ in ("mean", "median", "sd"):
+            v = blk.get(f_)
+            if v is not None and (isinstance(v, bool)
+                                  or not isinstance(v, (int, float))):
+                probs.append(f"ecd.{pop}.{f_} is not numeric/null")
+    lbar = s.get("lbar")
+    if not isinstance(lbar, dict):
+        probs.append("lbar is not an object")
+    else:
+        if not isinstance(lbar.get("status"), str):
+            probs.append("lbar.status is not a string")
+        for f_ in ("line_count", "segment_total"):
+            if not isinstance(lbar.get(f_), int) \
+                    or isinstance(lbar.get(f_), bool):
+                probs.append(f"lbar.{f_} is not an integer")
+        for f_ in ("lbar_nm", "line_length_total"):
+            v = lbar.get(f_)
+            if v is not None and (isinstance(v, bool)
+                                  or not isinstance(v, (int, float))):
+                probs.append(f"lbar.{f_} is not numeric/null")
+    grains = s.get("grains")
+    if not isinstance(grains, list):
+        probs.append("grains is not a list")
+    else:
+        for g in grains:
+            if not isinstance(g, dict):
+                probs.append("a grain record is not an object")
+                break
+            if not isinstance(g.get("grain_label"), int) \
+                    or isinstance(g.get("grain_label"), bool):
+                probs.append("a grain record label is not an integer")
+                break
+            bad = False
+            for f_ in ("ecd_nm", "area_nm2"):
+                v = g.get(f_)
+                if v is not None and (isinstance(v, bool)
+                                      or not isinstance(v, (int, float))):
+                    probs.append(f"a grain record {f_} is not "
+                                 f"numeric/null")
+                    bad = True
+                    break
+            if bad:
+                break
+            if not isinstance(g.get("touches_border"), bool) \
+                    or not isinstance(g.get("used"), bool):
+                probs.append("a grain record flag is not boolean")
+                break
+    return probs
+
+
 def findings_problems(results_dir, results, entries, judge_deviations):
     """Spec 4.4 (v58): verify the post-analysis eligibility findings of
     a submitted results manifest. Returns (problems, deviations) --
@@ -3128,6 +3200,17 @@ def cmd_findings(args):
     rdir = args.results
     mpath = os.path.join(rdir, "results_manifest.json")
     manifest = _load_json(mpath)
+    if not isinstance(manifest, dict) \
+            or not isinstance(manifest.get("entries"), list) \
+            or any(not isinstance(e, dict)
+                   or not isinstance(e.get("row_id"), str)
+                   or not isinstance(e.get("labels_sha256"), str)
+                   or not isinstance(e.get("run_kind"), str)
+                   for e in manifest.get("entries") or []):
+        print(json.dumps({"findings": "refused",
+                          "reason": "results manifest is malformed"},
+                         ensure_ascii=False))
+        return 1
     key_prefix = f"{args.paper}/{args.condition}/"
     labels = [e["labels_sha256"] for e in manifest.get("entries") or []
               if e["row_id"].startswith(key_prefix)
@@ -3141,6 +3224,13 @@ def cmd_findings(args):
     fpath = os.path.join(rdir, "eligibility_findings.json")
     doc = ({"findings": []} if not os.path.isfile(fpath)
            else _load_json(fpath))
+    if not isinstance(doc, dict) \
+            or not isinstance(doc.get("findings"), list):
+        print(json.dumps({"findings": "refused",
+                          "reason": "eligibility findings document "
+                                    "is malformed"},
+                         ensure_ascii=False))
+        return 1
     if any(f["paper_id"] == args.paper and f["condition_id"] == args.condition
            and f.get("criterion") == args.criterion
            for f in doc["findings"]):
@@ -4439,6 +4529,11 @@ def cmd_finalize(args):
                 refusals.append(f"{rid}/{kind}: summary fields "
                                 f"are malformed")
                 continue
+            _shape = _summary_shape_problems(s)
+            if _shape:
+                refusals.append(f"{rid}/{kind}: summary records "
+                                f"are malformed ({_shape[0]})")
+                continue
             summaries[(rid, kind)] = s
             if s["image"]["sha256"] != row["image_sha256"] or \
                     s["roi"]["file_sha256"] != row["roi_sha256"] or \
@@ -4513,7 +4608,7 @@ def cmd_finalize(args):
             _parts = _path.split("/")
             if any(part in _dev_dirs for part in _parts) and \
                     _parts[-1] in ("summary.json", "labels.tif",
-                                   "grains.csv"):
+                                   "grains.csv", "groove_mask.tif"):
                 refusals.append(
                     f"deviated row artifacts present in the results "
                     f"tree: {_path} (spec 2.9)")

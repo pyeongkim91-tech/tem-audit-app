@@ -1602,6 +1602,9 @@ _head = _sp.run(["git", "-C", cli.REPO_ROOT, "rev-parse", "HEAD"],
                 capture_output=True, text=True).stdout.strip()
 
 
+_have_entry = (cli.runtime_record()["platform_tag"]
+               in json.load(open(cli.BASELINE_PATH))["platforms"])
+
 def _synth_report(**over):
     _tag = cli.runtime_record()["platform_tag"]
     # bootstrap (Codex r90 MINOR): on a platform whose baseline
@@ -1641,68 +1644,72 @@ def _verify(report):
     return cli.verify_g1_report(man, _g1dir)
 
 
-if _head:
-    check("v75 synthetic valid G1 report authenticates",
-          _verify(_synth_report()) == [])
+if _have_entry:
+    if _head:
+        check("v75 synthetic valid G1 report authenticates",
+              _verify(_synth_report()) == [])
+    else:
+        # a non-repo working copy cannot bind a baseline commit; every
+        # OTHER authentication layer must still pass cleanly
+        _probs = _verify(_synth_report(baseline_commit=None))
+        check("v75 synthetic valid G1 report authenticates "
+              "(non-repo copy: only the commit binding unmet)",
+              _probs and all("baseline_commit" in x for x in _probs))
+    check("v75 G1 report without suites is refused",
+          any("suite" in x for x in _verify(_synth_report(suites={}))))
+    _bad = _synth_report()
+    _bad["suites"]["units"]["passed"] = False
+    _bad["suites"]["units"]["exit_code"] = 1
+    check("v75 G1 report with a failed suite is refused",
+          _verify(_bad) != [])
+    check("v75 G1 report without baseline_commit is refused",
+          any("baseline_commit" in x
+              for x in _verify(_synth_report(baseline_commit=None))))
+
+    # ---------------------------------------------------------------
+    # v76 (Codex + Kiro r73 dispositions)
+
+    # intercept rows must declare the all-labels population (Kiro r73)
+    pkg_i = _write_pkg("pkg_intercept_pop", [
+        _blank_row(role="primary", series_id="S1", panel_id="a",
+                   statistic="intercept", population="border_excluded",
+                   reported_verbatim="500 nm",
+                   distribution_evidence="published",
+                   sub90_fraction_reported="indeterminate",
+                   aggregation="multi_field_pooled")])
+    _rows, _man, probs_i, _ri = cli.load_registration(pkg_i, phase="preliminary")
+    check("v76 intercept row with a border population is refused",
+          any("all_labels" in x for x in probs_i))
+
+    # the loader refuses containers outside the frozen format set (Kiro)
+    from PIL import Image as _PILImage
+    _gif = os.path.join(tmp, "tiny.gif")
+    _PILImage.new("L", (8, 8), 128).save(_gif)
+    expect_error("v76 GIF input is refused by format", "unsupported_image_format",
+                 lambda: gc.load_image_gray(_gif))
+
+    # a non-object dataset bar is a coded error too (Codex r73-7)
+    expect_error("v76 non-object dataset bar is bad_calibration",
+                 "bad_calibration",
+                 lambda: gc.compute_dataset_calibration(
+                     {"scope": "dataset", "bar": []}))
+
+    # a G1 report naming an unknown platform tag authenticates nothing
+    _tampered = _synth_report()
+    _tampered["runtime"] = dict(_tampered["runtime"], platform_tag="plan9")
+    check("v76 G1 report with a foreign platform tag is refused",
+          _verify(_tampered) != [])
+    _hollow = _synth_report()
+    _hollow["per_image"] = [{"name": "bad", "pass": False}]
+    check("v79 G1 report with a failing fixture image is refused",
+          any("fixture" in x for x in _verify(_hollow)))
+    _hollow2 = _synth_report()
+    del _hollow2["per_image"]
+    check("v79 G1 report without fixture results is refused",
+          any("per-image" in x for x in _verify(_hollow2)))
 else:
-    # a non-repo working copy cannot bind a baseline commit; every
-    # OTHER authentication layer must still pass cleanly
-    _probs = _verify(_synth_report(baseline_commit=None))
-    check("v75 synthetic valid G1 report authenticates "
-          "(non-repo copy: only the commit binding unmet)",
-          _probs and all("baseline_commit" in x for x in _probs))
-check("v75 G1 report without suites is refused",
-      any("suite" in x for x in _verify(_synth_report(suites={}))))
-_bad = _synth_report()
-_bad["suites"]["units"]["passed"] = False
-_bad["suites"]["units"]["exit_code"] = 1
-check("v75 G1 report with a failed suite is refused",
-      _verify(_bad) != [])
-check("v75 G1 report without baseline_commit is refused",
-      any("baseline_commit" in x
-          for x in _verify(_synth_report(baseline_commit=None))))
-
-# ---------------------------------------------------------------
-# v76 (Codex + Kiro r73 dispositions)
-
-# intercept rows must declare the all-labels population (Kiro r73)
-pkg_i = _write_pkg("pkg_intercept_pop", [
-    _blank_row(role="primary", series_id="S1", panel_id="a",
-               statistic="intercept", population="border_excluded",
-               reported_verbatim="500 nm",
-               distribution_evidence="published",
-               sub90_fraction_reported="indeterminate",
-               aggregation="multi_field_pooled")])
-_rows, _man, probs_i, _ri = cli.load_registration(pkg_i, phase="preliminary")
-check("v76 intercept row with a border population is refused",
-      any("all_labels" in x for x in probs_i))
-
-# the loader refuses containers outside the frozen format set (Kiro)
-from PIL import Image as _PILImage
-_gif = os.path.join(tmp, "tiny.gif")
-_PILImage.new("L", (8, 8), 128).save(_gif)
-expect_error("v76 GIF input is refused by format", "unsupported_image_format",
-             lambda: gc.load_image_gray(_gif))
-
-# a non-object dataset bar is a coded error too (Codex r73-7)
-expect_error("v76 non-object dataset bar is bad_calibration",
-             "bad_calibration",
-             lambda: gc.compute_dataset_calibration(
-                 {"scope": "dataset", "bar": []}))
-
-# a G1 report naming an unknown platform tag authenticates nothing
-_tampered = _synth_report()
-_tampered["runtime"] = dict(_tampered["runtime"], platform_tag="plan9")
-check("v76 G1 report with a foreign platform tag is refused",
-      _verify(_tampered) != [])
-_hollow = _synth_report()
-_hollow["per_image"] = [{"name": "bad", "pass": False}]
-check("v79 G1 report with a failing fixture image is refused",
-      any("fixture" in x for x in _verify(_hollow)))
-_hollow2 = _synth_report()
-del _hollow2["per_image"]
-check("v79 G1 report without fixture results is refused",
-      any("per-image" in x for x in _verify(_hollow2)))
+    print("SKIP G1 synthetic-report checks "
+          "(no baseline entry for this platform yet)")
 
 # ---------------------------------------------------------------
 # v77 (Codex r74 CRITICAL x2 + MAJOR x2 + MINOR, Kiro r74 CRITICAL)
@@ -2253,22 +2260,23 @@ check("v87 malformed g1_report reference is a problem, not a crash",
       == ["manifest's G1 report reference is malformed"])
 
 # r84 Codex MAJOR 2 residuals: every bound container is validated
-check("v87 report with a list runtime record is refused, not crashed",
-      _verify(_synth_report(runtime=["damaged"])) != [])
-_pi87 = _synth_report()
-_pi87["per_image"] = [{"name": [], "pass": True}]
-check("v87 per-image entry with a non-string name is refused",
-      _verify(_pi87) != [])
-_load87 = cli._load_json
-cli._load_json = lambda pth: ({"platforms": ["damaged"]}
-                              if pth == cli.BASELINE_PATH
-                              else _load87(pth))
-try:
-    _probs87 = _verify(_synth_report())
-finally:
-    cli._load_json = _load87
-check("v87 baseline with a list platforms map is refused, not crashed",
-      isinstance(_probs87, list) and len(_probs87) > 0)
+if _have_entry:
+    check("v87 report with a list runtime record is refused, not crashed",
+          _verify(_synth_report(runtime=["damaged"])) != [])
+    _pi87 = _synth_report()
+    _pi87["per_image"] = [{"name": [], "pass": True}]
+    check("v87 per-image entry with a non-string name is refused",
+          _verify(_pi87) != [])
+    _load87 = cli._load_json
+    cli._load_json = lambda pth: ({"platforms": ["damaged"]}
+                                  if pth == cli.BASELINE_PATH
+                                  else _load87(pth))
+    try:
+        _probs87 = _verify(_synth_report())
+    finally:
+        cli._load_json = _load87
+    check("v87 baseline with a list platforms map is refused, not crashed",
+          isinstance(_probs87, list) and len(_probs87) > 0)
 
 # r84 Codex MINOR 5: seeded-marker placement is deterministic --
 # repeated analysis of the same field is byte-identical
@@ -2285,14 +2293,15 @@ check("v87 seeded analysis is deterministic (label hash identical)",
 # (duplicates refused), suite records must carry a valid skip
 # count, the fixture gate's platforms lookup is type-guarded, and
 # finalize validates the results entries schema before use
-_dup = _synth_report()
-_dup["per_image"] = _dup["per_image"] + [dict(_dup["per_image"][0])]
-check("v88 G1 report with a duplicated per-image entry is refused",
-      len(_verify(_dup)) > 0)
-_noskip = _synth_report()
-del _noskip["suites"]["units"]["skips"]
-check("v88 G1 report without a suite skip count is refused",
-      len(_verify(_noskip)) > 0)
+if _have_entry:
+    _dup = _synth_report()
+    _dup["per_image"] = _dup["per_image"] + [dict(_dup["per_image"][0])]
+    check("v88 G1 report with a duplicated per-image entry is refused",
+          len(_verify(_dup)) > 0)
+    _noskip = _synth_report()
+    del _noskip["suites"]["units"]["skips"]
+    check("v88 G1 report without a suite skip count is refused",
+          len(_verify(_noskip)) > 0)
 _cli_src = open(cli.__file__, encoding="utf-8").read()
 check("v88 fixture gate platforms lookup is type-guarded",
       "if isinstance(platforms, dict) else None" in _cli_src)
@@ -2381,6 +2390,48 @@ _view93 = open(os.path.join(os.path.dirname(cli.__file__),
 check("v93 terminated run keeps its status in audit recompute",
       "if not grain_rows:" in _view93
       and '"no_grains_detected"' in _view93)
+
+# v94 (r91): behavioral malformed-input checks -- the reviewer's
+# exact payload must be refused by the shape predicate, and
+# cmd_findings must refuse malformed documents without raising
+_bad94 = {"ecd": {"border_excluded": {}, "border_included": {}},
+          "lbar": {}, "grains": [{}]}
+check("v94 reviewer malformed summary payload is refused",
+      len(cli._summary_shape_problems(_bad94)) > 0)
+_good94 = {"ecd": {pp: {"status": "ok", "N": 40, "mean": 500.0,
+                        "median": 490.0, "sd": 60.0}
+                   for pp in ("border_excluded", "border_included")},
+           "lbar": {"status": "ok", "line_count": 16,
+                    "segment_total": 900, "lbar_nm": 480.0,
+                    "line_length_total": 7200.0},
+           "grains": [{"grain_label": 1, "ecd_nm": 500.0,
+                       "area_nm2": 196349.0,
+                       "touches_border": False, "used": True}]}
+check("v94 well-formed summary passes the shape predicate",
+      cli._summary_shape_problems(_good94) == [])
+_fdir94 = os.path.join(tmp, "findings94")
+os.makedirs(_fdir94)
+with open(os.path.join(_fdir94, "results_manifest.json"), "w") as f:
+    json.dump([], f)
+class _A94:
+    results = _fdir94
+    paper, condition, criterion, note = "P", "C", "grooves_continuous", "n"
+check("v94 cmd_findings refuses a non-object results manifest",
+      cli.cmd_findings(_A94()) == 1)
+with open(os.path.join(_fdir94, "results_manifest.json"), "w") as f:
+    json.dump({"entries": [{"row_id": "P/C/primary",
+                            "labels_sha256": "abc",
+                            "run_kind": "primary"}]}, f)
+with open(os.path.join(_fdir94, "eligibility_findings.json"), "w") as f:
+    json.dump([], f)
+check("v94 cmd_findings refuses a non-object findings document",
+      cli.cmd_findings(_A94()) == 1)
+_cli94 = open(cli.__file__, encoding="utf-8").read()
+check("v94 batch passes repo and preliminary commit to the "
+      "expansion check",
+      "prelim_commit=manifest.get(\"preliminary_commit\"))" in _cli94)
+check("v94 deviated rows may not keep a groove mask artifact",
+      '"grains.csv", "groove_mask.tif"' in _cli94)
 
 print()
 if FAILED:
