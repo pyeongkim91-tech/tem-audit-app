@@ -857,3 +857,4 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - G1 v92 (2026-10-27): 양 플랫폼 PASS (VM 6069281, 미니 e455d01; 단위 직접 207 PASS). r90 송부.
 - r90 (v92 대상): **Codex READY** (MINOR 3, 판정을 바꾸는 결함 없음 — 루프 시작 이래 첫 무결 등급 판정). Kiro HIGH 2 · MEDIUM 1은 전부 malformed 입력 예외 경로 (findings 문서 배열, entries falsy 강제, summary 컨테이너 미검사). 여섯 건 전부 v93에 반영 (판정 의미 불변). r91로 확인 라운드를 돌린다.
 - 주말 보고서 §20 필요: r90 READY와 범위 결정 (§10/§15) 연결.
+- G1 v93 (2026-10-27): 양 플랫폼 PASS (VM bdd1971, 미니 07b22b1; 단위 직접 211 PASS). r91 확인 라운드 송부.
