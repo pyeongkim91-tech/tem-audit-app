@@ -304,6 +304,25 @@ class GrainView(QWidget):
             return
         with open(summary_path, encoding="utf-8") as f:
             summary = json.load(f)
+        # the summary's own config and calibration values are
+        # validated before any comparison consumes them: a NaN
+        # operand makes tolerance comparisons silently false
+        # (Kiro r89 HIGH)
+        try:
+            gc.validate_config(summary["config"])
+            _nm = float(summary["calibration"]["nm_per_px"])
+            _u = float(summary["calibration"]["u"])
+            if not (math.isfinite(_nm) and _nm > 0
+                    and math.isfinite(_u) and 0 <= _u < 1):
+                raise ValueError("calibration range")
+        except (KeyError, TypeError, ValueError,
+                gc.GrainError):
+            QMessageBox.critical(
+                self, "summary 값 범위 오류",
+                "summary의 config·calibration 값이 유효 범위를 "
+                "벗어나 이 실행을 신뢰할 수 없어 불러오지 "
+                "않습니다.")
+            return
         if expected_run_id(summary) != summary.get("run_id"):
             QMessageBox.critical(
                 self, "stale 실행",
@@ -949,7 +968,9 @@ class GrainView(QWidget):
                                    "summary_audited.json"),
                       "w", encoding="utf-8") as f:
                 json.dump(_audited, f, ensure_ascii=False, indent=1)
-            self.stats_label.setText(
+            self._refresh_stats(set())
+            QMessageBox.information(
+                self, "저장 완료",
                 "제외 0건으로 저장했습니다 (원장 파일 없음).")
             return
         if self._discarded_ledger_sha and os.path.isfile(path) \

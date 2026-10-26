@@ -731,6 +731,30 @@ def attempts_log_problem(log_path, manifest, pkg, repo):
     return None
 
 
+def _trend_pair_evaluable(rs):
+    """Spec 4.1 closure: one pair in the series, same statistic,
+    whose reported values differ by more than the larger of their
+    mechanical precisions (derive_precision returns (value, path)
+    -- the unpacking is part of the contract, r89)."""
+    for _i in range(len(rs)):
+        for _j in range(_i + 1, len(rs)):
+            _a, _b = rs[_i], rs[_j]
+            if _a.get("statistic") != _b.get("statistic"):
+                continue
+            try:
+                _va = float(_a["reported_value"])
+                _vb = float(_b["reported_value"])
+                _pa = derive_precision(_a["reported_verbatim"],
+                                       _a["reported_unit"])[0]
+                _pb = derive_precision(_b["reported_verbatim"],
+                                       _b["reported_unit"])[0]
+            except (TypeError, ValueError, KeyError, gc.GrainError):
+                continue
+            if abs(_va - _vb) > max(_pa, _pb):
+                return True
+    return False
+
+
 def attestation_problem(token_path, att_path, cert_path, expected):
     """Spec 4.2: the RFC 3161 token is issued over an attestation file
     binding the commit hash to the content hash, so the token proves the
@@ -1430,6 +1454,9 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
         raise gc.GrainError("missing_input",
                             f"registration manifest missing: {manifest_path}")
     manifest = _load_json(manifest_path)
+    if not isinstance(manifest, dict):
+        return [], {}, ["registration manifest is not a JSON "
+                        "object"], []
     csv_name = "preliminary_registration.csv" if phase == "preliminary" else "registration.csv"
     csv_path = os.path.join(pkg_dir, csv_name)
     if not os.path.isfile(csv_path):
@@ -2975,25 +3002,7 @@ def cmd_batch(args):
     for r in _prim:
         _series.setdefault((r["paper_id"], r.get("series_id")),
                            []).append(r)
-    def _pair_evaluable(_rs):
-        for _i in range(len(_rs)):
-            for _j in range(_i + 1, len(_rs)):
-                _a, _b = _rs[_i], _rs[_j]
-                if _a.get("statistic") != _b.get("statistic"):
-                    continue
-                try:
-                    _va = float(_a["reported_value"])
-                    _vb = float(_b["reported_value"])
-                    _pa = derive_precision(_a["reported_verbatim"],
-                                           _a["reported_unit"])
-                    _pb = derive_precision(_b["reported_verbatim"],
-                                           _b["reported_unit"])
-                except (TypeError, ValueError, KeyError):
-                    continue
-                if abs(_va - _vb) > max(_pa, _pb):
-                    return True
-        return False
-    if not any(_pair_evaluable(v) for v in _series.values()):
+    if not any(_trend_pair_evaluable(v) for v in _series.values()):
         problems.append("batch closure predicate unmet: no "
                         "evaluable primary trend pair (spec 4.1)")
     if problems:
@@ -4398,6 +4407,12 @@ def cmd_finalize(args):
             if not isinstance(s, dict):
                 refusals.append(f"{rid}/{kind}: summary is not a "
                                 f"JSON object")
+                continue
+            if not all(isinstance(s.get(_k), dict) for _k in
+                       ("image", "roi", "calibration",
+                        "experiment_identity")):
+                refusals.append(f"{rid}/{kind}: summary nested "
+                                f"structure is malformed")
                 continue
             summaries[(rid, kind)] = s
             if s["image"]["sha256"] != row["image_sha256"] or \

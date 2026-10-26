@@ -2347,6 +2347,22 @@ check("v91 safe_dir percent-encodes a trailing period",
       cli._safe_dir("P/C/a.").endswith("a%2E")
       and cli._safe_dir("P/C/a") == "P%2FC%2Fa")
 
+def _trow(v, verb, stat="mean_ecd"):
+    return {"reported_value": v, "reported_verbatim": verb,
+            "reported_unit": "nm", "statistic": stat}
+check("v92 trend pair: non-tied pair is evaluable",
+      cli._trend_pair_evaluable([_trow(537.7, "537.7"),
+                                  _trow(841.5, "841.5")]))
+check("v92 trend pair: tied pair is not evaluable",
+      not cli._trend_pair_evaluable([_trow(500, "500"),
+                                     _trow(500, "500")]))
+check("v92 trend pair: cross-statistic pair is not evaluable",
+      not cli._trend_pair_evaluable(
+          [_trow(300, "300"), _trow(900, "900", "intercept")]))
+check("v92 trend pair: unparseable verbatim cannot crash",
+      not cli._trend_pair_evaluable([_trow(300, ""),
+                                     _trow(900, "900")]))
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)
