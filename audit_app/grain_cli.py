@@ -3103,6 +3103,12 @@ def _summary_shape_problems(s):
             if v is not None and (isinstance(v, bool)
                                   or not isinstance(v, (int, float))):
                 probs.append(f"lbar.{f_} is not numeric/null")
+    if not isinstance(s.get("n_all"), int) \
+            or isinstance(s.get("n_all"), bool):
+        probs.append("n_all is not an integer")
+    _gaf = s.get("groove_area_fraction")
+    if isinstance(_gaf, bool) or not isinstance(_gaf, (int, float)):
+        probs.append("groove_area_fraction is not numeric")
     grains = s.get("grains")
     if not isinstance(grains, list):
         probs.append("grains is not a list")
@@ -3229,6 +3235,15 @@ def cmd_findings(args):
         print(json.dumps({"findings": "refused",
                           "reason": "eligibility findings document "
                                     "is malformed"},
+                         ensure_ascii=False))
+        return 1
+    if any(not isinstance(f, dict)
+           or not isinstance(f.get("paper_id"), str)
+           or not isinstance(f.get("condition_id"), str)
+           for f in doc["findings"]):
+        print(json.dumps({"findings": "refused",
+                          "reason": "eligibility findings entries "
+                                    "are malformed"},
                          ensure_ascii=False))
         return 1
     if any(f["paper_id"] == args.paper and f["condition_id"] == args.condition

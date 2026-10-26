@@ -2398,7 +2398,8 @@ _bad94 = {"ecd": {"border_excluded": {}, "border_included": {}},
           "lbar": {}, "grains": [{}]}
 check("v94 reviewer malformed summary payload is refused",
       len(cli._summary_shape_problems(_bad94)) > 0)
-_good94 = {"ecd": {pp: {"status": "ok", "N": 40, "mean": 500.0,
+_good94 = {"n_all": 45, "groove_area_fraction": 0.31,
+           "ecd": {pp: {"status": "ok", "N": 40, "mean": 500.0,
                         "median": 490.0, "sd": 60.0}
                    for pp in ("border_excluded", "border_included")},
            "lbar": {"status": "ok", "line_count": 16,
@@ -2432,6 +2433,19 @@ check("v94 batch passes repo and preliminary commit to the "
       "prelim_commit=manifest.get(\"preliminary_commit\"))" in _cli94)
 check("v94 deviated rows may not keep a groove mask artifact",
       '"grains.csv", "groove_mask.tif"' in _cli94)
+
+_nonall = dict(_good94)
+del _nonall["n_all"]
+check("v95 summary without n_all is refused by the predicate",
+      len(cli._summary_shape_problems(_nonall)) > 0)
+_nogaf = dict(_good94)
+_nogaf["groove_area_fraction"] = "wide"
+check("v95 summary with a textual groove fraction is refused",
+      len(cli._summary_shape_problems(_nogaf)) > 0)
+with open(os.path.join(_fdir94, "eligibility_findings.json"), "w") as f:
+    json.dump({"findings": [["not-an-object"]]}, f)
+check("v95 cmd_findings refuses malformed finding entries",
+      cli.cmd_findings(_A94()) == 1)
 
 print()
 if FAILED:
