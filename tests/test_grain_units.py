@@ -2631,6 +2631,7 @@ check("v99 same-core reuse and fresh papers are fine",
 
 
 # ---------------- v100: r96 fixes ----------------
+_tmp = tempfile.mkdtemp(prefix="grain_v100_")
 
 def _sp100(cwd=None, args=None):
     return subprocess.run(args, cwd=cwd, capture_output=True, text=True,
