@@ -3404,29 +3404,38 @@ check("v111 _safe_sha256 hashes a readable file",
 
 # ---------------- v112: r105 (Kiro) fixes ----------------
 # an unreadable submitted file in the package-vs-commit comparison
-# is a content problem, not an OSError (dangling symlink payload;
-# capability-skipped where symlinks cannot be created)
+# is a content problem, not an OSError. The payload is a committed
+# REGULAR file made unreadable (chmod 0), which forces the guarded
+# hash read itself (r106: a dangling symlink can resolve through
+# realpath to the not-present branch instead). Where the file
+# stays readable (privileged runner), the case is a capability
+# skip, recorded as such.
 _r112 = os.path.join(_tmp, "pkgcmp112")
 os.makedirs(os.path.join(_r112, "pkg"), exist_ok=True)
-with open(os.path.join(_r112, "pkg", "a.txt"), "w") as f:
+_f112 = os.path.join(_r112, "pkg", "a.txt")
+with open(_f112, "w") as f:
     f.write("committed bytes")
 subprocess.check_call(["git", "init", "-q", _r112])
 subprocess.check_call(["git", "-C", _r112, "add", "-A"])
 subprocess.check_call(["git", "-C", _r112, "-c", "user.email=t@t",
-                 "-c", "user.name=t", "commit", "-q", "-m", "x"])
+                       "-c", "user.name=t", "commit", "-q", "-m", "x"])
 _c112 = subprocess.check_output(
     ["git", "-C", _r112, "rev-parse", "HEAD"], text=True).strip()
+os.chmod(_f112, 0)
 try:
-    os.unlink(os.path.join(_r112, "pkg", "a.txt"))
-    os.symlink("no-such-target", os.path.join(_r112, "pkg", "a.txt"))
+    with open(_f112, "rb"):
+        pass
+    _readable112 = True
+except OSError:
+    _readable112 = False
+if _readable112:
+    check("v112 unreadable package file (capability skip)", True)
+else:
     _pr112 = cli._package_files_match_commit(
         os.path.join(_r112, "pkg"), _r112, _c112)
     check("v112 unreadable package file is a content problem",
-          any("a.txt" in p for p in _pr112))
-except OSError:
-    check("v112 unreadable package file (capability skip)", True)
-
-
+          any("content differs" in p for p in _pr112))
+os.chmod(_f112, 0o644)
 
 # ---------------- v113: r105 (Codex) fixes ----------------
 # a DIRECT second calibration must not pass a bar-only load

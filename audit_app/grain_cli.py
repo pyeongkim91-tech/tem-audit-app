@@ -3404,21 +3404,31 @@ def cmd_batch(args):
         except gc.GrainError as e:
             # a row that cannot be executed under the registered inputs
             # is a protocol deviation (spec 4.3 stage C), recorded for
-            # the judge — it does not abort the rest of the batch
+            # the judge — it does not abort the rest of the batch.
+            # A deviation row has no artifacts by contract (spec
+            # 2.9): variants completed before the failure are removed
+            # (r106), or finalize would refuse this batch outright.
+            _row_out = os.path.join(
+                out_root, _safe_dir(row_id_of(row)))
+            shutil.rmtree(_row_out, ignore_errors=True)
+            _left = (" (partial output could not be removed)"
+                     if os.path.exists(_row_out) else "")
             deviations.append({"row_id": row_id_of(row),
                                "code": _deviation_code(e),
-                               "detail": f"{e.code}: {e.message}"})
+                               "detail": f"{e.code}: {e.message}{_left}"})
         except Exception as ex:
             # a hard error (spec 4.4): the batch aborts as a whole
             # and writes no results manifest; the failed row's
             # partial output is removed and the failure is reported
             # as a message, not a traceback (r105)
-            shutil.rmtree(os.path.join(
-                out_root, _safe_dir(row_id_of(row))),
-                ignore_errors=True)
+            _row_out = os.path.join(
+                out_root, _safe_dir(row_id_of(row)))
+            shutil.rmtree(_row_out, ignore_errors=True)
+            _left = (" (partial output could not be removed)"
+                     if os.path.exists(_row_out) else "")
             raise SystemExit(
                 f"batch aborted: unexpected {type(ex).__name__} "
-                f"in row {row_id_of(row)}: {ex}")
+                f"in row {row_id_of(row)}: {ex}{_left}")
     results_manifest = {
         "registration_commit": reg_commit,
         "core_set": core_file_set(), "core_set_hash": core_set_hash(core_file_set()),
@@ -5299,6 +5309,12 @@ def cmd_finalize(args):
                     key = (row["paper_id"], row["condition_id"])
                     judge_deviations.setdefault(key, set()).add(
                         dev_by_row[rid]["code"])
+            except Exception as ex:
+                # unexpected failures take the refusal path too
+                # (r106) -- the verdict record is always written
+                refusals.append(
+                    f"{rid}: deviation re-derivation raised "
+                    f"{type(ex).__name__}")
 
     pair_store = {}
     replay_summaries = {}
@@ -5625,6 +5641,11 @@ def cmd_finalize(args):
                         _live_diag_rows, pkg, _diagnostic_config())
                 except gc.GrainError as ge:
                     refusals.append(f"diagnostic re-execution raised {ge.code}")
+                    re_diag, re_labels = None, {}
+                except Exception as ex:
+                    refusals.append(
+                        f"diagnostic re-execution raised "
+                        f"{type(ex).__name__}")
                     re_diag, re_labels = None, {}
                 rec_diag = recorded.get("diagnostics", {})
                 if not isinstance(rec_diag, dict):

@@ -899,3 +899,5 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - r105 Codex (스펙 v111): NOT-READY, MAJOR 3 + MINOR 1. MAJOR 1 (패키지 대조 해시)은 Kiro r105와 독립 수렴 (v112 해소). 신규 채택: GUI lbar 컨테이너, 두 번째 캘리브레이션의 bar-only 적용, 버전 승격 마일스톤 명시 — v113.
 - v112 동결 (2026-10-28): 단위 298건 중 297 PASS (양쪽 Mac, 과도기 v75 FAIL만), G1 PASS 양쪽 Mac.
 - v113 동결 (2026-10-28): 단위 300건 중 299 PASS (양쪽 Mac, 과도기 v75 FAIL만), G1 PASS 양쪽 Mac.
+- r106 Kiro (스펙 v113): HIGH 1건 — batch 하드 오류 정리의 실패 은폐. 축소 채택: 정리 실패를 abort 메시지에 표기. v114.
+- r106 Codex (스펙 v113): NOT-READY, MAJOR 2 + MINOR 2. 채택: finalize 나머지 재실행 경로 2곳의 거부화, batch 이탈 행 부분 산출물 제거, v112 검사의 페이로드 교체. 문헌 primary 부재는 종전 처분 (확장 절차) 유지. v113 동결에는 GUI E2E v113 통과 (mask 형태·lbar 거부 포함)를 함께 기록한다.
