@@ -2958,7 +2958,7 @@ _pkg102a = _write_pkg("pkg102_dup_doi", [
 _r102, _m102, _p102a, _ri102 = cli.load_registration(
     _pkg102a, phase="preliminary")
 check("v102 one DOI under two paper labels is refused",
-      any("multiple paper_ids" in x for x in _p102a), str(_p102a))
+      any("multiple paper_ids" in x for x in _p102a))
 
 # a primary paper carries its DOI on every row (Codex r98 C1)
 _pkg102b = _write_pkg("pkg102_blank_doi", [
@@ -2969,7 +2969,7 @@ _pkg102b = _write_pkg("pkg102_blank_doi", [
 _r102, _m102, _p102b, _ri102 = cli.load_registration(
     _pkg102b, phase="preliminary")
 check("v102 a primary row without the paper's DOI is refused",
-      any("row without its DOI" in x for x in _p102b), str(_p102b))
+      any("row without its DOI" in x for x in _p102b))
 
 # invalid UTF-8 attempts log -> problem, not a decode crash (r98 MINOR)
 _log102 = os.path.join(_tmp, "attempts_bad8.jsonl")
@@ -3027,7 +3027,7 @@ _pro102a = cli._prior_exposure_problems(
     _repo102, [{"kind": "diagnostic", "preliminary_commit": _cC102}],
     "curP102", {"10.1000/abs1"}, "coreSAME102", {"envX102"})
 check("v102 an unresolvable historical env identity exposes the paper",
-      len(_pro102a) == 1, str(_pro102a))
+      len(_pro102a) == 1)
 _dD102 = os.path.join(_repo102, "pkgD"); os.makedirs(_dD102)
 with open(os.path.join(_dD102, "preliminary_registration.csv"), "w") as _f102:
     _f102.write("paper_id,condition_id,doi\nLEG,C1,10.1000/LEG1\n")
@@ -3038,7 +3038,7 @@ _pro102b = cli._prior_exposure_problems(
     _repo102, [{"kind": "diagnostic", "preliminary_commit": _cD102}],
     "curP102", {"10.1000/leg1"}, "coreSAME102", {"envX102"})
 check("v102 a legacy same-core package without a report reference "
-      "exposes nothing", _pro102b == [], str(_pro102b))
+      "exposes nothing", _pro102b == [])
 
 # grain_view guards (source-level; behaviour is in the Mac GUI E2E)
 _gv_src102 = open(os.path.join(os.path.dirname(cli.__file__),
