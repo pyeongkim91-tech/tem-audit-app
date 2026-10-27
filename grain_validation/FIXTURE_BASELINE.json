@@ -264,13 +264,13 @@
    },
    "generator_sources": {
     "audit_app/__init__.py": "e26dd416fd0bcc9ac8668102e6bd7563e35cb389ad3d30dd14a9594695930b77",
-    "audit_app/grain_cli.py": "6c78de7d47fcdddd9d5ae5a96afee10fe5b4f494eb78c8cd89bf216c7b1d24d5",
+    "audit_app/grain_cli.py": "70050ae569396e836084692e55450f1bf15794139f14afec246d71596ccf0d27",
     "audit_app/grain_core.py": "a3d80e63f9f2530a3f7af58ae6dc8c5d5c8fb0e71a14524135db05dc92ef7cc7",
     "audit_app/grain_reference.py": "53364ced4bb604221e7b57f8c5cb4e6223ec53ff53418ef65c02268a793db9cb"
    },
    "suite_sources": {
     "judge": "a3bd1d1f4cf941519b80a0f82798767cdaf4de8a4d3a4194ff38f9cb383b9798",
-    "units": "da7d459303a346c917f31c10ab7e24e0fb503f8fcd0331fbffd091d60541b737"
+    "units": "27a8fe3b5d52f7651b382184a496c27e27d75b419cc6d86dc06374024c1d10eb"
    }
   }
  },
