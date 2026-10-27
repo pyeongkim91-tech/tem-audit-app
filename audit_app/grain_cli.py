@@ -5598,7 +5598,7 @@ def cmd_finalize(args):
                             refusals.append(f"diagnostic re-execution: "
                                             f"{key}.{field} nullness differs")
                             continue
-                        d = _sym_diff(cv[field], rv[field])
+                        d = _sym_diff(cv.get(field), rv[field])
                         if d is not None and d > 0.001:
                             refusals.append(f"diagnostic re-execution: {key}.{field} differs")
                 if not refusals:
