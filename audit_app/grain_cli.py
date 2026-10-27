@@ -2562,7 +2562,7 @@ def verify_lock(manifest, pkg_dir):
     if not declared:
         return ["environment lock does not declare the installed "
                 "manifest's SHA-256 (spec 4.4 frozen set)"]
-    if gc.file_sha256(full) != declared:
+    if _safe_sha256(full) != declared:
         return ["installed-file manifest hash differs from the "
                 "lock's declared SHA-256"]
     try:
@@ -3245,9 +3245,9 @@ def _closing_transition_problems(pkg_dir, repo, prelim_commit, closing_commit):
 
 def registration_index_digest(pkg_dir, rows, manifest, closing=True):
     payload = {
-        "registration_csv": gc.file_sha256(os.path.join(
+        "registration_csv": _safe_sha256(os.path.join(
             pkg_dir, "registration.csv" if closing else "preliminary_registration.csv")),
-        "inventory": gc.file_sha256(os.path.join(pkg_dir, "condition_inventory.csv"))
+        "inventory": _safe_sha256(os.path.join(pkg_dir, "condition_inventory.csv"))
                      if os.path.isfile(os.path.join(pkg_dir, "condition_inventory.csv")) else None,
         "core_set_hash": manifest.get("core_set_hash"),
         "config_set": manifest.get("config_set"),
@@ -3431,11 +3431,16 @@ def cmd_batch(args):
             _row_out = os.path.join(
                 out_root, _safe_dir(row_id_of(row)))
             shutil.rmtree(_row_out, ignore_errors=True)
-            _left = (" (partial output could not be removed)"
-                     if os.path.exists(_row_out) else "")
+            if os.path.exists(_row_out):
+                # a deviation row whose artifacts cannot be removed
+                # would make this batch unfinalizable (r109): the
+                # batch aborts instead of certifying a doomed output
+                raise SystemExit(
+                    f"batch aborted: cannot remove partial output "
+                    f"for deviated row {row_id_of(row)}")
             deviations.append({"row_id": row_id_of(row),
                                "code": _deviation_code(e),
-                               "detail": f"{e.code}: {e.message}{_left}"})
+                               "detail": f"{e.code}: {e.message}"})
         except Exception as ex:
             # a hard error (spec 4.4): the batch aborts as a whole
             # and writes no results manifest; the failed row's

@@ -3550,6 +3550,43 @@ else:
 os.chmod(os.path.join(_pk116, "parent116.png"), 0o644)
 
 
+
+# ---------------- v117: r109 (Kiro) fixes ----------------
+# verify_lock and the registration index digest answer unreadable
+# files with problems/digests, never a raw OSError (chmod payload;
+# capability skip where files stay readable)
+_ld117 = os.path.join(_tmp, "lock117")
+os.makedirs(_ld117, exist_ok=True)
+_env117 = os.path.join(_ld117, "env.json")
+with open(_env117, "w") as f:
+    f.write("{}")
+_man117 = {"lock": {"installed_manifest": {
+    "file": "env.json", "sha256": gc.file_sha256(_env117)}}}
+_pk117 = _reg_pkg("digest117", {})
+_csv117 = os.path.join(_pk117, "registration.csv")
+os.chmod(_env117, 0)
+os.chmod(_csv117, 0)
+try:
+    with open(_env117, "rb"):
+        pass
+    _readable117 = True
+except OSError:
+    _readable117 = False
+if _readable117:
+    check("v117 unreadable lock manifest (capability skip)", True)
+    check("v117 unreadable index digest (capability skip)", True)
+else:
+    check("v117 unreadable lock manifest is a problem",
+          any("hash differs" in p
+              for p in cli.verify_lock(_man117, _ld117)))
+    _dg117, _pl117 = cli.registration_index_digest(
+        _pk117, [], {}, closing=True)
+    check("v117 unreadable registration CSV digests as None",
+          _pl117["registration_csv"] is None)
+os.chmod(_env117, 0o644)
+os.chmod(_csv117, 0o644)
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)
