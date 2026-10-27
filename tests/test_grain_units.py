@@ -3427,6 +3427,46 @@ except OSError:
     check("v112 unreadable package file (capability skip)", True)
 
 
+
+# ---------------- v113: r105 (Codex) fixes ----------------
+# a DIRECT second calibration must not pass a bar-only load
+_pk113 = _reg_pkg("seccal113", {})
+_r113, _m113, _p113, _ri113 = cli.load_registration(
+    _pk113, phase="closing")
+_nm113 = _r113[0]["_nm_per_px"]
+_caldoc113 = json.load(open(os.path.join(
+    _pk113, os.path.basename(cal_path))))
+_direct113 = {"nm_per_px": _nm113, "uncertainty_rel": 0.01,
+              "image_sha256": _caldoc113["image_sha256"],
+              "image_width": _caldoc113["image_width"],
+              "image_height": _caldoc113["image_height"]}
+with open(os.path.join(_pk113, "cal2.json"), "w") as f:
+    json.dump(_direct113, f)
+_sha113 = gc.file_sha256(os.path.join(_pk113, "cal2.json"))
+for _nm113csv in ("preliminary_registration.csv", "registration.csv"):
+    _rows113 = []
+    with open(os.path.join(_pk113, _nm113csv), newline="",
+              encoding="utf-8") as f:
+        _rows113 = [dict(r) for r in _csv.DictReader(f)]
+    for _row113 in _rows113:
+        _row113["second_calibration_file"] = "cal2.json"
+        _row113["second_calibration_sha256"] = _sha113
+    with open(os.path.join(_pk113, _nm113csv), "w", newline="",
+              encoding="utf-8") as f:
+        _w113 = _csv.DictWriter(f, fieldnames=cli.REG_COLUMNS)
+        _w113.writeheader()
+        for _row113 in _rows113:
+            _w113.writerow(_row113)
+_r113b, _m113b, _p113b, _ri113b = cli.load_registration(
+    _pk113, phase="closing", bar_only=True)
+check("v113 direct second calibration refused under bar_only",
+      any("second calibration method" in p for p in _p113b))
+_r113c, _m113c, _p113c, _ri113c = cli.load_registration(
+    _pk113, phase="closing")
+check("v113 direct second calibration allowed without bar_only",
+      not any("second calibration" in p for p in _p113c))
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

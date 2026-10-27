@@ -658,8 +658,10 @@ class GrainView(QWidget):
                 "다시 계산한 값과 다릅니다. 이 실행은 신뢰할 수 없어 "
                 "불러오지 않습니다.")
             return
-        _got_lbar = summary.get("lbar") or {}
-        if summary.get("status") == "no_grains_detected":
+        _got_lbar = summary.get("lbar")
+        if not isinstance(_got_lbar, dict):
+            _lbar_ok = False
+        elif summary.get("status") == "no_grains_detected":
             _lbar_ok = (
                 _got_lbar.get("status") == "insufficient_intercepts"
                 and _got_lbar.get("lbar_nm") is None

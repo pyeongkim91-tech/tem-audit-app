@@ -2029,6 +2029,11 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
                         cal2 = _load_json(os.path.join(base, second_rel))
                         nm2, u2, _m2, _b2 = gc.compute_calibration(
                             cal2, row["image_sha256"], W, H)
+                        if bar_only and _m2 != "bar":
+                            problems.append(
+                                f"{rid}: second calibration method "
+                                f"{_m2!r} is not the bar method "
+                                f"(spec 2.9 bar-only)")
                         lo = max(nm_per_px / (1 + u), nm2 / (1 + u2))
                         hi = min(nm_per_px / (1 - u), nm2 / (1 - u2))
                         if lo > hi:
