@@ -862,3 +862,5 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - G1 v94 (2026-10-27): 양 플랫폼 PASS (VM e177f78, 미니 9fc2e0a; 단위 직접 217 PASS). r92 확인 라운드 송부.
 - r92 (v94 대상): Codex는 사용량 한도로 무효 (06:15 KST 재시도 가능). Kiro HIGH (술어가 n_all·groove_area_fraction 잎을 안 덮음 — finalize가 직접 역참조), MEDIUM (cmd_findings의 기존 항목 무검사 역참조) 채택해 v95. BASELINE_PATH 10번째 제출 기각.
 - G1 v95 (2026-10-27): 양 플랫폼 PASS (VM 07dcc61, 미니 273e05c; 단위 직접 220 PASS). r93 송부 (Codex 한도 해제 후).
+- r93 (v95 대상): Codex NOT-READY (MAJOR 3 · MINOR 1). MAJOR 1 = 술어가 부재 키와 명시적 null을 구분하지 않음 (존재 검사 분리로 해소, 삭제 페이로드 행동 테스트). MAJOR 2 = findings 기존 항목 스키마 미완성 + 판정 측 note 비문자열 크래시. MAJOR 3 = 신규 실질 지적 — ordering 단축 경로의 동일 TSA 전제가 강제된 적 없음: 토큰 서명자 지문을 고정 인증서와 대조해 확립될 때만 단축 경로를 쓰도록 했다 (cms 서명자 추출, 실패 시 정확도 규칙으로 fail-closed). MINOR = §6 단계 상호참조 정정. Kiro r93은 로그인 오류 무효 — 재실행 중.
+- r93 Kiro 재실행 (r93b, v95 대상): HIGH 캘리브레이션 양방식 동시 지정이 조용히 bar 우선으로 수용됨 + MEDIUM 직접 캘리브레이션의 기본 불확도 1% 미적용 — 둘 다 스펙 §2.2 대조로 실결함 확정, v97에 반영 (데이터셋 기본값의 선언 u 필수는 스키마상 유지로 범위 명시). MEDIUM findings 스키마는 Codex MAJOR 2와 동일 건으로 v96에서 해소. BASELINE_PATH 11번째 제출 기각.

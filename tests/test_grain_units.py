@@ -688,18 +688,27 @@ check("v60 non-object previous manifest: no exemption, no crash",
       _prob60b is not None and "no abandonment record" in _prob60b)
 
 # --- v62 token ordering (RFC 3161 2.4.2) + G1 platform map + note gate --
-def _info(gt, acc=None, ordering=False):
-    return {"gen_time": gt, "accuracy_s": acc, "ordering": ordering}
+def _info(gt, acc=None, ordering=False, signer=None):
+    return {"gen_time": gt, "accuracy_s": acc, "ordering": ordering,
+            "signer_fp": signer}
 _T0 = "Oct 24 10:00:00 2026 GMT"
 _T1 = "Oct 24 10:00:01 2026 GMT"
 _T3 = "Oct 24 10:00:03 2026 GMT"
 check("v62 token order: ordering=true pair uses genTime order",
+      cli.token_order_established(_info(_T0, None, True, "tsa"),
+                                  _info(_T1, None, True, "tsa")) is True
+      and cli.token_order_established(_info(_T1, None, True, "tsa"),
+                                      _info(_T0, None, True, "tsa"))
+      is False
+      and cli.token_order_established(_info(_T0, None, True, "tsa"),
+                                      _info(_T0, None, True, "tsa"))
+      is False)
+check("v96 token order: the shortcut needs the same pinned signer",
       cli.token_order_established(_info(_T0, None, True),
-                                  _info(_T1, None, True)) is True
-      and cli.token_order_established(_info(_T1, None, True),
-                                      _info(_T0, None, True)) is False
-      and cli.token_order_established(_info(_T0, None, True),
-                                      _info(_T0, None, True)) is False)
+                                  _info(_T1, None, True)) is False
+      and cli.token_order_established(_info(_T0, None, True, "a"),
+                                      _info(_T1, None, True, "b"))
+      is False)
 check("v63 token order: accuracy separation rule",
       cli.token_order_established(_info(_T0), _info(_T1)) is False
       and cli.token_order_established(_info(_T0), _info(_T3)) is False
@@ -2446,6 +2455,54 @@ with open(os.path.join(_fdir94, "eligibility_findings.json"), "w") as f:
     json.dump({"findings": [["not-an-object"]]}, f)
 check("v95 cmd_findings refuses malformed finding entries",
       cli.cmd_findings(_A94()) == 1)
+
+# v96 (r93): presence is required independently of nullability,
+# findings entries carry the complete schema, the findings judge
+# never strips a non-string
+_miss96 = json.loads(json.dumps(_good94))
+del _miss96["ecd"]["border_excluded"]["mean"]
+check("v96 summary with a deleted ECD mean is refused",
+      len(cli._summary_shape_problems(_miss96)) > 0)
+_miss96b = json.loads(json.dumps(_good94))
+del _miss96b["grains"][0]["ecd_nm"]
+check("v96 summary with a deleted grain ECD is refused",
+      len(cli._summary_shape_problems(_miss96b)) > 0)
+_fpath96 = os.path.join(_fdir94, "eligibility_findings.json")
+with open(_fpath96, "w") as f:
+    json.dump({"findings": [{"paper_id": "P", "condition_id": "C",
+                             "criterion": "grooves_continuous",
+                             "note": 7, "detail": "abc"}]}, f)
+_p96, _d96 = cli.findings_problems(
+    _fdir94, {"findings_sha256": gc.file_sha256(_fpath96)}, [], {})
+check("v96 findings judge refuses a numeric note without crashing",
+      any("note" in x for x in _p96))
+with open(os.path.join(_fdir94, "eligibility_findings.json"), "w") as f:
+    json.dump({"findings": [{"paper_id": "P", "condition_id": "X",
+                             "criterion": "grooves_continuous",
+                             "detail": "abc"}]}, f)
+check("v96 cmd_findings refuses an entry missing its note",
+      cli.cmd_findings(_A94()) == 1)
+
+# v97 (r93b): calibration methods are exclusive, and the direct
+# method's declared uncertainty defaults to 1 percent (spec 2.2)
+_img_sha97 = "ab" * 32
+_cal97 = {"image_sha256": _img_sha97, "image_width": 100,
+          "image_height": 100, "nm_per_px": 2.5,
+          "bar": {"px": 100.0, "value": 250, "unit": "nm",
+                  "endpoints": [[0, 0], [100, 0]]}}
+try:
+    gc.compute_calibration(_cal97, _img_sha97, 100, 100)
+    _both97 = False
+except gc.GrainError:
+    _both97 = True
+check("v97 sidecar carrying both methods is rejected", _both97)
+_cal97d = {"image_sha256": _img_sha97, "image_width": 100,
+           "image_height": 100, "nm_per_px": 2.5}
+_nm97, _u97, _m97, _b97 = gc.compute_calibration(
+    _cal97d, _img_sha97, 100, 100)
+check("v97 direct calibration defaults u to 1 percent",
+      _m97 == "direct" and abs(_u97 - 0.01) < 1e-12
+      and abs(_nm97 - 2.5) < 1e-12)
 
 print()
 if FAILED:

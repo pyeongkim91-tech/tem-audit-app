@@ -957,6 +957,50 @@ def tsa_fingerprint_problem(manifest, pkg_dir):
     return None
 
 
+def _cert_fingerprint(path):
+    """SHA-256 of a certificate file's DER bytes (PEM armor is
+    decoded; anything else is hashed as-is). None on failure."""
+    try:
+        raw = open(path, "rb").read()
+    except OSError:
+        return None
+    if b"-----BEGIN CERTIFICATE-----" in raw:
+        try:
+            import base64 as _b64
+            body = raw.split(b"-----BEGIN CERTIFICATE-----", 1)[1]
+            body = body.split(b"-----END CERTIFICATE-----", 1)[0]
+            raw = _b64.b64decode(body)
+        except Exception:
+            return None
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _token_signer_fingerprint(token_path, tsa_cert_path):
+    """The fingerprint of the token's actual signing certificate,
+    but only when it is the pinned TSA certificate: openssl cms
+    extracts the signer, whose DER hash must equal the pinned
+    file's. Any failure returns None (the ordering shortcut then
+    stays unavailable -- fail-closed)."""
+    pinned = _cert_fingerprint(tsa_cert_path)
+    if pinned is None:
+        return None
+    import tempfile as _tf
+    try:
+        with _tf.TemporaryDirectory() as td:
+            signer = os.path.join(td, "signer.pem")
+            r = subprocess.run(
+                ["openssl", "cms", "-verify", "-inform", "DER",
+                 "-in", token_path, "-CAfile", tsa_cert_path,
+                 "-out", os.devnull, "-signer", signer],
+                capture_output=True, text=True)
+            if r.returncode != 0 or not os.path.isfile(signer):
+                return None
+            fp = _cert_fingerprint(signer)
+    except Exception:
+        return None
+    return fp if fp == pinned else None
+
+
 def verify_rfc3161_token_for_file(token_path, data_path, tsa_cert_path):
     """openssl ts -verify: checks signature chain via the pinned CA cert
     and that the token's imprint matches sha256(data_path). Returns
@@ -972,7 +1016,9 @@ def verify_rfc3161_token_for_file(token_path, data_path, tsa_cert_path):
         return False, None
     r2 = subprocess.run(["openssl", "ts", "-reply", "-in", token_path, "-text"],
                         capture_output=True, text=True)
-    info = {"gen_time": None, "accuracy_s": None, "ordering": False}
+    info = {"gen_time": None, "accuracy_s": None, "ordering": False,
+            "signer_fp": _token_signer_fingerprint(token_path,
+                                                   tsa_cert_path)}
     for line in (r2.stdout or "").splitlines():
         ls = line.strip()
         if "Time stamp:" in ls:
@@ -1012,7 +1058,11 @@ def token_order_established(info_r, info_s, default_accuracy_s=None):
     t_s = _parse_tsa_time(info_s.get("gen_time") if info_s else None)
     if t_r is None or t_s is None:
         return False
-    if info_r.get("ordering") and info_s.get("ordering"):
+    if info_r.get("ordering") and info_s.get("ordering") \
+            and info_r.get("signer_fp") \
+            and info_r.get("signer_fp") == info_s.get("signer_fp"):
+        # RFC 3161 2.4.2's shortcut presumes one TSA: both tokens
+        # must be signed by the pinned TSA certificate (v96)
         return t_r < t_s
     a_r = info_r.get("accuracy_s")
     a_s = info_s.get("accuracy_s")
@@ -3084,6 +3134,9 @@ def _summary_shape_problems(s):
                 or isinstance(blk.get("N"), bool):
             probs.append(f"ecd.{pop}.N is not an integer")
         for f_ in ("mean", "median", "sd"):
+            if f_ not in blk:
+                probs.append(f"ecd.{pop}.{f_} is missing")
+                continue
             v = blk.get(f_)
             if v is not None and (isinstance(v, bool)
                                   or not isinstance(v, (int, float))):
@@ -3099,6 +3152,9 @@ def _summary_shape_problems(s):
                     or isinstance(lbar.get(f_), bool):
                 probs.append(f"lbar.{f_} is not an integer")
         for f_ in ("lbar_nm", "line_length_total"):
+            if f_ not in lbar:
+                probs.append(f"lbar.{f_} is missing")
+                continue
             v = lbar.get(f_)
             if v is not None and (isinstance(v, bool)
                                   or not isinstance(v, (int, float))):
@@ -3123,6 +3179,10 @@ def _summary_shape_problems(s):
                 break
             bad = False
             for f_ in ("ecd_nm", "area_nm2"):
+                if f_ not in g:
+                    probs.append(f"a grain record {f_} is missing")
+                    bad = True
+                    break
                 v = g.get(f_)
                 if v is not None and (isinstance(v, bool)
                                       or not isinstance(v, (int, float))):
@@ -3180,7 +3240,8 @@ def findings_problems(results_dir, results, entries, judge_deviations):
             problems.append(f"eligibility finding for {key} lacks a valid "
                             "criterion (spec 4.4)")
             continue
-        if not (f.get("note") or "").strip():
+        if not isinstance(f.get("note"), str) \
+                or not f.get("note").strip():
             problems.append(f"eligibility finding for {key} has no "
                             f"observation note (spec 4.4)")
         valid = [e["labels_sha256"] for e in entries
@@ -3240,6 +3301,9 @@ def cmd_findings(args):
     if any(not isinstance(f, dict)
            or not isinstance(f.get("paper_id"), str)
            or not isinstance(f.get("condition_id"), str)
+           or not isinstance(f.get("criterion"), str)
+           or not isinstance(f.get("detail"), str)
+           or not isinstance(f.get("note"), str)
            for f in doc["findings"]):
         print(json.dumps({"findings": "refused",
                           "reason": "eligibility findings entries "

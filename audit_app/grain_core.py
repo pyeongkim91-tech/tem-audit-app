@@ -294,6 +294,12 @@ def compute_calibration(cal, image_sha256, image_w, image_h):
     if cal.get("image_width") != image_w or cal.get("image_height") != image_h:
         raise GrainError("calibration_image_mismatch",
                          "sidecar image dimensions do not match the image")
+    if "bar" in cal and cal["bar"] is not None \
+            and cal.get("nm_per_px") is not None:
+        # the two methods are exclusive (spec 2.2): a sidecar
+        # carrying both lets conflicting scale data pass silently
+        raise GrainError("bad_calibration",
+                         "sidecar must not carry both bar and nm_per_px")
     if "bar" in cal and cal["bar"] is not None:
         bar = cal["bar"]
         if not isinstance(bar, dict):
@@ -344,9 +350,14 @@ def compute_calibration(cal, image_sha256, image_w, image_h):
         if nm_per_px <= 0:
             raise GrainError("bad_calibration", "nm_per_px must be positive")
         u = cal.get("uncertainty_rel")
-        if not _is_finite_number(u):
+        if u is None:
+            # spec 2.2: the direct method's declared uncertainty
+            # defaults to 1% when the sidecar omits it
+            u = 0.01
+        elif not _is_finite_number(u):
             raise GrainError("bad_calibration",
-                             "direct calibration requires a declared uncertainty_rel")
+                             "direct calibration uncertainty_rel "
+                             "must be a finite number")
         u = float(u)
         method = "direct"
         bar_px = None
@@ -376,6 +387,11 @@ def compute_dataset_calibration(cal):
     if any(k in cal for k in ("image_sha256", "image_width", "image_height")):
         raise GrainError("bad_calibration",
                          "dataset calibration must not carry image binding fields")
+    if "bar" in cal and cal["bar"] is not None \
+            and cal.get("nm_per_px") is not None:
+        raise GrainError("bad_calibration",
+                         "dataset calibration must not carry both "
+                         "bar and nm_per_px")
     if "bar" in cal and cal["bar"] is not None:
         bar = cal["bar"]
         if not isinstance(bar, dict):
