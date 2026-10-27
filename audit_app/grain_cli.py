@@ -2500,7 +2500,9 @@ def verify_lock(manifest, pkg_dir):
         if not isinstance(_rec, dict) \
                 or not isinstance(_rec.get("version"), str) \
                 or not (_rec.get("files") is None
-                        or isinstance(_rec.get("files"), list)):
+                        or (isinstance(_rec.get("files"), dict)
+                            and all(isinstance(_v, str)
+                                    for _v in _rec["files"].values()))):
             return [f"installed-file manifest record for {_name} "
                     f"is malformed (spec 4.4 lock hygiene)"]
     if package_set(committed) != (ref.get("package_set") or {}):
