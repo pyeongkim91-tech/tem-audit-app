@@ -318,6 +318,7 @@ class GrainView(QWidget):
     # ---------------------------------------------------------- load --
 
     def load_run(self, run_dir: str) -> None:
+        self._highlight_label = None
         summary_path = os.path.join(run_dir, "summary.json")
         grains_path = os.path.join(run_dir, "grains.csv")
         labels_path = os.path.join(run_dir, "labels.tif")
@@ -356,7 +357,8 @@ class GrainView(QWidget):
                 "벗어나 이 실행을 신뢰할 수 없어 불러오지 "
                 "않습니다.")
             return
-        if expected_run_id(summary) != summary.get("run_id"):
+        if not expected_run_id(summary) \
+                or expected_run_id(summary) != summary.get("run_id"):
             QMessageBox.critical(
                 self, "stale 실행",
                 "summary의 run_id가 기록된 구성 요소에서 재계산한 값과 "
@@ -887,6 +889,11 @@ class GrainView(QWidget):
     def _on_table_selection(self) -> None:
         rows = {i.row() for i in self.table.selectedIndexes()}
         if len(rows) != 1 or not getattr(self, "run_dir", None):
+            # no single selection: no region is highlighted (r99)
+            if getattr(self, "_highlight_label", None) is not None:
+                self._highlight_label = None
+                if getattr(self, "run_dir", None):
+                    self._render_overlay(self.run_dir)
             return
         item = self.table.item(rows.pop(), 0)
         if item is None:

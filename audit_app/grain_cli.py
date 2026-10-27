@@ -524,6 +524,13 @@ def attempts_log_problem(log_path, manifest, pkg, repo):
         entries = read_attempts(log_path)
     except gc.GrainError as e:
         return f"attempts log unreadable: {e.message}"
+    for _e in entries:
+        for _k in ("preliminary_commit", "previous_batch",
+                   "previous_results_commit", "diagnostics_sha256"):
+            _v = _e.get(_k)
+            if _v is not None and not isinstance(_v, str):
+                return (f"attempts log entry has a non-string "
+                        f"{_k} (spec 4.2 record hygiene)")
     # the log opens with its lineage head (spec 4.2, v82): a genesis
     # entry (both predecessor fields empty) or a continuation entry
     # (both set). A log that starts with anything else -- in
@@ -2489,6 +2496,13 @@ def verify_lock(manifest, pkg_dir):
         return [f"installed-file manifest unreadable: {e.message}"]
     if not isinstance(committed, dict):
         return ["installed-file manifest is not a JSON object"]
+    for _name, _rec in committed.items():
+        if not isinstance(_rec, dict) \
+                or not isinstance(_rec.get("version"), str) \
+                or not (_rec.get("files") is None
+                        or isinstance(_rec.get("files"), list)):
+            return [f"installed-file manifest record for {_name} "
+                    f"is malformed (spec 4.4 lock hygiene)"]
     if package_set(committed) != (ref.get("package_set") or {}):
         problems.append("lock package set disagrees with installed manifest")
     problems += verify_installed_manifest(committed)
@@ -4586,7 +4600,10 @@ def _g1_ref_present(doc):
 def _manifest_env_locks(doc, load_bytes):
     """The env_lock_sha256 values bound by a registration
     manifest's G1 report reference(s) (single or per-platform).
-    load_bytes(rel_path) returns report bytes or None."""
+    load_bytes(rel_path) returns report bytes or None. Returns
+    None when a DECLARED reference cannot be resolved -- a
+    partially unresolved environment map is not a resolved one
+    (r99)."""
     locks = set()
     ref = doc.get("g1_report") if isinstance(doc, dict) else None
     if not isinstance(ref, dict):
@@ -4602,15 +4619,17 @@ def _manifest_env_locks(doc, load_bytes):
     for rel in refs:
         raw = load_bytes(rel)
         if raw is None:
-            continue
+            return None
         try:
             rep_doc = json.loads(raw)
         except Exception:
-            continue
-        if isinstance(rep_doc, dict):
-            v = rep_doc.get("env_lock_sha256")
-            if isinstance(v, str) and v:
-                locks.add(v)
+            return None
+        if not isinstance(rep_doc, dict):
+            return None
+        v = rep_doc.get("env_lock_sha256")
+        if not (isinstance(v, str) and v):
+            return None
+        locks.add(v)
     return locks
 
 
@@ -4639,7 +4658,8 @@ def _prior_exposure_problems(repo, entries, current_prelim,
         if not isinstance(e, dict):
             continue
         pc = e.get("preliminary_commit")
-        if not pc or pc == current_prelim or pc in seen:
+        if not isinstance(pc, str) or not pc or pc == current_prelim \
+                or pc in seen:
             continue
         seen.add(pc)
         r = subprocess.run(
@@ -4675,7 +4695,7 @@ def _prior_exposure_problems(repo, entries, current_prelim,
             # identity is not evidence of an unchanged one (r98).
             # A package declaring no report reference at all is a
             # legacy record and compares on the core alone.
-            if _g1_ref_present(doc) and not prior_env:
+            if prior_env is None:
                 env_differs = True
             elif prior_env and current_env_locks is None:
                 env_differs = True
@@ -4698,21 +4718,26 @@ def _prior_exposure_problems(repo, entries, current_prelim,
                 pid = (row.get("paper_id") or "").strip()
                 if not pid:
                     continue
+                # a paper's identity key set carries BOTH its
+                # label and its DOI: a legacy record without a
+                # DOI must still match a current record that
+                # gained one, and vice versa (r99)
+                ks = keys.setdefault(pid, set())
+                ks.add(pid)
                 doi = canonical_doi(row.get("doi") or "")
                 if doi:
-                    keys[pid] = doi
-                else:
-                    keys.setdefault(pid, pid)
+                    ks.add(doi)
             for pid in sorted(keys):
-                if keys[pid] in current_keys and pid not in reported:
+                if keys[pid] & set(current_keys) and pid not in reported:
                     reported.add(pid)
                     what = ("core" if core_differs
                             else "environment lock (or its "
                                  "unresolvable historical record)")
                     problems.append(
-                        f"paper {pid} (identity {keys[pid]}) was "
-                        f"already exposed under a different frozen "
-                        f"{what} (preliminary {pc[:12]}); spec 4.4 "
+                        f"paper {pid} (identity "
+                        f"{sorted(keys[pid])}) was already exposed "
+                        f"under a different frozen {what} "
+                        f"(preliminary {pc[:12]}); spec 4.4 "
                         f"requires fresh papers after a frozen "
                         f"change")
     return problems
@@ -4844,8 +4869,10 @@ def cmd_finalize(args):
         _entries = []
     _cur_keys = set()
     for r in rows:
+        _cur_keys.add(r["paper_id"])
         _d = canonical_doi(r.get("doi") or "")
-        _cur_keys.add(_d if _d else r["paper_id"])
+        if _d:
+            _cur_keys.add(_d)
 
     def _disk_bytes(rel):
         try:
@@ -4854,9 +4881,9 @@ def cmd_finalize(args):
         except OSError:
             return None
 
-    _cur_locks = _manifest_env_locks(manifest, _disk_bytes)
-    _cur_env = _cur_locks if _cur_locks else (
-        None if _g1_ref_present(manifest) else set())
+    _cur_env = _manifest_env_locks(manifest, _disk_bytes)
+    if _cur_env is None and not _g1_ref_present(manifest):
+        _cur_env = set()
     refusals += _prior_exposure_problems(
         repo, _entries, manifest.get("preliminary_commit"),
         _cur_keys, manifest.get("core_set_hash"), _cur_env)

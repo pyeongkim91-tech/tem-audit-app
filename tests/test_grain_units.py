@@ -2908,8 +2908,9 @@ check("v101 a relabeled paper is still exposed via its DOI",
       len(_pro101) == 1 and "HGB" in _pro101[0])
 _pro101b = cli._prior_exposure_problems(
     _repo101, _entA101, "curP101", {"HGB"}, "coreNEW101")
-check("v101 a bare paper_id no longer matches a DOI-identified paper",
-      _pro101b == [])
+check("v103 a label-only current record still matches a "
+      "DOI-identified historical paper (union identity, r99)",
+      len(_pro101b) == 1)
 _dB101 = os.path.join(_repo101, "pkgB"); os.makedirs(_dB101)
 with open(os.path.join(_dB101, "preliminary_registration.csv"), "w") as _f101:
     _f101.write("paper_id,condition_id,doi\nENV,C1,10.1000/ENV9\n")
@@ -3048,6 +3049,98 @@ check("v102 expected_run_id validates component types",
 check("v102 the table selection paints the selected label",
       "_highlight_label" in _gv_src102
       and "(255, 255, 0)" in _gv_src102)
+
+
+
+# ---------------- v103: r99 fixes ----------------
+_tmp = tempfile.mkdtemp(prefix="grain_v103_")
+
+def _sp103(cwd=None, args=None):
+    return subprocess.run(args, cwd=cwd, capture_output=True, text=True,
+                          check=True)
+
+_repo103 = os.path.join(_tmp, "repo103")
+_sp103(cwd=_tmp, args=["git", "init", "-q", "repo103"])
+_sp103(cwd=_repo103, args=["git", "config", "user.email", "t@example.com"])
+_sp103(cwd=_repo103, args=["git", "config", "user.name", "T"])
+
+def _commit103(msg):
+    _sp103(cwd=_repo103, args=["git", "add", "-A"])
+    _sp103(cwd=_repo103, args=["git", "commit", "-q", "-m", msg])
+    return _sp103(cwd=_repo103,
+                  args=["git", "rev-parse", "HEAD"]).stdout.strip()
+
+# legacy paper without a DOI, current record with one (Codex r99 C1)
+_dE103 = os.path.join(_repo103, "pkgE"); os.makedirs(_dE103)
+with open(os.path.join(_dE103, "preliminary_registration.csv"), "w") as _f103:
+    _f103.write("paper_id,condition_id\nHGB,C1\n")
+with open(os.path.join(_dE103, "manifest.json"), "w") as _f103:
+    json.dump({"core_set_hash": "coreOLD103"}, _f103)
+_cE103 = _commit103("pkgE")
+_pro103a = cli._prior_exposure_problems(
+    _repo103, [{"kind": "diagnostic", "preliminary_commit": _cE103}],
+    "curP103", {"HGB", "10.1002/smsc.202300069"}, "coreNEW103")
+check("v103 adding a DOI later does not launder an exposed paper",
+      len(_pro103a) == 1 and "HGB" in _pro103a[0])
+
+# partially unresolved environment map counts as unresolved (r99 M2)
+_dF103 = os.path.join(_repo103, "pkgF"); os.makedirs(_dF103)
+with open(os.path.join(_dF103, "preliminary_registration.csv"), "w") as _f103:
+    _f103.write("paper_id,condition_id,doi\nPM,C1,10.1000/PM7\n")
+with open(os.path.join(_dF103, "g1a.json"), "w") as _f103:
+    json.dump({"env_lock_sha256": "envF103"}, _f103)
+with open(os.path.join(_dF103, "manifest.json"), "w") as _f103:
+    json.dump({"core_set_hash": "coreSAME103",
+               "g1_report": {"reports": {
+                   "macosx-26.0-arm64": {"path": "g1a.json",
+                                         "sha256": "x"},
+                   "linux-x86_64": {"path": "g1b.json",
+                                    "sha256": "x"}}}}, _f103)
+_cF103 = _commit103("pkgF")
+_pro103b = cli._prior_exposure_problems(
+    _repo103, [{"kind": "diagnostic", "preliminary_commit": _cF103}],
+    "curP103", {"10.1000/pm7"}, "coreSAME103", {"envF103"})
+check("v103 a partially unresolved env map exposes the paper",
+      len(_pro103b) == 1)
+
+# attempts entry field types (r99 MINOR)
+_log103 = os.path.join(_tmp, "attempts_types.jsonl")
+with open(_log103, "w") as _f103:
+    _f103.write(json.dumps({"kind": "lineage", "previous_batch": "",
+                            "previous_results_commit": ""}) + "\n")
+    _f103.write(json.dumps({"kind": "abandon",
+                            "preliminary_commit": []}) + "\n")
+_man103 = {"attempts_log_sha256": gc.file_sha256(_log103)}
+try:
+    _p103 = cli.attempts_log_problem(_log103, _man103, _tmp, _tmp)
+    _att103 = isinstance(_p103, str) and "non-string" in _p103
+except Exception:
+    _att103 = False
+check("v103 a non-string attempts field is a problem, not a crash",
+      _att103)
+
+# verify_lock record hygiene (r99 MINOR / Kiro)
+_pkg103 = os.path.join(_tmp, "pkg103"); os.makedirs(_pkg103)
+_badp103 = os.path.join(_pkg103, "env.json")
+with open(_badp103, "w") as _f103:
+    json.dump({"demo": []}, _f103)
+_man103b = {"lock": {"installed_manifest": {
+    "file": "env.json", "sha256": gc.file_sha256(_badp103)},
+    "package_set": {}}}
+try:
+    _vl103 = cli.verify_lock(_man103b, _pkg103)
+    _vlok103 = (len(_vl103) == 1 and "malformed" in _vl103[0])
+except Exception:
+    _vlok103 = False
+check("v103 verify_lock refuses a malformed manifest record", _vlok103)
+
+# grain_view guards (source-level; behaviour is in the Mac GUI E2E)
+_gv_src103 = open(os.path.join(os.path.dirname(cli.__file__),
+                               "grain_view.py"), encoding="utf-8").read()
+check("v103 an empty recomputed run_id never authenticates",
+      "not expected_run_id(summary)" in _gv_src103)
+check("v103 load_run resets the selection highlight",
+      _gv_src103.count("_highlight_label = None") >= 2)
 
 
 print()
