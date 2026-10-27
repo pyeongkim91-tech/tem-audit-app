@@ -3697,7 +3697,7 @@ check("v119 perpendicular second bar passes direction",
 _dg119, _pl119 = cli.registration_index_digest(
     _pk119b, _r119b, _m119b, closing=True)
 check("v119 index digest records precision paths",
-      _pl119["precision_paths"].get("PI/a")
+      _pl119["precision_paths"].get("PI/CI/a")
       in ("decimal", "trailing_zeros"))
 
 # (4) guarded diagnostics hashes (chmod payloads; capability
