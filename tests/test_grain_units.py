@@ -4000,7 +4000,7 @@ def _pal_img122(pal):
 _pk122b = _reg_pkg("pal122", {})
 _pal_path122 = os.path.join(_pk122b, "parent.png")
 _pal_img122(_palA122).save(_pal_path122)
-_pan_path122 = os.path.join(_pk122b, "img.png")
+_pan_path122 = os.path.join(_pk122b, os.path.basename(img_path))
 _pal_img122(_palB122).save(_pan_path122)
 _man122p = os.path.join(_pk122b, "manifest.json")
 _man122 = json.load(open(_man122p))
@@ -4015,22 +4015,26 @@ _rows122[0].update({
     "image_sha256": gc.file_sha256(_pan_path122),
     "parent_sha256": gc.file_sha256(_pal_path122),
     "panel_bbox": "[0, 0, 20, 10]"})
-with open(os.path.join(_pk122b, "registration.csv"), "w",
-          newline="", encoding="utf-8") as f:
-    _w122 = _csv.DictWriter(f, fieldnames=cli.REG_COLUMNS)
-    _w122.writeheader()
-    _w122.writerow(_rows122[0])
+for _csv122 in ("preliminary_registration.csv",
+                  "registration.csv"):
+    with open(os.path.join(_pk122b, _csv122), "w",
+              newline="", encoding="utf-8") as f:
+        _w122 = _csv.DictWriter(f, fieldnames=cli.REG_COLUMNS)
+        _w122.writeheader()
+        _w122.writerow(_rows122[0])
 _r122b, _m122b, _p122b, _ri122b = cli.load_registration(_pk122b)
 check("v122 different palette is a parent pixel mismatch",
       any("panel pixels differ from parent crop" in p
           for p in _p122b))
 _pal_img122(_palA122).save(_pan_path122)
 _rows122[0]["image_sha256"] = gc.file_sha256(_pan_path122)
-with open(os.path.join(_pk122b, "registration.csv"), "w",
-          newline="", encoding="utf-8") as f:
-    _w122 = _csv.DictWriter(f, fieldnames=cli.REG_COLUMNS)
-    _w122.writeheader()
-    _w122.writerow(_rows122[0])
+for _csv122 in ("preliminary_registration.csv",
+                "registration.csv"):
+    with open(os.path.join(_pk122b, _csv122), "w",
+              newline="", encoding="utf-8") as f:
+        _w122 = _csv.DictWriter(f, fieldnames=cli.REG_COLUMNS)
+        _w122.writeheader()
+        _w122.writerow(_rows122[0])
 _r122c, _m122c, _p122c, _ri122c = cli.load_registration(_pk122b)
 check("v122 same palette passes the parent pixel check",
       not any("panel pixels differ from parent crop" in p
