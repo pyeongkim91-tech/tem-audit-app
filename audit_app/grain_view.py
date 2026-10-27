@@ -602,8 +602,15 @@ class GrainView(QWidget):
             except (TypeError, ValueError):
                 return False
         _blocks_ok = True
+        _ecd_blk = summary.get("ecd")
+        if not isinstance(_ecd_blk, dict):
+            _blocks_ok = False
+            _ecd_blk = {}
         for _name, _exp in _exp_blocks.items():
-            _got = (summary.get("ecd", {}).get(_name) or {})
+            _got = _ecd_blk.get(_name)
+            if not isinstance(_got, dict):
+                _blocks_ok = False
+                break
             try:
                 _gn = int(_got.get("N"))
             except (TypeError, ValueError):

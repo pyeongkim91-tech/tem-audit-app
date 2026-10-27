@@ -43,6 +43,15 @@ def _load_json(path):
         raise gc.GrainError("bad_json", f"unparseable JSON in {path}: {e}")
 
 
+def _safe_sha256(path):
+    """file_sha256 that returns None instead of raising OSError:
+    an unreadable artifact is a refusal, never a crash (r104)."""
+    try:
+        return gc.file_sha256(path)
+    except OSError:
+        return None
+
+
 def _write_json(obj, path):
     with open(path, "w", encoding="utf-8") as f:
         json.dump(obj, f, ensure_ascii=False, indent=1, sort_keys=True)
@@ -4992,7 +5001,8 @@ def cmd_finalize(args):
         args.results_token, getattr(args, "results_attestation", None),
         cert_path,
         {"results_commit": results_commit,
-         "results_manifest_sha256": gc.file_sha256(os.path.abspath(args.results_manifest))})
+         "results_manifest_sha256": _safe_sha256(
+             os.path.abspath(args.results_manifest))})
     ok_r, ok_s = prob_r is None, prob_s is None
     if prob_r:
         refusals.append(f"registration attestation: {prob_r}")
@@ -5102,7 +5112,7 @@ def cmd_finalize(args):
                 if e["calibration_source"] != f"perturb:{sign}:{rid}":
                     refusals.append(f"{rid}/{kind}: perturbation source mismatch")
             s_path = os.path.join(results_dir, e["dir"], "summary.json")
-            if not os.path.isfile(s_path) or gc.file_sha256(s_path) != e["summary_sha256"]:
+            if not os.path.isfile(s_path) or _safe_sha256(s_path) != e["summary_sha256"]:
                 refusals.append(f"{rid}/{kind}: summary file hash mismatch")
                 continue
             try:

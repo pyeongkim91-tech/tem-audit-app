@@ -3393,6 +3393,14 @@ except Exception:
 check("v110 a pixel-corrupt image is a registration problem", _tr110)
 
 
+
+# ---------------- v111: r104 (Codex) fixes ----------------
+check("v111 _safe_sha256 returns None on an unreadable file",
+      cli._safe_sha256(os.path.join(_tmp, "no-such-file.bin")) is None)
+check("v111 _safe_sha256 hashes a readable file",
+      cli._safe_sha256(_crt109) == gc.file_sha256(_crt109))
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

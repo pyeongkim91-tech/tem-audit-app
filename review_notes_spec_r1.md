@@ -891,3 +891,4 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - v108 동결 (2026-10-27): 단위 291건 중 290 PASS (양쪽 Mac, 과도기 v75 FAIL만), G1 PASS 양쪽 Mac.
 - v109 동결 (2026-10-27): 단위 293건 중 292 PASS (양쪽 Mac, 과도기 v75 FAIL만), G1 PASS 양쪽 Mac, GUI E2E v109 맥미니 통과 (null 곡물 레코드 거부 확인). r104 확인 라운드 양 채널 송부.
 - r104 Kiro (스펙 v109): 유효 2건 전부 채택 — 등록 검증의 헤더 전용 이미지 검사 (전체 디코딩 강제), 참조 없는 g1_report 선언을 레거시로 취급하던 점. v110에 반영.
+- r104 Codex (스펙 v109): NOT-READY, MAJOR 3 + MINOR 2. 픽셀 디코딩·빈 g1_report는 Kiro r104와 독립 수렴 (v110 해소). 신규 채택: finalize 해시 읽기의 OSError 누출, GUI ECD 컨테이너 형태, 버전 배정 시점 명시 (__version__ 1.0.0은 동결 클로저 안에서 이미 배정됨). v111에 반영.
