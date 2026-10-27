@@ -538,7 +538,7 @@ def attempts_log_problem(log_path, manifest, pkg, repo):
     declared = manifest.get("attempts_log_sha256")
     if not declared:
         return "closing manifest does not bind attempts_log_sha256"
-    if gc.file_sha256(log_path) != declared:
+    if _safe_sha256(log_path) != declared:
         return "attempts log hash differs from the closing manifest binding"
     try:
         entries = read_attempts(log_path)
@@ -3258,7 +3258,7 @@ def registration_index_digest(pkg_dir, rows, manifest, closing=True):
     if closing:
         cand = os.path.join(pkg_dir, "candidate_register.csv")
         diag = os.path.join(pkg_dir, "diagnostics.json")
-        payload["candidate_register"] = gc.file_sha256(cand) if os.path.isfile(cand) else None
+        payload["candidate_register"] = _safe_sha256(cand) if os.path.isfile(cand) else None
         payload["diagnostics"] = gc.file_sha256(diag) if os.path.isfile(diag) else None
     return gc.sha256_hex(gc.canonical_json_bytes(payload)), payload
 
@@ -3570,7 +3570,7 @@ def findings_problems(results_dir, results, entries, judge_deviations):
     if fsha is None:
         return problems, deviations
     fpath = os.path.join(results_dir, "eligibility_findings.json")
-    if not os.path.isfile(fpath) or gc.file_sha256(fpath) != fsha:
+    if not os.path.isfile(fpath) or _safe_sha256(fpath) != fsha:
         problems.append("eligibility findings file missing or hash mismatch")
         return problems, deviations
     try:
@@ -5710,7 +5710,7 @@ def cmd_finalize(args):
                         refusals.append(
                             f"diagnostic re-execution: submitted labels "
                             f"omit {key}")
-                for key in re_diag:
+                for key in (re_diag or {}):
                     _kp = key.split("/", 1)
                     if len(_kp) == 2 and tuple(_kp) in _dev_conds:
                         continue

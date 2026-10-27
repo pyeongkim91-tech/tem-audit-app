@@ -3429,7 +3429,7 @@ try:
 except OSError:
     _readable112 = False
 if _readable112:
-    check("v112 unreadable package file (capability skip)", True)
+    print("SKIP v112 unreadable package file (capability)")
 else:
     _pr112 = cli._package_files_match_commit(
         os.path.join(_r112, "pkg"), _r112, _c112)
@@ -3491,8 +3491,8 @@ try:
 except OSError:
     _readable115 = False
 if _readable115:
-    check("v115 unreadable inputs (capability skip)", True)
-    check("v115 unreadable analyze image (capability skip)", True)
+    print("SKIP v115 unreadable inputs (capability)")
+    print("SKIP v115 unreadable analyze image (capability)")
 else:
     _r115, _m115, _p115, _ri115 = cli.load_registration(
         _pk115, phase="closing", bar_only=True)
@@ -3541,7 +3541,7 @@ try:
 except OSError:
     _readable116 = False
 if _readable116:
-    check("v116 unreadable parent (capability skip)", True)
+    print("SKIP v116 unreadable parent (capability)")
 else:
     _r116b, _m116b, _p116b, _ri116b = cli.load_registration(
         _pk116, phase="closing")
@@ -3573,8 +3573,8 @@ try:
 except OSError:
     _readable117 = False
 if _readable117:
-    check("v117 unreadable lock manifest (capability skip)", True)
-    check("v117 unreadable index digest (capability skip)", True)
+    print("SKIP v117 unreadable lock manifest (capability)")
+    print("SKIP v117 unreadable index digest (capability)")
 else:
     check("v117 unreadable lock manifest is a problem",
           any("hash differs" in p
@@ -3585,6 +3585,54 @@ else:
           _pl117["registration_csv"] is None)
 os.chmod(_env117, 0o644)
 os.chmod(_csv117, 0o644)
+
+
+
+# ---------------- v118: r108 (Codex) + r110 (Kiro) fixes ----------------
+# guarded authentication hash reads: attempts log, candidate
+# register (index digest), eligibility findings (chmod payloads;
+# capability skip where files stay readable)
+_lg118 = os.path.join(_tmp, "attempts118.jsonl")
+with open(_lg118, "w") as f:
+    f.write("{}\n")
+_lgsha118 = gc.file_sha256(_lg118)
+_pk118 = _reg_pkg("digest118", {})
+_cr118 = os.path.join(_pk118, "candidate_register.csv")
+with open(_cr118, "w") as f:
+    f.write("paper_id,decision,reason,source\n")
+_rd118 = os.path.join(_tmp, "findings118")
+os.makedirs(_rd118, exist_ok=True)
+_fd118 = os.path.join(_rd118, "eligibility_findings.json")
+with open(_fd118, "w") as f:
+    f.write("{}")
+for _p118 in (_lg118, _cr118, _fd118):
+    os.chmod(_p118, 0)
+try:
+    with open(_lg118, "rb"):
+        pass
+    _readable118 = True
+except OSError:
+    _readable118 = False
+if _readable118:
+    print("SKIP v118 unreadable attempts log (capability)")
+    print("SKIP v118 unreadable candidate register digest (capability)")
+    print("SKIP v118 unreadable findings file (capability)")
+else:
+    check("v118 unreadable attempts log is a problem",
+          cli.attempts_log_problem(
+              _lg118, {"attempts_log_sha256": _lgsha118},
+              _tmp, _tmp) is not None)
+    _dg118, _pl118 = cli.registration_index_digest(
+        _pk118, [], {}, closing=True)
+    check("v118 unreadable candidate register digests as None",
+          _pl118["candidate_register"] is None)
+    _fp118, _fdv118 = cli.findings_problems(
+        _rd118, {"findings_sha256": "0" * 64}, [], {})
+    check("v118 unreadable findings file is a problem",
+          any("findings file missing or hash mismatch" in p
+              for p in _fp118))
+for _p118 in (_lg118, _cr118, _fd118):
+    os.chmod(_p118, 0o644)
 
 
 print()

@@ -909,3 +909,5 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - v116 동결 (2026-10-28): 단위 304건 중 303 PASS (양쪽 Mac, 과도기 v75 FAIL만), G1 PASS 양쪽 Mac. v116 부모 그림 검사는 양쪽 Mac에서 실제 분기로 실행됨.
 - r109 Kiro (스펙 v116): HIGH 3건 전부 채택 — 이탈 행 정리 실패 시 batch 중단, 인덱스 digest와 잠금 manifest 해시의 가드. v117에 반영.
 - v117 동결 (2026-10-28): 단위 306건 중 305 PASS (양쪽 Mac, 과도기 v75 FAIL만), G1 PASS 양쪽 Mac. v117 검사는 양쪽 Mac에서 실제 분기로 실행됨.
+- r108 Codex (스펙 v115): NOT-READY, MAJOR 3 + MINOR 1. MAJOR 1 (진단 재실행 실패 뒤 None 순회 TypeError)과 MINOR (capability skip의 SKIP 레코드화) 채택, MAJOR 3의 attempts 로그 해시는 r110 Kiro와 같은 지점이라 함께 v118에 반영. MAJOR 2 (이탈 정리 실패)와 MAJOR 3의 잠금 manifest 해시는 v117에서 이미 수정됨 (수렴 5·6번째).
+- r110 Kiro (스펙 v117): HIGH 3건 전부 채택 — attempts 로그 해시, 인덱스 digest의 후보 등록부 해시, 소견 파일 해시 가드. v118에 반영.
