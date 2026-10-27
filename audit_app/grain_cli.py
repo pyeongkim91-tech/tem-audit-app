@@ -4444,8 +4444,8 @@ def _prior_exposure_problems(repo, entries, current_prelim,
             continue
         seen.add(pc)
         r = subprocess.run(
-            ["git", "-C", repo, "diff-tree", "--no-commit-id",
-             "--name-only", "-r", pc],
+            ["git", "-C", repo, "diff-tree", "--root",
+             "--no-commit-id", "--name-only", "-r", pc],
             capture_output=True, text=True)
         if r.returncode != 0:
             continue
