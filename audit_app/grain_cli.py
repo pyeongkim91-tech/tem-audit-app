@@ -4425,12 +4425,15 @@ def _prior_exposure_problems(repo, entries, current_prelim,
                              current_papers, current_core_hash):
     """Spec 4.4 fresh-paper rule (r95): confirmatory status after a
     frozen-core change can only be re-established with NEW papers.
-    For every OTHER preliminary in the attempts log whose package
-    manifest (read from its commit) carries a DIFFERENT core_set_hash,
-    its registered papers are exposed; reusing any of them under the
-    new core is a problem. Packages whose manifest cannot be read
-    from the commit contribute nothing here -- reachability and
-    binding of those preliminaries are the log gate's own checks."""
+    For every OTHER preliminary in the attempts log, the package it
+    introduced is located by the preliminary_registration.csv its
+    own commit ADDED (a content commit introduces exactly one
+    package); when that package's manifest carries a DIFFERENT
+    core_set_hash, its papers are exposed and reusing any of them
+    under the new core is a problem. Preliminaries whose package
+    cannot be located this way contribute nothing here --
+    reachability and binding of those preliminaries are the log
+    gate's own checks."""
     problems = []
     seen = set()
     for e in entries:
@@ -4441,51 +4444,49 @@ def _prior_exposure_problems(repo, entries, current_prelim,
             continue
         seen.add(pc)
         r = subprocess.run(
-            ["git", "-C", repo, "ls-tree", "-r", "--name-only", pc],
+            ["git", "-C", repo, "diff-tree", "--no-commit-id",
+             "--name-only", "-r", pc],
             capture_output=True, text=True)
         if r.returncode != 0:
             continue
-        names = r.stdout.splitlines()
-        man_paths = [n for n in names
-                     if n == "manifest.json"
-                     or n.endswith("/manifest.json")]
-        for mp in man_paths:
-            raw = _git_show_bytes(repo, pc, mp)
-            if raw is None:
-                continue
-            try:
-                doc = json.loads(raw)
-            except Exception:
-                continue
-            if not isinstance(doc, dict):
-                continue
-            if doc.get("core_set_hash") in (None, current_core_hash):
-                continue
-            pkg_prefix = mp[: -len("manifest.json")]
-            csv_names = [n for n in names
-                         if n.startswith(pkg_prefix)
-                         and (n.endswith("preliminary_registration.csv")
-                              or n.endswith("registration.csv"))]
-            exposed = set()
-            for cn in csv_names:
-                craw = _git_show_bytes(repo, pc, cn)
-                if craw is None:
-                    continue
-                try:
-                    rd = csv.DictReader(
-                        io.StringIO(craw.decode("utf-8")))
-                    for row in rd:
-                        pid = (row.get("paper_id") or "").strip()
-                        if pid:
-                            exposed.add(pid)
-                except Exception:
-                    continue
-            for pid in sorted(exposed & set(current_papers)):
-                problems.append(
-                    f"paper {pid} was already exposed under a "
-                    f"different frozen core (preliminary {pc[:12]}); "
-                    f"spec 4.4 requires fresh papers after a core "
-                    f"change")
+        pkg_dirs = sorted({
+            n[: -len("preliminary_registration.csv")].rstrip("/")
+            for n in r.stdout.splitlines()
+            if n.endswith("preliminary_registration.csv")})
+        if len(pkg_dirs) != 1:
+            continue
+        pkg_dir = pkg_dirs[0]
+        prefix = (pkg_dir + "/") if pkg_dir else ""
+        raw = _git_show_bytes(repo, pc, prefix + "manifest.json")
+        if raw is None:
+            continue
+        try:
+            doc = json.loads(raw)
+        except Exception:
+            continue
+        if not isinstance(doc, dict):
+            continue
+        if doc.get("core_set_hash") in (None, current_core_hash):
+            continue
+        craw = _git_show_bytes(
+            repo, pc, prefix + "preliminary_registration.csv")
+        if craw is None:
+            continue
+        exposed = set()
+        try:
+            rd = csv.DictReader(io.StringIO(craw.decode("utf-8")))
+            for row in rd:
+                pid = (row.get("paper_id") or "").strip()
+                if pid:
+                    exposed.add(pid)
+        except Exception:
+            continue
+        for pid in sorted(exposed & set(current_papers)):
+            problems.append(
+                f"paper {pid} was already exposed under a "
+                f"different frozen core (preliminary {pc[:12]}); "
+                f"spec 4.4 requires fresh papers after a core "
+                f"change")
     return problems
 
 
