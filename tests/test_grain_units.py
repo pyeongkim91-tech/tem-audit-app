@@ -3223,6 +3223,23 @@ check("v106 a list-valued reports binding is malformed",
       any("malformed" in p for p in _prob106))
 
 
+
+# ---------------- v107: r102 Codex fixes ----------------
+# a present but non-object g1_report declaration is unresolved
+_locks107 = cli._manifest_env_locks({"g1_report": ["broken"]},
+                                    lambda rel: b"{}")
+check("v107 a malformed top-level g1_report is unresolved",
+      _locks107 is None)
+_locks107b = cli._manifest_env_locks({"g1_report": None},
+                                     lambda rel: b"{}")
+check("v107 a null g1_report is unresolved, not absent",
+      _locks107b is None)
+_locks107c = cli._manifest_env_locks({"core_set_hash": "x"},
+                                     lambda rel: b"{}")
+check("v107 an absent g1_report still compares on core alone",
+      _locks107c == set())
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

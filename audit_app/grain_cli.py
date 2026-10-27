@@ -4626,6 +4626,11 @@ def _manifest_env_locks(doc, load_bytes):
     locks = set()
     ref = doc.get("g1_report") if isinstance(doc, dict) else None
     if not isinstance(ref, dict):
+        # a PRESENT but non-object g1_report declaration is
+        # unresolved, not absent (r102); only a truly absent key
+        # compares on the core alone
+        if isinstance(doc, dict) and "g1_report" in doc:
+            return None
         return locks
     refs = []
     if isinstance(ref.get("path"), str):
@@ -4875,11 +4880,15 @@ def cmd_finalize(args):
     if os.path.isfile(idx_path):
         try:
             idx_doc = _load_json(idx_path)
+            _idx_unreadable = False
         except gc.GrainError as e:
             refusals.append(
                 f"registration index unreadable: {e.message}")
             idx_doc = None
-        if idx_doc is not None:
+            _idx_unreadable = True
+        if not _idx_unreadable:
+            # a decoded JSON null lands here as None and is a
+            # non-object like any other (r102)
             if not isinstance(idx_doc, dict):
                 refusals.append(
                     "registration index is not a JSON object")
@@ -5577,7 +5586,7 @@ def cmd_finalize(args):
                     if rv is None:
                         refusals.append(f"diagnostic re-execution: condition {key} missing")
                         continue
-                    if rv["retained_n"] != cv["retained_n"] or rv["cap"] != cv["cap"]:
+                    if rv["retained_n"] != cv.get("retained_n") or rv["cap"] != cv.get("cap"):
                         refusals.append(f"diagnostic re-execution: {key} counts/cap differ")
                     if rv["diagnostic_failed"] != cv.get("diagnostic_failed") \
                             or rv["diagnostic_failure_reasons"] != cv.get(
