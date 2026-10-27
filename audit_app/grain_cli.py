@@ -1624,6 +1624,12 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
     if not isinstance(manifest, dict):
         return [], {}, ["registration manifest is not a JSON "
                         "object"], []
+    if "parent_files" in manifest and not isinstance(
+            manifest["parent_files"], dict):
+        # frame-level: a deviated row exits before the per-row
+        # parent block, so the declaration is validated here,
+        # before any per-row early exit (r102)
+        problems.append("manifest parent_files is not an object")
     csv_name = "preliminary_registration.csv" if phase == "preliminary" else "registration.csv"
     csv_path = os.path.join(pkg_dir, csv_name)
     if not os.path.isfile(csv_path):
@@ -2233,9 +2239,9 @@ def verify_g1_report(manifest, pkg_dir):
     ref = manifest.get("g1_report") or {}
     if not isinstance(ref, dict):
         return ["manifest's G1 report reference is malformed"]
-    per_platform = ref.get("reports") or {}
-    if not isinstance(per_platform, dict):
+    if "reports" in ref and not isinstance(ref["reports"], dict):
         return ["manifest's G1 report reference is malformed"]
+    per_platform = ref.get("reports") or {}
     if per_platform:
         tag = runtime_record()["platform_tag"]
         entry = per_platform.get(tag) or {}
@@ -5528,6 +5534,11 @@ def cmd_finalize(args):
                     refusals.append(f"diagnostic re-execution raised {ge.code}")
                     re_diag, re_labels = None, {}
                 rec_diag = recorded.get("diagnostics", {})
+                if not isinstance(rec_diag, dict):
+                    refusals.append(
+                        "diagnostics.json diagnostics member is not "
+                        "an object")
+                    rec_diag = {}
                 if re_diag is None:
                     # re-execution already refused above; skip comparisons
                     rec_diag = {}
@@ -5554,6 +5565,11 @@ def cmd_finalize(args):
                             f"diagnostic re-execution: submitted "
                             f"diagnostics omit {key}")
                 for key, cv in rec_diag.items():
+                    if not isinstance(cv, dict):
+                        refusals.append(
+                            f"diagnostic re-execution: submitted "
+                            f"diagnostics entry {key} is not an object")
+                        continue
                     _parts = key.split("/", 1)
                     if len(_parts) == 2 and tuple(_parts) in _dev_conds:
                         continue

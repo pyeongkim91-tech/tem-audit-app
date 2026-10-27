@@ -882,3 +882,4 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - v104 동결 (2026-10-27): 단위 282건 중 281 PASS (양쪽 Mac, 과도기 v75 FAIL만), G1 PASS 양쪽 Mac, GUI E2E v104 맥미니 통과 (NUL 바이트 grains.csv 거부 확인). r101 확인 라운드 송부 (Codex는 사용량 해제 시각 21:42 이후 자동 시작 예약).
 - r101 (스펙 v104): Kiro 유효 3건 전부 채택 — 객체가 아닌 parent_files (등록 검증 AttributeError), 객체가 아닌 registration_index.json (finalize 충돌), 객체가 아닌 diagnostics.json (finalize 진단 재생 충돌). Codex r101 예약 실행은 v105 작업으로 취소하고 r102로 재송부한다. v105에 반영 (parent_files는 단위 행동 검사, index/diagnostics 가드는 판정 재현 세트에서 행동 검증 예정으로 명시).
 - v105 동결 (2026-10-27): 단위 283건 중 282 PASS (양쪽 Mac, 과도기 v75 FAIL만), G1 PASS 양쪽 Mac. grain_view 무변경이라 GUI E2E는 v104 통과분이 그대로 유효. r102 확인 라운드 송부 (Codex는 21:42 한도 해제 후 자동 시작).
+- r102 (스펙 v105): Kiro 유효 3건 전부 채택 — parent_files 검사가 이탈 행의 조기 종료 뒤에 있어 닿지 않던 점 (프레임 수준으로 이동), diagnostics 멤버·항목의 비객체 충돌, reports 바인딩의 falsy 비객체를 부재로 취급하던 점. v106에 반영. Codex r102는 v105 트리로 별도 진행 중.

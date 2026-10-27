@@ -3203,6 +3203,26 @@ check("v105 a non-object parent_files is a registration problem",
       any("parent_files is not an object" in p for p in _pr105))
 
 
+
+# ---------------- v106: r102 (Kiro) fixes ----------------
+# the parent_files guard is frame-level: even a row whose inputs
+# deviated (early exit before the parent block) cannot hide a
+# malformed declaration
+_pk106 = _reg_pkg("pf106_pkg",
+                  {"parent_sha256": gc.file_sha256(img_path),
+                   "panel_bbox": "[0, 0, 10, 10]",
+                   "image_sha256": "0" * 64},
+                  manifest_over={"parent_files": ["not-a-mapping"]})
+_r106, _m106, _pr106, _ri106 = cli.load_registration(_pk106,
+                                                     phase="closing")
+check("v106 malformed parent_files surfaces despite a deviated row",
+      any("parent_files is not an object" in p for p in _pr106))
+# a present non-object reports binding is malformed, not absent
+_prob106 = cli.verify_g1_report({"g1_report": {"reports": []}}, tmp)
+check("v106 a list-valued reports binding is malformed",
+      any("malformed" in p for p in _prob106))
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)
