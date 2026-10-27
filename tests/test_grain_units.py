@@ -2629,6 +2629,168 @@ check("v99 same-core reuse and fresh papers are fine",
           _repo99, _entries99, "currentprelim", {"PAP_NEW"},
           "coreNEW") == [])
 
+
+# ---------------- v100: r96 fixes ----------------
+
+def _sp100(cwd=None, args=None):
+    return subprocess.run(args, cwd=cwd, capture_output=True, text=True,
+                          check=True)
+import builtins as _builtins100
+import io as _io100
+
+_orig_open100 = _builtins100.open
+
+def _perm_open100(path, *a, **k):
+    raise PermissionError("denied for test")
+
+with open(os.path.join(_tmp, "x.json"), "w") as _fx100:
+    _fx100.write("{}")
+try:
+    _builtins100.open = _perm_open100
+    try:
+        cli._load_json(os.path.join(_tmp, "x.json"))
+        _lj100 = False
+    except gc.GrainError as _e100:
+        _lj100 = _e100.code == "bad_json"
+    except Exception:
+        _lj100 = False
+finally:
+    _builtins100.open = _orig_open100
+check("v100 unreadable JSON file becomes a GrainError, never a "
+      "raw OSError", _lj100)
+
+# TSA manifest fingerprint = FIRST certificate of the bundle (r96)
+_tsa_dir100 = os.path.join(_tmp, "tsa100"); os.makedirs(_tsa_dir100)
+_c1_100 = "-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----\n"
+_c2_100 = "-----BEGIN CERTIFICATE-----\nREVG\n-----END CERTIFICATE-----\n"
+with open(os.path.join(_tsa_dir100, "bundle.pem"), "w") as _f100:
+    _f100.write(_c1_100 + _c2_100)
+_man100 = {"tsa": {"fingerprint": cli._cert_fingerprint(
+    os.path.join(_tsa_dir100, "bundle.pem")),
+    "cert_file": "bundle.pem"}}
+check("v100 manifest TSA pin accepts the first-certificate "
+      "fingerprint of a bundle",
+      cli.tsa_fingerprint_problem(_man100, _tsa_dir100) is None)
+_man100b = {"tsa": {"fingerprint": gc.file_sha256(
+    os.path.join(_tsa_dir100, "bundle.pem")), "cert_file": "bundle.pem"}}
+check("v100 manifest TSA pin rejects the whole-file hash",
+      cli.tsa_fingerprint_problem(_man100b, _tsa_dir100) is not None)
+
+# verify_g1_report: unreadable baseline -> problems, never a raise
+_pkg100 = os.path.join(_tmp, "pkg100"); os.makedirs(_pkg100)
+_core100 = cli.core_set_hash(cli.core_file_set())
+_rep100 = {"verdict": "PASS", "core_set_hash": _core100,
+           "runtime": {"platform_tag": "nope-1.0"},
+           "suites": {}, "per_image": {}}
+_rp100 = os.path.join(_pkg100, "g1.json")
+with open(_rp100, "w") as _f100:
+    json.dump(_rep100, _f100)
+_man100c = {"core_set_hash": _core100,
+            "g1_report": {"path": "g1.json",
+                          "sha256": gc.file_sha256(_rp100)}}
+
+def _baseline_deny100(path, *a, **k):
+    if os.path.abspath(str(path)) == os.path.abspath(cli.BASELINE_PATH):
+        raise PermissionError("denied for test")
+    return _orig_open100(path, *a, **k)
+
+try:
+    _builtins100.open = _baseline_deny100
+    try:
+        _probs100 = cli.verify_g1_report(_man100c, _pkg100)
+        _vg100 = (isinstance(_probs100, list) and any(
+            "unreadable" in _p for _p in _probs100))
+    except Exception:
+        _vg100 = False
+finally:
+    _builtins100.open = _orig_open100
+check("v100 verify_g1_report returns an unreadable-baseline "
+      "problem instead of raising", _vg100)
+
+# fresh-paper: CSV committed BEFORE the preliminary commit (r96 CRIT)
+_repo100 = os.path.join(_tmp, "repo100")
+_sp100(cwd=_tmp, args=["git", "init", "-q", "repo100"])
+_sp100(cwd=_repo100, args=["git", "config", "user.email", "t@example.com"])
+_sp100(cwd=_repo100, args=["git", "config", "user.name", "T"])
+
+def _commit100(msg):
+    _sp100(cwd=_repo100, args=["git", "add", "-A"])
+    _sp100(cwd=_repo100, args=["git", "commit", "-q", "-m", msg])
+    return _sp100(cwd=_repo100,
+                  args=["git", "rev-parse", "HEAD"]).stdout.strip()
+
+_d100 = os.path.join(_repo100, "pkgL"); os.makedirs(_d100)
+with open(os.path.join(_d100, "preliminary_registration.csv"), "w") as _f100:
+    _f100.write("paper_id,condition_id\nPAP_LATE,C1\n")
+_c_csv100 = _commit100("csv first")
+with open(os.path.join(_d100, "manifest.json"), "w") as _f100:
+    json.dump({"core_set_hash": "coreOLD100"}, _f100)
+_c_man100 = _commit100("manifest binds the core")
+_entries100 = [{"kind": "diagnostic", "preliminary_commit": _c_man100}]
+_pro100 = cli._prior_exposure_problems(
+    _repo100, _entries100, "curP100", {"PAP_LATE"}, "coreNEW100")
+check("v100 paper from a CSV committed before its preliminary is "
+      "still exposed", len(_pro100) == 1 and "PAP_LATE" in _pro100[0])
+_entries100b = _entries100 + [
+    {"kind": "diagnostic", "preliminary_commit": _c_csv100}]
+_pro100b = cli._prior_exposure_problems(
+    _repo100, _entries100b, "curP100", {"PAP_LATE"}, "coreNEW100")
+check("v100 the same paper exposed by two preliminaries is "
+      "reported once", len(_pro100b) == 1)
+
+# DER long-form lengths beyond two octets (Kiro r96)
+def _tlv100(content):
+    n = len(content)
+    if n < 128:
+        return bytes([0x30, n]) + content
+    lb = n.to_bytes((n.bit_length() + 7) // 8, "big")
+    return bytes([0x30, 0x80 | len(lb)]) + lb + content
+
+_inner100 = _tlv100((70000).to_bytes(3, "big") + b"\x05" * 69997)
+_status100 = _tlv100(b"\x02\x01\x00")
+_resp100 = _tlv100(_status100 + _inner100)
+_resp_p100 = os.path.join(_tmp, "big_resp100.tsr")
+with open(_resp_p100, "wb") as _f100:
+    _f100.write(_resp100)
+_tok100 = cli._extract_tstoken(_resp_p100)
+check("v100 a token larger than 65535 bytes still unwraps",
+      _tok100 is not None and len(_tok100) == len(_inner100))
+
+# cp949 stdout: the CLI error path stays encodable JSON (r96 MAJOR)
+_buf100 = _io100.BytesIO()
+_wrap100 = _io100.TextIOWrapper(_buf100, encoding="cp949")
+_old_stdout100 = sys.stdout
+_old_fix100 = cli.cmd_fixture
+
+def _boom100(args):
+    raise gc.GrainError("bad_calibration",
+                        "bar unit must be nm or \u00b5m")
+
+try:
+    cli.cmd_fixture = _boom100
+    sys.stdout = _wrap100
+    try:
+        _rc100 = cli.main(["fixture", "--out", _tmp])
+        _cp_ok100 = (_rc100 == 1)
+    except Exception:
+        _cp_ok100 = False
+    try:
+        sys.stdout.flush()
+    except Exception:
+        _cp_ok100 = False
+finally:
+    sys.stdout = _old_stdout100
+    cli.cmd_fixture = _old_fix100
+    try:
+        _wrap100.detach()
+    except Exception:
+        pass
+_out100 = _buf100.getvalue().decode("cp949")
+check("v100 CLI error JSON survives a cp949 stdout",
+      _cp_ok100 and "bad_calibration" in _out100
+      and "\\u00b5" in _out100)
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

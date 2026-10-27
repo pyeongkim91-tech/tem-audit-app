@@ -33,11 +33,13 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def _load_json(path):
     if not os.path.isfile(path):
         raise gc.GrainError("missing_input", f"file missing: {path}")
-    with open(path, "r", encoding="utf-8-sig") as f:
-        try:
+    try:
+        with open(path, "r", encoding="utf-8-sig") as f:
             return json.load(f)
-        except ValueError as e:
-            raise gc.GrainError("bad_json", f"unparseable JSON in {path}: {e}")
+    except OSError as e:
+        raise gc.GrainError("bad_json", f"cannot read {path}: {e}")
+    except ValueError as e:
+        raise gc.GrainError("bad_json", f"unparseable JSON in {path}: {e}")
 
 
 def _write_json(obj, path):
@@ -952,7 +954,7 @@ def tsa_fingerprint_problem(manifest, pkg_dir):
     cert_path = os.path.join(pkg_dir, tsa.get("cert_file", ""))
     if not os.path.isfile(cert_path):
         return "pinned TSA certificate file missing from the package"
-    if gc.file_sha256(cert_path) != fp:
+    if _cert_fingerprint(cert_path) != fp:
         return "TSA certificate fingerprint mismatch"
     return None
 
@@ -993,7 +995,7 @@ def _extract_tstoken(resp_path):
         lb = buf[off + 1]
         if lb & 0x80:
             n = lb & 0x7F
-            if n == 0 or n > 2 or off + 2 + n > len(buf):
+            if n == 0 or n > 4 or off + 2 + n > len(buf):
                 return None
             ln = int.from_bytes(buf[off + 2:off + 2 + n], "big")
             hdr = 2 + n
@@ -1331,7 +1333,7 @@ def cmd_fixture(args):
     def _invalid(reason):
         report = {"verdict": "INVALID", "reason": reason}
         _write_json(report, os.path.join(out_dir, "g1_report.json"))
-        print(json.dumps(report, ensure_ascii=False))
+        print(json.dumps(report, ensure_ascii=True))
         return 1
 
     if getattr(args, "write_baseline", False):
@@ -1361,7 +1363,7 @@ def cmd_fixture(args):
                   "reason": "baseline entry written; commit it, then "
                             "re-run without --write-baseline to gate"}
         _write_json(report, os.path.join(out_dir, "g1_report.json"))
-        print(json.dumps(report, ensure_ascii=False))
+        print(json.dumps(report, ensure_ascii=True))
         return 0
     if not os.path.isfile(baseline_path):
         return _invalid("FIXTURE_BASELINE.json is absent; create it deliberately "
@@ -1490,7 +1492,7 @@ def cmd_fixture(args):
     _write_json(report, os.path.join(out_dir, "g1_report.json"))
     print(json.dumps({"verdict": report["verdict"],
                       "passed": sum(1 for e in per_image if e.get("pass")),
-                      "total": len(per_image)}, ensure_ascii=False))
+                      "total": len(per_image)}, ensure_ascii=True))
     return 0 if (all_pass and suites_pass) else 2
 
 
@@ -2159,7 +2161,10 @@ def verify_g1_report(manifest, pkg_dir):
         return ["G1 report file missing"]
     if gc.file_sha256(full) != sha:
         return ["G1 report hash mismatch"]
-    report = _load_json(full)
+    try:
+        report = _load_json(full)
+    except gc.GrainError as e:
+        return [f"G1 report unreadable: {e.message}"]
     if not isinstance(report, dict):
         return ["G1 report is not a JSON object"]
     problems = []
@@ -2199,8 +2204,19 @@ def verify_g1_report(manifest, pkg_dir):
         problems.append("G1 report runtime carries no valid "
                         "platform_tag (spec 2.6)")
         _tag = None
+    _baseline_problem = []
+
+    def _try_baseline():
+        try:
+            return _load_json(BASELINE_PATH)
+        except gc.GrainError as e:
+            if not _baseline_problem:
+                _baseline_problem.append(
+                    f"FIXTURE_BASELINE unreadable: {e.message}")
+            return {}
+
     if os.path.isfile(BASELINE_PATH):
-        _bdoc = _load_json(BASELINE_PATH)
+        _bdoc = _try_baseline()
         _bplats = (_bdoc.get("platforms")
                    if isinstance(_bdoc, dict) else None)
         _bentry = (_bplats.get(_tag)
@@ -2208,7 +2224,8 @@ def verify_g1_report(manifest, pkg_dir):
         if isinstance(_bentry, dict) and isinstance(
                 _bentry.get("suite_sources"), dict):
             _entry_suites = _bentry["suite_sources"]
-    if not _entry_suites:
+    problems.extend(_baseline_problem)
+    if not _entry_suites and not _baseline_problem:
         problems.append("FIXTURE_BASELINE has no frozen suite sources for "
                         "the G1 report's platform (spec 2.6: the gate "
                         "does not exist on that platform)")
@@ -2217,7 +2234,7 @@ def verify_g1_report(manifest, pkg_dir):
     # per-image record authenticates nothing (r76 CRITICAL)
     _expected_names = set()
     if os.path.isfile(BASELINE_PATH):
-        _bt_doc = _load_json(BASELINE_PATH)
+        _bt_doc = _try_baseline()
         _bt_plats = (_bt_doc.get("platforms")
                      if isinstance(_bt_doc, dict) else None)
         _bt_entry = (_bt_plats.get(_tag)
@@ -2500,14 +2517,14 @@ def cmd_diagnose(args):
                         + "; ".join(f"{rid} ({d})"
                                     for rid, (_c, d) in row_input.items()))
     if problems:
-        print(json.dumps({"diagnose": "refused", "problems": problems}, ensure_ascii=False))
+        print(json.dumps({"diagnose": "refused", "problems": problems}, ensure_ascii=True))
         return 1
     if getattr(args, "config", None):
         given = _load_json(args.config)
         if gc.config_hash(given) != gc.config_hash(_diagnostic_config()):
             print(json.dumps({"diagnose": "refused",
                               "problems": ["--config does not match the frozen "
-                                            "diagnostic config"]}, ensure_ascii=False))
+                                            "diagnostic config"]}, ensure_ascii=True))
             return 1
     # the attempt log is a precondition, not a postscript (spec
     # 4.2): it must exist in the preliminary commit's tree, the
@@ -2524,7 +2541,7 @@ def cmd_diagnose(args):
             lp = "attempt log is not appendable (spec 4.2)"
     if lp is not None:
         print(json.dumps({"diagnose": "refused", "problems": [lp]},
-                         ensure_ascii=False))
+                         ensure_ascii=True))
         return 1
     diag, row_labels = run_diagnostics(rows, pkg, _diagnostic_config())
     _diag_out = getattr(args, "out", None) or os.path.join(pkg, "diagnostics.json")
@@ -2536,7 +2553,7 @@ def cmd_diagnose(args):
                    {"kind": "diagnostic",
                     "preliminary_commit": manifest.get("preliminary_commit"),
                     "diagnostics_sha256": gc.file_sha256(_diag_out)})
-    print(json.dumps({"diagnose": "ok", "conditions": diag}, ensure_ascii=False))
+    print(json.dumps({"diagnose": "ok", "conditions": diag}, ensure_ascii=True))
     return 0
 
 
@@ -3139,7 +3156,7 @@ def cmd_batch(args):
         problems.append("batch closure predicate unmet: no "
                         "evaluable primary trend pair (spec 4.1)")
     if problems:
-        print(json.dumps({"batch": "refused", "problems": problems}, ensure_ascii=False))
+        print(json.dumps({"batch": "refused", "problems": problems}, ensure_ascii=True))
         return 1
     out_root = args.out
     os.makedirs(out_root, exist_ok=True)
@@ -3188,7 +3205,7 @@ def cmd_batch(args):
         "findings_sha256": None,
     }
     _write_json(results_manifest, os.path.join(out_root, "results_manifest.json"))
-    print(json.dumps({"batch": "executed", "entries": len(entries)}, ensure_ascii=False))
+    print(json.dumps({"batch": "executed", "entries": len(entries)}, ensure_ascii=True))
     return 0
 
 
@@ -3357,7 +3374,7 @@ def cmd_findings(args):
                    for e in manifest.get("entries") or []):
         print(json.dumps({"findings": "refused",
                           "reason": "results manifest is malformed"},
-                         ensure_ascii=False))
+                         ensure_ascii=True))
         return 1
     key_prefix = f"{args.paper}/{args.condition}/"
     labels = [e["labels_sha256"] for e in manifest.get("entries") or []
@@ -3367,7 +3384,7 @@ def cmd_findings(args):
         print(json.dumps({"findings": "refused",
                           "reason": "condition has no executed primary run "
                                     "in the results manifest"},
-                         ensure_ascii=False))
+                         ensure_ascii=True))
         return 1
     fpath = os.path.join(rdir, "eligibility_findings.json")
     doc = ({"findings": []} if not os.path.isfile(fpath)
@@ -3377,7 +3394,7 @@ def cmd_findings(args):
         print(json.dumps({"findings": "refused",
                           "reason": "eligibility findings document "
                                     "is malformed"},
-                         ensure_ascii=False))
+                         ensure_ascii=True))
         return 1
     if any(not isinstance(f, dict)
            or not isinstance(f.get("paper_id"), str)
@@ -3389,7 +3406,7 @@ def cmd_findings(args):
         print(json.dumps({"findings": "refused",
                           "reason": "eligibility findings entries "
                                     "are malformed"},
-                         ensure_ascii=False))
+                         ensure_ascii=True))
         return 1
     if any(f["paper_id"] == args.paper and f["condition_id"] == args.condition
            and f.get("criterion") == args.criterion
@@ -3397,13 +3414,13 @@ def cmd_findings(args):
         print(json.dumps({"findings": "refused",
                           "reason": "finding already recorded for the "
                                     "condition and criterion"},
-                         ensure_ascii=False))
+                         ensure_ascii=True))
         return 1
     if not (getattr(args, "note", "") or "").strip():
         print(json.dumps({"findings": "refused",
                           "reason": "an eligibility finding requires an "
                                     "observation note (--note)"},
-                         ensure_ascii=False))
+                         ensure_ascii=True))
         return 1
     doc["findings"].append({"paper_id": args.paper,
                             "condition_id": args.condition,
@@ -3414,7 +3431,7 @@ def cmd_findings(args):
     manifest["findings_sha256"] = gc.file_sha256(fpath)
     _write_json(manifest, mpath)
     print(json.dumps({"findings": "recorded", "detail": labels[0]},
-                     ensure_ascii=False))
+                     ensure_ascii=True))
     return 0
 
 # ------------------------------------------------------------------- judging
@@ -4423,18 +4440,21 @@ def _sensitivity_report(rows, summaries, pair_store, deviated_conditions):
 
 def _prior_exposure_problems(repo, entries, current_prelim,
                              current_papers, current_core_hash):
-    """Spec 4.4 fresh-paper rule (r95): confirmatory status after a
-    frozen-core change can only be re-established with NEW papers.
-    For every OTHER preliminary in the attempts log, the package it
-    introduced is located by the preliminary_registration.csv its
-    own commit ADDED (a content commit introduces exactly one
-    package); when that package's manifest carries a DIFFERENT
-    core_set_hash, its papers are exposed and reusing any of them
-    under the new core is a problem. Preliminaries whose package
-    cannot be located this way contribute nothing here --
+    """Spec 4.4 fresh-paper rule (r95/r96): confirmatory status
+    after a frozen-core change can only be re-established with NEW
+    papers. For every OTHER preliminary in the attempts log, EVERY
+    package present in that preliminary's committed TREE is
+    examined (tree content is the registration contract -- a
+    package whose CSV was committed before the preliminary commit
+    itself is still part of its tree, r96): where a package's
+    manifest carries a core_set_hash DIFFERENT from the current
+    core, its papers are exposed, and reusing any of them under
+    the new core is a problem (one per paper). Packages whose
+    manifest or CSV cannot be read contribute nothing here --
     reachability and binding of those preliminaries are the log
     gate's own checks."""
     problems = []
+    reported = set()
     seen = set()
     for e in entries:
         if not isinstance(e, dict):
@@ -4444,49 +4464,44 @@ def _prior_exposure_problems(repo, entries, current_prelim,
             continue
         seen.add(pc)
         r = subprocess.run(
-            ["git", "-C", repo, "diff-tree", "--root",
-             "--no-commit-id", "--name-only", "-r", pc],
+            ["git", "-C", repo, "ls-tree", "-r", "--name-only", pc],
             capture_output=True, text=True)
         if r.returncode != 0:
             continue
-        pkg_dirs = sorted({
-            n[: -len("preliminary_registration.csv")].rstrip("/")
-            for n in r.stdout.splitlines()
-            if n.endswith("preliminary_registration.csv")})
-        if len(pkg_dirs) != 1:
-            continue
-        pkg_dir = pkg_dirs[0]
-        prefix = (pkg_dir + "/") if pkg_dir else ""
-        raw = _git_show_bytes(repo, pc, prefix + "manifest.json")
-        if raw is None:
-            continue
-        try:
-            doc = json.loads(raw)
-        except Exception:
-            continue
-        if not isinstance(doc, dict):
-            continue
-        if doc.get("core_set_hash") in (None, current_core_hash):
-            continue
-        craw = _git_show_bytes(
-            repo, pc, prefix + "preliminary_registration.csv")
-        if craw is None:
-            continue
-        exposed = set()
-        try:
-            rd = csv.DictReader(io.StringIO(craw.decode("utf-8")))
-            for row in rd:
+        names = [n for n in r.stdout.splitlines()
+                 if n.endswith("preliminary_registration.csv")]
+        for csv_path in sorted(names):
+            prefix = csv_path[: -len(
+                "preliminary_registration.csv")]
+            raw = _git_show_bytes(repo, pc, prefix + "manifest.json")
+            if raw is None:
+                continue
+            try:
+                doc = json.loads(raw)
+            except Exception:
+                continue
+            if not isinstance(doc, dict):
+                continue
+            if doc.get("core_set_hash") in (None, current_core_hash):
+                continue
+            craw = _git_show_bytes(repo, pc, csv_path)
+            if craw is None:
+                continue
+            try:
+                rd = csv.DictReader(io.StringIO(craw.decode("utf-8")))
+                rows = list(rd)
+            except Exception:
+                continue
+            for row in rows:
                 pid = (row.get("paper_id") or "").strip()
-                if pid:
-                    exposed.add(pid)
-        except Exception:
-            continue
-        for pid in sorted(exposed & set(current_papers)):
-            problems.append(
-                f"paper {pid} was already exposed under a "
-                f"different frozen core (preliminary {pc[:12]}); "
-                f"spec 4.4 requires fresh papers after a core "
-                f"change")
+                if (pid and pid in current_papers
+                        and pid not in reported):
+                    reported.add(pid)
+                    problems.append(
+                        f"paper {pid} was already exposed under a "
+                        f"different frozen core (preliminary "
+                        f"{pc[:12]}); spec 4.4 requires fresh "
+                        f"papers after a core change")
     return problems
 
 
@@ -5278,7 +5293,7 @@ def cmd_finalize(args):
     if refusals:
         record = {"verdict": None, "status": "DEVELOPMENT", "refusals": refusals}
         _write_json(record, args.out)
-        print(json.dumps(record, ensure_ascii=False))
+        print(json.dumps(record, ensure_ascii=True))
         return 1
 
     diag_doc = _load_json(os.path.join(pkg, "diagnostics.json")) \
@@ -5301,7 +5316,7 @@ def cmd_finalize(args):
               "core_set_hash": core_set_hash(core_file_set())}
     _write_json(record, args.out)
     print(json.dumps({"verdict": batch["verdict"], "status": "confirmatory"},
-                     ensure_ascii=False))
+                     ensure_ascii=True))
     return 0
 
 
@@ -5442,12 +5457,12 @@ def main(argv=None):
                     if os.path.isfile(args.log) and os.path.getsize(args.log) > 0:
                         print(json.dumps({"error": "--from-log needs a "
                                                    "fresh (empty) target log"},
-                                         ensure_ascii=False))
+                                         ensure_ascii=True))
                         return 1
                     if not os.path.isfile(args.from_log):
                         print(json.dumps({"error": "previous lineage log "
                                                    "not found"},
-                                         ensure_ascii=False))
+                                         ensure_ascii=True))
                         return 1
                     with open(args.from_log, "rb") as _src, \
                             open(args.log, "wb") as _dst:
@@ -5465,16 +5480,16 @@ def main(argv=None):
             else:
                 print(json.dumps({"error": "attempts needs --init, or "
                                            "--preliminary and --reason"},
-                                 ensure_ascii=False))
+                                 ensure_ascii=True))
                 return 1
-            print(json.dumps({"attempts": "appended"}, ensure_ascii=False))
+            print(json.dumps({"attempts": "appended"}, ensure_ascii=True))
             return 0
         if args.cmd == "env-manifest":
             _write_json(installed_file_manifest(), args.out)
-            print(json.dumps({"env-manifest": args.out}, ensure_ascii=False))
+            print(json.dumps({"env-manifest": args.out}, ensure_ascii=True))
             return 0
     except gc.GrainError as e:
-        print(json.dumps({"error": e.code, "message": e.message}, ensure_ascii=False))
+        print(json.dumps({"error": e.code, "message": e.message}, ensure_ascii=True))
         return 1
     return 1
 
