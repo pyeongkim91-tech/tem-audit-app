@@ -4002,12 +4002,17 @@ _pal_path122 = os.path.join(_pk122b, "parent.png")
 _pal_img122(_palA122).save(_pal_path122)
 _pan_path122 = os.path.join(_pk122b, "img.png")
 _pal_img122(_palB122).save(_pan_path122)
+_man122p = os.path.join(_pk122b, "manifest.json")
+_man122 = json.load(open(_man122p))
+_man122["parent_files"] = {
+    gc.file_sha256(_pal_path122): "parent.png"}
+with open(_man122p, "w") as f:
+    json.dump(_man122, f)
 with open(os.path.join(_pk122b, "registration.csv"),
           newline="", encoding="utf-8-sig") as f:
     _rows122 = list(_csv.DictReader(f))
 _rows122[0].update({
     "image_sha256": gc.file_sha256(_pan_path122),
-    "parent_figure_file": "parent.png",
     "parent_sha256": gc.file_sha256(_pal_path122),
     "panel_bbox": "[0, 0, 20, 10]"})
 with open(os.path.join(_pk122b, "registration.csv"), "w",
