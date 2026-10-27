@@ -2433,7 +2433,9 @@ def verify_lock(manifest, pkg_dir):
     missing hash declaration, or a hash mismatch is a problem --
     package-tree verification cannot preserve bytes located
     outside that tree (r97)."""
-    ref = manifest.get("lock") or {}
+    ref = manifest.get("lock")
+    if ref is None:
+        ref = {}
     if not isinstance(ref, dict):
         return ["manifest lock is not a JSON object"]
     problems = []
