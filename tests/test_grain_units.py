@@ -3407,7 +3407,7 @@ check("v111 _safe_sha256 hashes a readable file",
 # is a content problem, not an OSError (dangling symlink payload;
 # capability-skipped where symlinks cannot be created)
 _r112 = os.path.join(_tmp, "pkgcmp112")
-_sh.makedirs(os.path.join(_r112, "pkg"), exist_ok=True)
+os.makedirs(os.path.join(_r112, "pkg"), exist_ok=True)
 with open(os.path.join(_r112, "pkg", "a.txt"), "w") as f:
     f.write("committed bytes")
 subprocess.check_call(["git", "init", "-q", _r112])
