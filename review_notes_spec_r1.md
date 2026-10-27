@@ -905,3 +905,4 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - r107 Kiro (스펙 v114): HIGH 3건 전부 채택 — analyze 이미지 해시의 코드화, 등록 바인딩 대조의 _safe_sha256, batch stale 정리 실패의 표면화. v115에 반영.
 - r107 Codex: 사용량 한도로 무효 (재시도 가능 시각 02:45 KST 명시). 판정 없음 — r108에서 v115 트리로 재시도한다.
 - v115 동결 (2026-10-28): 단위 302건 중 301 PASS (양쪽 Mac, 과도기 v75 FAIL만), G1 PASS 양쪽 Mac. v115 검사는 양쪽 Mac에서 실제 분기로 실행됨.
+- r108 Kiro (스펙 v115): CRITICAL 1 + HIGH 3. HIGH 3건 채택 (부모 그림 해시 가드, stale manifest 삭제 표면화, finalize repo 해소의 거부화) — v116. CRITICAL (GUI i18n)은 종전 처분 유지: §3 단계 5의 예정된 구현 채무이며 단계 순서가 루프의 전제다.

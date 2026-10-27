@@ -2098,7 +2098,7 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
             if not parent_rel or not os.path.isfile(parent_path):
                 problems.append(f"{rid}: parent figure file missing from package")
             else:
-                if gc.file_sha256(parent_path) != row["parent_sha256"]:
+                if _safe_sha256(parent_path) != row["parent_sha256"]:
                     problems.append(f"{rid}: parent hash mismatch")
                 elif not (row["panel_bbox"] or "").strip():
                     problems.append(f"{rid}: panel_bbox is mandatory when a parent figure exists")
@@ -3386,7 +3386,12 @@ def cmd_batch(args):
     if os.path.isfile(_stale):
         # an aborted re-run must not leave a previous batch's manifest
         # behind as if it were this run's output (spec 2.9, v58)
-        os.remove(_stale)
+        try:
+            os.remove(_stale)
+        except OSError as _se:
+            raise SystemExit(
+                f"batch aborted: cannot remove stale results "
+                f"manifest: {_se}")
     # a rerun also clears every registered row's output directory:
     # a row that becomes a deviation on this run must leave NO
     # artifacts behind -- the contract is that a deviated row's
@@ -4913,8 +4918,23 @@ def cmd_finalize(args):
     if results.get("config_set") != manifest.get("config_set"):
         refusals.append("results manifest config set differs from the "
                         "registration (spec 2.9)")
-    repo = _repo_root(pkg)
-    results_repo = _repo_root(results_dir)
+    try:
+        repo = _repo_root(pkg)
+    except gc.GrainError as e:
+        # not a bare crash: the verdict record is always written
+        # (r108) -- downstream git calls against the plain
+        # directory fail soft into further refusals
+        refusals.append(
+            f"registration package is not inside a git work tree: "
+            f"{e.message}")
+        repo = pkg
+    try:
+        results_repo = _repo_root(results_dir)
+    except gc.GrainError as e:
+        refusals.append(
+            f"results directory is not inside a git work tree: "
+            f"{e.message}")
+        results_repo = results_dir
     head = subprocess.run(["git", "-C", results_repo, "rev-parse", "HEAD"],
                           capture_output=True, text=True).stdout.strip()
     results_commit = args.results_commit or head

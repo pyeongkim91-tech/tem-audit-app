@@ -3513,6 +3513,43 @@ else:
 os.chmod(_img115, 0o644)
 
 
+
+# ---------------- v116: r108 (Kiro) fixes ----------------
+# an unreadable parent figure is a registration problem (guarded
+# hash read), never a raw OSError. (chmod payload; capability
+# skip where the file stays readable)
+import shutil as _sh116
+_srcp116 = os.path.join(_tmp, "parent116.png")
+_sh116.copyfile(img_path, _srcp116)
+_sha116 = gc.file_sha256(_srcp116)
+_caldoc116 = json.load(open(cal_path))
+_W116, _H116 = _caldoc116["image_width"], _caldoc116["image_height"]
+_pk116 = _reg_pkg(
+    "parent116", {"parent_sha256": _sha116,
+                  "panel_bbox": json.dumps([0, 0, _W116, _H116])},
+    manifest_over={"parent_files": {_sha116: "parent116.png"}})
+_sh116.copyfile(img_path, os.path.join(_pk116, "parent116.png"))
+_r116, _m116, _p116, _ri116 = cli.load_registration(
+    _pk116, phase="closing")
+check("v116 readable parent figure passes the parent check",
+      not any("parent" in p for p in _p116))
+os.chmod(os.path.join(_pk116, "parent116.png"), 0)
+try:
+    with open(os.path.join(_pk116, "parent116.png"), "rb"):
+        pass
+    _readable116 = True
+except OSError:
+    _readable116 = False
+if _readable116:
+    check("v116 unreadable parent (capability skip)", True)
+else:
+    _r116b, _m116b, _p116b, _ri116b = cli.load_registration(
+        _pk116, phase="closing")
+    check("v116 unreadable parent figure is a problem",
+          any("parent hash mismatch" in p for p in _p116b))
+os.chmod(os.path.join(_pk116, "parent116.png"), 0o644)
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)
