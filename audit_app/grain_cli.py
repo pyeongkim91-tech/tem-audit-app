@@ -3036,7 +3036,7 @@ def _package_files_match_commit(pkg_dir, repo, commit, exclude_paths=()):
                                capture_output=True)
             if r.returncode != 0:
                 problems.append(f"{rel_repo}: not present in commit {commit[:8]}")
-            elif hashlib.sha256(r.stdout).hexdigest() != gc.file_sha256(full):
+            elif hashlib.sha256(r.stdout).hexdigest() != _safe_sha256(full):
                 problems.append(f"{rel_repo}: content differs from commit {commit[:8]}")
     # the reverse direction: a file committed in the tree but deleted
     # from the submitted directory is equally a mismatch -- a
@@ -3403,6 +3403,17 @@ def cmd_batch(args):
             deviations.append({"row_id": row_id_of(row),
                                "code": _deviation_code(e),
                                "detail": f"{e.code}: {e.message}"})
+        except Exception as ex:
+            # a hard error (spec 4.4): the batch aborts as a whole
+            # and writes no results manifest; the failed row's
+            # partial output is removed and the failure is reported
+            # as a message, not a traceback (r105)
+            shutil.rmtree(os.path.join(
+                out_root, _safe_dir(row_id_of(row))),
+                ignore_errors=True)
+            raise SystemExit(
+                f"batch aborted: unexpected {type(ex).__name__} "
+                f"in row {row_id_of(row)}: {ex}")
     results_manifest = {
         "registration_commit": reg_commit,
         "core_set": core_file_set(), "core_set_hash": core_set_hash(core_file_set()),
@@ -5317,6 +5328,14 @@ def cmd_finalize(args):
                     # an execution failure at finalize is a refusal with
                     # a DEVELOPMENT record (spec 2.9), not a bare crash
                     refusals.append(f"{rid}/{kind}: re-execution raised {ge.code}")
+                    continue
+                except Exception as ex:
+                    # unexpected runtime/IO failures take the same
+                    # refusal path (r105) -- the verdict record is
+                    # always written
+                    refusals.append(
+                        f"{rid}/{kind}: re-execution raised "
+                        f"{type(ex).__name__}")
                     continue
                 if s2["labels_sha256"] != e["labels_sha256"]:
                     refusals.append(f"{rid}/{kind}: re-executed labels differ")

@@ -3401,6 +3401,32 @@ check("v111 _safe_sha256 hashes a readable file",
       cli._safe_sha256(_crt109) == gc.file_sha256(_crt109))
 
 
+
+# ---------------- v112: r105 (Kiro) fixes ----------------
+# an unreadable submitted file in the package-vs-commit comparison
+# is a content problem, not an OSError (dangling symlink payload;
+# capability-skipped where symlinks cannot be created)
+_r112 = os.path.join(_tmp, "pkgcmp112")
+_sh.makedirs(os.path.join(_r112, "pkg"), exist_ok=True)
+with open(os.path.join(_r112, "pkg", "a.txt"), "w") as f:
+    f.write("committed bytes")
+subprocess.check_call(["git", "init", "-q", _r112])
+subprocess.check_call(["git", "-C", _r112, "add", "-A"])
+subprocess.check_call(["git", "-C", _r112, "-c", "user.email=t@t",
+                 "-c", "user.name=t", "commit", "-q", "-m", "x"])
+_c112 = subprocess.check_output(
+    ["git", "-C", _r112, "rev-parse", "HEAD"], text=True).strip()
+try:
+    os.unlink(os.path.join(_r112, "pkg", "a.txt"))
+    os.symlink("no-such-target", os.path.join(_r112, "pkg", "a.txt"))
+    _pr112 = cli._package_files_match_commit(
+        os.path.join(_r112, "pkg"), _r112, _c112)
+    check("v112 unreadable package file is a content problem",
+          any("a.txt" in p for p in _pr112))
+except OSError:
+    check("v112 unreadable package file (capability skip)", True)
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

@@ -437,6 +437,13 @@ class GrainView(QWidget):
                 "groove_mask_sha256와 다릅니다. 이 실행은 신뢰할 수 "
                 "없어 불러오지 않습니다.")
             return
+        if labels_arr.ndim != 2 or groove_arr.shape != labels_arr.shape:
+            QMessageBox.critical(
+                self, "마스크 형태 불일치",
+                "labels.tif와 groove_mask.tif의 배열 형태가 서로 달라 "
+                "재인증할 수 없습니다. 이 실행은 신뢰할 수 없어 "
+                "불러오지 않습니다.")
+            return
         groove_counts = gc.groove_excluded_counts(
             labels_arr, groove_arr.astype(bool))
         rows = []
