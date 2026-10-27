@@ -181,6 +181,17 @@ conds, _ = judge(r13, {row_id_of(r13[0]): ecd_summary(520.0)})
 c = conds["P1/C1"]
 check("stage D sd_outside", c["status"] == "INCONCLUSIVE" and "sd_outside" in c["codes"], str(c))
 
+# 13b - simultaneous reasons are ALL recorded (r94): sd_outside
+# and a sensitivity flip together keep both codes
+r13b = [row(sd="5")]
+rid13b = row_id_of(r13b[0])
+conds, _ = judge(r13b, {rid13b: ecd_summary(520.0)},
+                 variants={(rid13b, "sensitivity_0.7"): ecd_summary(700.0)})
+c = conds["P1/C1"]
+check("sd_outside and sensitivity_flip accumulate",
+      c["status"] == "INCONCLUSIVE" and "sd_outside" in c["codes"]
+      and "sensitivity_flip" in c["codes"], str(c))
+
 # 14 — stage E: d_expected sensitivity point-category flip
 r14 = [row()]
 rid14 = row_id_of(r14[0])

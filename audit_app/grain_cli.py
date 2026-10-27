@@ -975,6 +975,50 @@ def _cert_fingerprint(path):
     return hashlib.sha256(raw).hexdigest()
 
 
+def _extract_tstoken(resp_path):
+    """The raw bytes of the ContentInfo token inside a TimeStampResp
+    file (SEQUENCE { PKIStatusInfo, ContentInfo }): a minimal DER
+    walk returns the second element's complete TLV. None when the
+    file is not shaped like a response. openssl ts -verify consumes
+    the response; openssl cms consumes only the token, so the
+    signer extraction must unwrap first (r94)."""
+    try:
+        data = open(resp_path, "rb").read()
+    except OSError:
+        return None
+
+    def _tlv(buf, off):
+        if off + 2 > len(buf) or buf[off] != 0x30:
+            return None
+        lb = buf[off + 1]
+        if lb & 0x80:
+            n = lb & 0x7F
+            if n == 0 or n > 2 or off + 2 + n > len(buf):
+                return None
+            ln = int.from_bytes(buf[off + 2:off + 2 + n], "big")
+            hdr = 2 + n
+        else:
+            ln, hdr = lb, 2
+        if off + hdr + ln > len(buf):
+            return None
+        return hdr, ln
+
+    outer = _tlv(data, 0)
+    if outer is None:
+        return None
+    hdr, _ln = outer
+    first = _tlv(data, hdr)
+    if first is None:
+        return None
+    fh, fl = first
+    tok_off = hdr + fh + fl
+    tok = _tlv(data, tok_off)
+    if tok is None:
+        return None
+    th, tl = tok
+    return data[tok_off:tok_off + th + tl]
+
+
 def _token_signer_fingerprint(token_path, tsa_cert_path):
     """The fingerprint of the token's actual signing certificate,
     but only when it is the pinned TSA certificate: openssl cms
@@ -985,12 +1029,19 @@ def _token_signer_fingerprint(token_path, tsa_cert_path):
     if pinned is None:
         return None
     import tempfile as _tf
+    token_bytes = _extract_tstoken(token_path)
+    if token_bytes is None:
+        return None
     try:
         with _tf.TemporaryDirectory() as td:
+            tok_file = os.path.join(td, "token.der")
+            with open(tok_file, "wb") as f:
+                f.write(token_bytes)
             signer = os.path.join(td, "signer.pem")
             r = subprocess.run(
                 ["openssl", "cms", "-verify", "-inform", "DER",
-                 "-in", token_path, "-CAfile", tsa_cert_path,
+                 "-in", tok_file, "-CAfile", tsa_cert_path,
+                 "-purpose", "any",
                  "-out", os.devnull, "-signer", signer],
                 capture_output=True, text=True)
             if r.returncode != 0 or not os.path.isfile(signer):
@@ -2645,6 +2696,9 @@ def _run_analyze_with_scale(image_path, cal_path, roi_path, cfg, nm_per_px, out_
                   "width": W, "height": H},
         "roi": {"file_sha256": roi_h, "rect": list(rect),
                 "given_path": roi_path},
+        "warnings": (["short_scale_bar"]
+                     if method == "bar" and bar_px is not None
+                     and bar_px < 50.0 else []),
         "calibration": {"nm_per_px": nm_per_px, "u": u, "method": method,
                         "bar_px": bar_px, "file_sha256": gc.file_sha256(cal_path),
                         "effective_hash": eff_cal_h},
@@ -4107,19 +4161,26 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
                         c["codes"].append("calibration_sensitive")
                     continue
         sd = _f(c["meta"]["reported_sd"])
-        if cand != "FAIL" and sd is not None and abs(c["m"] - c["v"]) > sd:
-            c["status"] = "INCONCLUSIVE"; c["codes"].append("sd_outside")
-            continue
+        sd_fire = cand != "FAIL" and sd is not None \
+            and abs(c["m"] - c["v"]) > sd
         flip_kinds = flip_map[key]
-        if flip_kinds and cand != "FAIL":
-            # cap codes split by variant family (spec 4.4): d_expected
-            # sensitivity flips vs calibration perturbation flips
-            if flip_kinds & {"sensitivity_0.7", "sensitivity_1.4"}:
-                c["codes"].append("sensitivity_flip")
-            if flip_kinds & {"perturb_plus", "perturb_minus", "perturb_oppose"}:
-                c["codes"].append("calibration_sensitive")
-            elif "perturb_oppose_inexact" in flip_kinds:
-                c["codes"].append("calibration_unresolved")
+        if sd_fire or (flip_kinds and cand != "FAIL"):
+            # every triggered reason is recorded (spec 4.3: 걸린
+            # 사유 코드를 전부 기록한다) -- the sd cap no longer
+            # discards simultaneously computed flip reasons (r94)
+            if sd_fire:
+                c["codes"].append("sd_outside")
+            if flip_kinds and cand != "FAIL":
+                # cap codes split by variant family (spec 4.4):
+                # d_expected sensitivity flips vs calibration
+                # perturbation flips
+                if flip_kinds & {"sensitivity_0.7", "sensitivity_1.4"}:
+                    c["codes"].append("sensitivity_flip")
+                if flip_kinds & {"perturb_plus", "perturb_minus",
+                                 "perturb_oppose"}:
+                    c["codes"].append("calibration_sensitive")
+                elif "perturb_oppose_inexact" in flip_kinds:
+                    c["codes"].append("calibration_unresolved")
             c["status"] = "INCONCLUSIVE"
             continue
         c["status"] = cand

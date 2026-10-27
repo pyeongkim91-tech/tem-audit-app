@@ -2485,26 +2485,50 @@ check("v96 cmd_findings refuses an entry missing its note",
 
 # v97 (r93b): calibration methods are exclusive (spec 2.2)
 _img_sha97 = "ab" * 32
-_cal97 = {"image_sha256": _img_sha97, "image_width": 100,
+_cal97 = {"image_sha256": _img_sha97, "image_width": 200,
           "image_height": 100, "nm_per_px": 2.5,
           "bar": {"px": 100.0, "value": 250, "unit": "nm",
                   "endpoints": [[0, 0], [100, 0]]}}
 try:
-    gc.compute_calibration(_cal97, _img_sha97, 100, 100)
+    gc.compute_calibration(_cal97, _img_sha97, 200, 100)
     _both97 = False
-except gc.GrainError:
-    _both97 = True
-check("v97 sidecar carrying both methods is rejected", _both97)
+except gc.GrainError as _e97:
+    _both97 = "both" in str(_e97)
+check("v97 sidecar carrying both methods is rejected "
+      "for that reason", _both97)
 try:
     gc.compute_dataset_calibration(
         {"scope": "dataset", "nm_per_px": 2.5,
          "declared_uncertainty_rel": 0.02,
          "bar": {"px": 100.0, "value": 250, "unit": "nm"}})
     _both97d = False
-except gc.GrainError:
-    _both97d = True
-check("v97 dataset calibration carrying both methods is rejected",
-      _both97d)
+except gc.GrainError as _e97d:
+    _both97d = "both" in str(_e97d)
+check("v97 dataset calibration carrying both methods is rejected "
+      "for that reason", _both97d)
+
+# v98 (r94): the TimeStampResp unwrap is a pure DER walk -- a
+# synthetic response wraps a marker payload as its second element
+def _tlv98(payload):
+    if len(payload) < 128:
+        return bytes([0x30, len(payload)]) + payload
+    return (bytes([0x30, 0x81, len(payload)])
+            + payload)
+
+
+_tok98 = _tlv98(b"TOKEN-CONTENT")
+_resp98 = _tlv98(_tlv98(b"status") + _tok98)
+_p98 = os.path.join(tmp, "resp98.tsr")
+with open(_p98, "wb") as f:
+    f.write(_resp98)
+check("v98 TimeStampResp unwrap returns the token element",
+      cli._extract_tstoken(_p98) == _tok98)
+with open(_p98, "wb") as f:
+    f.write(b"not a response")
+check("v98 unwrap of garbage returns None",
+      cli._extract_tstoken(_p98) is None)
+check("v98 signer fingerprint of garbage is None",
+      cli._token_signer_fingerprint(_p98, _p98) is None)
 
 print()
 if FAILED:

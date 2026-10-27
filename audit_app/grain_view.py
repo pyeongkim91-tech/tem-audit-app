@@ -139,11 +139,19 @@ def expected_run_id(summary: dict) -> str:
     return gc.sha256_hex("".join(parts).encode("ascii"))
 
 
+class LedgerUnreadable(Exception):
+    """The audit ledger cannot be decoded or parsed at all; the
+    caller treats it as a discarded ledger (fail-closed, r94)."""
+
+
 def load_actions(path: str) -> list[dict]:
     if not os.path.isfile(path):
         return []
-    with open(path, newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+    try:
+        with open(path, newline="", encoding="utf-8") as f:
+            return list(csv.DictReader(f))
+    except (UnicodeDecodeError, csv.Error, OSError) as e:
+        raise LedgerUnreadable(str(e)) from e
 
 
 def _action_label(a: dict):
@@ -714,16 +722,30 @@ class GrainView(QWidget):
         self.grain_rows = rows
         self.run_dir = run_dir
         _ledger_path = os.path.join(run_dir, ACTIONS_FILENAME)
-        actions = load_actions(_ledger_path)
+        _unreadable = False
+        try:
+            actions = load_actions(_ledger_path)
+        except LedgerUnreadable:
+            QMessageBox.critical(
+                self, "감사 원장 형식 오류",
+                "원장을 읽을 수 없습니다 (복호·해석 실패). 원장을 "
+                "적용하지 않습니다 (fail-closed).")
+            _unreadable = True
+            actions = []
         self._discarded_ledger_sha = None
-        if os.path.isfile(_ledger_path):
+        if _unreadable and os.path.isfile(_ledger_path):
+            self._discarded_ledger_sha = gc.file_sha256(_ledger_path)
+        if not _unreadable and os.path.isfile(_ledger_path):
             # a ledger whose header lacks the mandatory columns is
             # malformed even with zero data rows (a header-only file
             # parses to [] and would otherwise be overwritten
             # silently at save)
-            with open(_ledger_path, newline="",
-                      encoding="utf-8") as _lf:
-                _fields = csv.DictReader(_lf).fieldnames or []
+            try:
+                with open(_ledger_path, newline="",
+                          encoding="utf-8") as _lf:
+                    _fields = csv.DictReader(_lf).fieldnames or []
+            except (UnicodeDecodeError, csv.Error, OSError):
+                _fields = []
             if not set(ACTION_COLUMNS) <= set(_fields):
                 QMessageBox.critical(
                     self, "감사 원장 형식 오류",
