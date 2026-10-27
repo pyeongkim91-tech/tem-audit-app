@@ -2168,6 +2168,25 @@ def verify_g1_report(manifest, pkg_dir):
     if not isinstance(report, dict):
         return ["G1 report is not a JSON object"]
     problems = []
+    _baseline_problem = []
+
+    def _try_baseline():
+        try:
+            return _load_json(BASELINE_PATH)
+        except gc.GrainError as e:
+            if not _baseline_problem:
+                _baseline_problem.append(
+                    f"FIXTURE_BASELINE unreadable: {e.message}")
+            return {}
+
+    def _baseline_sha():
+        try:
+            return gc.file_sha256(BASELINE_PATH)
+        except OSError as e:
+            if not _baseline_problem:
+                _baseline_problem.append(
+                    f"FIXTURE_BASELINE unreadable: {e}")
+            return None
     if report.get("verdict") != "PASS":
         problems.append("G1 report verdict is not PASS")
     if report.get("core_set_hash") != core_set_hash(core_file_set()):
@@ -2176,8 +2195,9 @@ def verify_g1_report(manifest, pkg_dir):
         problems.append("registration core set differs from the running core set")
     if report.get("config_hash") != gc.config_hash(gc.default_config()):
         problems.append("G1 report config is not the standard config")
-    if not os.path.isfile(BASELINE_PATH) or \
-            report.get("fixture_baseline_hash") != gc.file_sha256(BASELINE_PATH):
+    _bsha = _baseline_sha() if os.path.isfile(BASELINE_PATH) else None
+    if _bsha is None or \
+            report.get("fixture_baseline_hash") != _bsha:
         problems.append("G1 report baseline hash differs from current FIXTURE_BASELINE")
     if report.get("libraries") != library_versions():
         problems.append("G1 report library versions differ from the running environment")
@@ -2204,17 +2224,6 @@ def verify_g1_report(manifest, pkg_dir):
         problems.append("G1 report runtime carries no valid "
                         "platform_tag (spec 2.6)")
         _tag = None
-    _baseline_problem = []
-
-    def _try_baseline():
-        try:
-            return _load_json(BASELINE_PATH)
-        except gc.GrainError as e:
-            if not _baseline_problem:
-                _baseline_problem.append(
-                    f"FIXTURE_BASELINE unreadable: {e.message}")
-            return {}
-
     if os.path.isfile(BASELINE_PATH):
         _bdoc = _try_baseline()
         _bplats = (_bdoc.get("platforms")
