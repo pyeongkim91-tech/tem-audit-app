@@ -292,6 +292,15 @@ class GrainView(QWidget):
                                 "이미지·캘리브레이션·ROI·결과 디렉터리를 "
                                 "모두 지정해야 합니다.")
             return
+        # a new analysis invalidates the previously loaded review:
+        # its artifacts are about to be cleared, so its audit state
+        # must not survive to be saved against them (r113)
+        self.summary = None
+        self.grain_rows = []
+        self.run_dir = None
+        self._loaded_actions = []
+        self._displayed_labels = set()
+        self.table.setRowCount(0)
         try:
             cli._clear_run_artifacts(out)
             cal_doc = cli._load_json(cal)

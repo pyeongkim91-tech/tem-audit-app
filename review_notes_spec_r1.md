@@ -919,3 +919,5 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - r112 Kiro (스펙 v119): sys.exit(0) 제출 — 기각 (4번째, 코드 근거: exit는 FAILED 조건부 sys.exit(1) 두 번뿐이고 성공 경로는 끝까지 도달한다). 중간 게이트의 ALL PASSED 인쇄만 제거.
 - r112 Codex (스펙 v119): NOT-READY, MAJOR 4 + MINOR 2 전부 채택 — analyze 무효화 진입점·발행 순서, attempts None 수락, finalize 사전 해시 2곳, 두 번째 캘리브레이션의 행 이탈화, 디지타이즈 도출 경로, 방향 경계 허용오차. v120에 반영.
 - 스펙 v120 동결: 단위 323건 (양쪽 Mac 동일: 322 PASS + 병합 전 과도기 v75 FAIL), G1 양쪽 PASS. v120 검사 중 테스트 결함 1건 (픽스처 분석의 종료 코드 기대값: partial 상태는 0이 아니라 2) 을 실행으로 잡아 정정.
+- r113 Kiro: 월간 사용량 한도 도달로 무효 (판정 아님). Kiro 채널은 11월 초기화까지 사용 불가.
+- r113 Codex (스펙 v120): NOT-READY, MAJOR 4 + MINOR 1 전부 채택 — JSON 원자적 발행, GUI 검토 상태 무효화, diagnose 시작 항목 선행 기록, manifest 멤버 컨테이너 검증, 거동 검사 보강. v120 신규 7건은 전부 [OK] 확인, sys.exit 건도 Codex가 닫음. v121에 반영.

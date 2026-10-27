@@ -63,9 +63,22 @@ def _safe_sha256(path):
 
 
 def _write_json(obj, path):
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(obj, f, ensure_ascii=False, indent=1, sort_keys=True)
-        f.write("\n")
+    # atomic publication (r113): write a temporary sibling, close it
+    # successfully, then replace -- a failure during the write leaves
+    # no partial file at the destination, so a JSON artifact's
+    # presence certifies a complete write
+    tmp = f"{path}.tmp-{os.getpid()}"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(obj, f, ensure_ascii=False, indent=1, sort_keys=True)
+            f.write("\n")
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def _sym_diff(a, b):
@@ -833,6 +846,8 @@ def expansion_protocol_problem(manifest, pkg_dir, repo=None, prelim_commit=None)
     manifest (there is no fallback). Returns a problem string or None
     (also None when no expansion was declared)."""
     proto = manifest.get("expansion_protocol")
+    if proto is not None and not isinstance(proto, dict):
+        return "expansion protocol declaration is malformed"
     if not proto:
         # absence of a declaration is not an exemption (spec 4.1): a
         # register containing expansion-sourced candidates requires
@@ -997,6 +1012,8 @@ def tsa_fingerprint_problem(manifest, pkg_dir):
     package must hash to it, so the verification chain is anchored to a
     value fixed at registration time, not to whatever file arrives."""
     tsa = manifest.get("tsa") or {}
+    if not isinstance(tsa, dict):
+        return "manifest tsa entry is malformed"
     fp = tsa.get("fingerprint")
     if not fp:
         return "manifest tsa entry has no pinned certificate fingerprint"
@@ -2750,7 +2767,10 @@ def cmd_diagnose(args):
     rows, manifest, problems, row_input = load_registration(pkg, phase="preliminary", bar_only=True)
     problems += verify_g1_report(manifest, pkg)
     problems += verify_lock(manifest, pkg)
-    if manifest.get("config_set", {}).get("diagnostic") != config_set_hashes()["diagnostic"]:
+    _cs_diag = manifest.get("config_set") or {}
+    if not isinstance(_cs_diag, dict):
+        _cs_diag = {}
+    if _cs_diag.get("diagnostic") != config_set_hashes()["diagnostic"]:
         problems.append("diagnostic config hash mismatch")
     repo = _repo_root(pkg)
     prelim_commit = manifest.get("preliminary_commit")
@@ -2809,6 +2829,16 @@ def cmd_diagnose(args):
     if lp is not None:
         print(json.dumps({"diagnose": "refused", "problems": [lp]},
                          ensure_ascii=True))
+        return 1
+    try:
+        append_attempt(log_path,
+                       {"kind": "diagnostic_start",
+                        "preliminary_commit":
+                            manifest.get("preliminary_commit")})
+    except OSError:
+        print(json.dumps({"diagnose": "refused",
+                          "problems": ["attempt log append failed "
+                                       "(spec 4.2)"]}, ensure_ascii=True))
         return 1
     diag, row_labels = run_diagnostics(rows, pkg, _diagnostic_config())
     _diag_out = getattr(args, "out", None) or os.path.join(pkg, "diagnostics.json")
@@ -3392,6 +3422,8 @@ def cmd_batch(args):
     if fp_problem:
         problems.append(fp_problem)
     tsa = manifest.get("tsa") or {}
+    if not isinstance(tsa, dict):
+        tsa = {}
     idx_path = os.path.join(pkg, "registration_index.json")
     cert_path = os.path.join(pkg, tsa.get("cert_file", ""))
     tok_path = getattr(args, "registration_token", None) or os.path.join(pkg, "registration_token.tsr")
@@ -5055,6 +5087,8 @@ def cmd_finalize(args):
     if fp_problem:
         refusals.append(fp_problem)
     tsa = manifest.get("tsa") or {}
+    if not isinstance(tsa, dict):
+        tsa = {}
     cert_path = os.path.join(pkg, tsa.get("cert_file", ""))
     idx_path = os.path.join(pkg, "registration_index.json")
     digest, _payload = registration_index_digest(pkg, rows, manifest, closing=True)

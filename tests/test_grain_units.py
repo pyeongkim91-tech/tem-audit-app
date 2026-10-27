@@ -3868,6 +3868,106 @@ check("v120 blocked grains.csv leaves no summary",
       and not os.path.exists(os.path.join(_out120d, "summary.json")))
 
 
+
+# ---------------- v121: r113 fixes ----------------
+# (1) JSON publication is atomic: a failed dump leaves nothing
+_aw121 = os.path.join(_tmp, "atomic121.json")
+try:
+    cli._write_json({"x": object()}, _aw121)
+    _e121 = None
+except Exception as ex:
+    _e121 = type(ex).__name__
+check("v121 failed JSON write leaves no partial file",
+      _e121 is not None and not os.path.exists(_aw121)
+      and not os.path.exists(_aw121 + ".tmp-" + str(os.getpid())))
+with open(_aw121, "w") as f:
+    f.write("ORIGINAL")
+try:
+    cli._write_json({"x": object()}, _aw121)
+except Exception:
+    pass
+check("v121 failed JSON write preserves the prior file",
+      open(_aw121).read() == "ORIGINAL")
+
+# (2) an unreadable preliminary registration is a problem, not
+# an exception (closing phase, epkg from the v69 block)
+_pre121 = os.path.join(epkg, "preliminary_registration.csv")
+os.chmod(_pre121, 0)
+try:
+    _r121, _m121, _p121, _ri121 = cli.load_registration(
+        epkg, phase="closing")
+    _e121b = None
+except Exception as ex:
+    _e121b = type(ex).__name__
+    _p121 = []
+finally:
+    os.chmod(_pre121, 0o644)
+_is_root121 = hasattr(os, "geteuid") and os.geteuid() == 0
+if _is_root121:
+    print("SKIP v121 unreadable preliminary (root ignores chmod)")
+else:
+    check("v121 unreadable preliminary is a closing problem",
+          _e121b is None and any(
+              "closing registration differs" in p for p in _p121))
+
+# (3) an unreadable expansion protocol file is a hash mismatch
+_proto121 = os.path.join(_tmp, "proto121.md")
+with open(_proto121, "w") as f:
+    f.write("protocol")
+os.chmod(_proto121, 0)
+try:
+    _ep121 = cli.expansion_protocol_problem(
+        {"expansion_protocol": {"file": "proto121.md",
+                                "sha256": "x", "commit": "C"}},
+        _tmp)
+    _e121c = None
+except Exception as ex:
+    _e121c = type(ex).__name__
+    _ep121 = None
+finally:
+    os.chmod(_proto121, 0o644)
+if _is_root121:
+    print("SKIP v121 unreadable protocol (root ignores chmod)")
+else:
+    check("v121 unreadable protocol file is a hash mismatch",
+          _e121c is None
+          and _ep121 == "expansion protocol file hash mismatch")
+
+# (4) malformed manifest members are refusals, not exceptions
+check("v121 malformed tsa member is a problem",
+      cli.tsa_fingerprint_problem({"tsa": ["bad"]}, _tmp)
+      == "manifest tsa entry is malformed")
+check("v121 malformed expansion member is a problem",
+      cli.expansion_protocol_problem(
+          {"expansion_protocol": ["bad"]}, _tmp)
+      == "expansion protocol declaration is malformed")
+
+# (5) a digitized row records the digitization derivation path
+_pk121 = _reg_pkg("digi121", {})
+with open(os.path.join(_pk121, "registration.csv"),
+          newline="", encoding="utf-8-sig") as f:
+    _rows121 = list(_csv.DictReader(f))
+_row121 = dict(_rows121[0])
+_row121.update({"condition_id": "CI2", "panel_id": "b",
+                "role": "secondary", "reported_source": "digitized",
+                "reported_verbatim": "",
+                "digitization_uncertainty_nm": "5",
+                "reported_precision": "10",
+                "reported_value": "300"})
+with open(os.path.join(_pk121, "registration.csv"), "w",
+          newline="", encoding="utf-8") as f:
+    _w121 = _csv.DictWriter(f, fieldnames=cli.REG_COLUMNS)
+    _w121.writeheader()
+    _w121.writerow(_rows121[0])
+    _w121.writerow(_row121)
+_r121d, _m121d, _p121d, _ri121d = cli.load_registration(_pk121)
+_d121, _pl121 = cli.registration_index_digest(
+    _pk121, _r121d, _m121d)
+check("v121 digitized row records digitization_uncertainty path",
+      _pl121["precision_paths"].get("PI/CI2/b")
+      == "digitization_uncertainty")
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)
