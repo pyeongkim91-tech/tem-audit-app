@@ -3143,6 +3143,52 @@ check("v103 load_run resets the selection highlight",
       _gv_src103.count("_highlight_label = None") >= 2)
 
 
+
+# ---------------- v104: r100 (Kiro) fixes ----------------
+_tmp = tempfile.mkdtemp(prefix="grain_v104_")
+# a malformed declared reports entry makes the env identity
+# unresolved (None), never a silently empty lock set
+_locks104 = cli._manifest_env_locks(
+    {"g1_report": {"reports": {"macosx-26.0-arm64": "not-an-object"}}},
+    lambda rel: b"{}")
+check("v104 a malformed reports entry is unresolved, not absent",
+      _locks104 is None)
+_locks104b = cli._manifest_env_locks(
+    {"g1_report": {"reports": {"macosx-26.0-arm64":
+                                {"sha256": "x"}}}},
+    lambda rel: b"{}")
+check("v104 a reports entry without a string path is unresolved",
+      _locks104b is None)
+_locks104c = cli._manifest_env_locks({"core_set_hash": "x"},
+                                     lambda rel: b"{}")
+check("v104 no declared reference still compares on core alone",
+      _locks104c == set())
+
+# a diagnostic entry that does not name its preliminary is a
+# hygiene problem, not an invisible attempt
+_log104 = os.path.join(_tmp, "attempts_noname.jsonl")
+with open(_log104, "w") as _f104:
+    _f104.write(json.dumps({"kind": "lineage", "previous_batch": "",
+                            "previous_results_commit": ""}) + "\n")
+    _f104.write(json.dumps({"kind": "diagnostic",
+                            "diagnostics_sha256": "x"}) + "\n")
+_man104 = {"attempts_log_sha256": gc.file_sha256(_log104),
+           "preliminary_commit": "curP104"}
+try:
+    _p104 = cli.attempts_log_problem(_log104, _man104, _tmp, _tmp)
+    _att104 = isinstance(_p104, str) and "does not name" in _p104
+except Exception:
+    _att104 = False
+check("v104 an unnamed diagnostic entry is a problem, not invisible",
+      _att104)
+
+# grain_view grains.csv read is fail-closed for OS and csv errors
+_gv_src104 = open(os.path.join(os.path.dirname(cli.__file__),
+                               "grain_view.py"), encoding="utf-8").read()
+check("v104 grains.csv read refuses on OSError and csv.Error",
+      "csv.Error" in _gv_src104)
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

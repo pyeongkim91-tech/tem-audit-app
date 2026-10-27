@@ -455,7 +455,8 @@ class GrainView(QWidget):
                         "used": _strict_bool(r["used"]),
                         "flags": parse_flags(r["risk_flags"]),
                     })
-        except (KeyError, TypeError, ValueError):
+        except (KeyError, TypeError, ValueError, OSError,
+                csv.Error):
             QMessageBox.critical(
                 self, "grains.csv 손상",
                 "grains.csv의 행을 해석할 수 없습니다 (불리언 "

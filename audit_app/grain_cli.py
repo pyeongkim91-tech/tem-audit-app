@@ -531,6 +531,12 @@ def attempts_log_problem(log_path, manifest, pkg, repo):
             if _v is not None and not isinstance(_v, str):
                 return (f"attempts log entry has a non-string "
                         f"{_k} (spec 4.2 record hygiene)")
+        if _e.get("kind") in ("diagnostic", "abandon"):
+            _pc = _e.get("preliminary_commit")
+            if not (isinstance(_pc, str) and _pc):
+                return (f"attempts log {_e.get('kind')} entry does "
+                        f"not name its preliminary_commit (spec "
+                        f"4.2 record hygiene)")
     # the log opens with its lineage head (spec 4.2, v82): a genesis
     # entry (both predecessor fields empty) or a continuation entry
     # (both set). A log that starts with anything else -- in
@@ -4613,11 +4619,21 @@ def _manifest_env_locks(doc, load_bytes):
     refs = []
     if isinstance(ref.get("path"), str):
         refs.append(ref["path"])
+    elif "path" in ref:
+        return None
     reps = ref.get("reports")
     if isinstance(reps, dict):
         for v in reps.values():
             if isinstance(v, dict) and isinstance(v.get("path"), str):
                 refs.append(v["path"])
+            else:
+                # a declared reports entry that is not an object
+                # with a string path is a malformed declaration:
+                # the environment identity is unresolved, not
+                # absent (r100)
+                return None
+    elif "reports" in ref:
+        return None
     for rel in refs:
         raw = load_bytes(rel)
         if raw is None:
