@@ -14,6 +14,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -795,7 +796,11 @@ def attestation_problem(token_path, att_path, cert_path, expected):
     for k, v in expected.items():
         if att.get(k) != v:
             return f"attestation field {k} does not match the verified value", None
-    ok, info = verify_rfc3161_token_for_file(token_path, att_path, cert_path)
+    try:
+        ok, info = verify_rfc3161_token_for_file(
+            token_path, att_path, cert_path)
+    except gc.GrainError as e:
+        return f"timestamp verification unavailable: {e.message}", None
     if not ok:
         return "timestamp token invalid for the attestation", None
     return None, info
@@ -1086,6 +1091,11 @@ def verify_rfc3161_token_for_file(token_path, data_path, tsa_cert_path):
     carries no accuracy), ordering (bool)} from the TST text dump."""
     if not (os.path.isfile(token_path) and os.path.isfile(tsa_cert_path)):
         return False, None
+    if shutil.which("openssl") is None:
+        raise gc.GrainError(
+            "tool_unavailable",
+            "openssl executable unavailable (verification tooling "
+            "prerequisite, spec 6)")
     try:
         r = subprocess.run(
             ["openssl", "ts", "-verify", "-data", data_path, "-in",
@@ -4953,7 +4963,10 @@ def cmd_finalize(args):
             return None
 
     _cur_env = _manifest_env_locks(manifest, _disk_bytes)
-    if _cur_env is None and not _g1_ref_present(manifest):
+    if _cur_env is None and "g1_report" not in manifest:
+        # legacy packages declare no G1 reference at all; a
+        # present-but-malformed declaration stays unresolved
+        # (r103)
         _cur_env = set()
     refusals += _prior_exposure_problems(
         repo, _entries, manifest.get("preliminary_commit"),
@@ -5623,6 +5636,11 @@ def cmd_finalize(args):
                         refusals.append(f"diagnostic re-execution: {key} "
                                         f"failure state differs")
                     for field in ("band_ratio", "subgate_area_ratio"):
+                        if field not in cv:
+                            refusals.append(
+                                f"diagnostic re-execution: {key} "
+                                f"omits {field}")
+                            continue
                         if (cv.get(field) is None) != (rv[field] is None):
                             refusals.append(f"diagnostic re-execution: "
                                             f"{key}.{field} nullness differs")

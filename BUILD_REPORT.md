@@ -142,3 +142,6 @@ Independent verification of the v52 deltas: remote-URL rules, round-3 MINORs and
 
 ## macOS real-machine verification (2026-10-23, record completed 2026-10-24)
 Mac mini (macOS, arm64), working copy at ~/tem_audit_verify/tem-audit-app with a Python 3.14 venv: dependency install OK, unit tests ALL PASSED, offscreen GUI smoke OK, E2E audit run PASSED (66 objects -> 1 force_reject -> 65). This is the macOS execution record backing the three-platform completion claim in FEATURE_SPEC section 0 (the Windows Gram and VM records are in the sections above).
+
+### 실행 전제 — OpenSSL (2026-10-27, r103 MINOR 반영)
+- RFC 3161 타임스탬프 검증은 외부 `openssl` 실행 파일(ts/cms 서브커맨드)에 의존한다. 세 대의 검증 PC(Mac mini·MacBook Pro·LG그램) 모두에 OpenSSL 3.x가 PATH에 있어야 하며, 없으면 토큰 무효가 아니라 도구 부재(tool_unavailable)로 구분해 보고한다. macOS는 Homebrew openssl@3, Windows는 별도 설치가 전제다.

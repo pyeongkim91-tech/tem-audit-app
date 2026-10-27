@@ -482,7 +482,9 @@ class GrainView(QWidget):
         sg = summary.get("grains")
         arr_labels = {int(v) for v in np.unique(labels_arr) if v != 0}
         bad = not isinstance(sg, list) or len(sg) != len(rows) \
-            or arr_labels != set(range(1, len(sg) + 1))
+            or arr_labels != set(range(1, len(sg) + 1)) \
+            or (isinstance(sg, list)
+                and any(not isinstance(g, dict) for g in sg))
         if not bad:
             from skimage import measure as _measure
             border_labels = {int(v) for v in np.unique(np.concatenate([

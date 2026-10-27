@@ -3328,6 +3328,35 @@ except Exception:
 check("v108 an undecodable parent figure is a problem", _par108)
 
 
+
+# ---------------- v109: r103 (Codex) fixes ----------------
+# an unavailable openssl is tooling failure, not an invalid token
+_tmp = tempfile.mkdtemp(prefix="grain_v109_")
+_tok109 = os.path.join(_tmp, "t.der")
+_dat109 = os.path.join(_tmp, "d.txt")
+_crt109 = os.path.join(_tmp, "c.pem")
+for _p109, _b109 in ((_tok109, b"x"), (_dat109, b"x"), (_crt109, b"x")):
+    with open(_p109, "wb") as _f109:
+        _f109.write(_b109)
+_path109 = os.environ.get("PATH", "")
+os.environ["PATH"] = "/nonexistent-grain-v109"
+try:
+    cli.verify_rfc3161_token_for_file(_tok109, _dat109, _crt109)
+    _tu109 = False
+except gc.GrainError as _e109:
+    _tu109 = _e109.code == "tool_unavailable"
+except Exception:
+    _tu109 = False
+finally:
+    os.environ["PATH"] = _path109
+check("v109 a missing openssl raises tool_unavailable", _tu109)
+# the GUI load refuses a non-object summary grain record in source
+_gv_src109 = open(os.path.join(os.path.dirname(cli.__file__),
+                               "grain_view.py"), encoding="utf-8").read()
+check("v109 GUI load refuses non-object summary grain records",
+      "any(not isinstance(g, dict) for g in sg)" in _gv_src109)
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

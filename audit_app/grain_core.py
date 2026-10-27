@@ -65,7 +65,8 @@ ERROR_CODES = frozenset({
     "calibration_image_mismatch", "float_range", "git_failed",
     "image_load_failed", "ineligible_image", "missing_input",
     "missing_modality", "modality_mismatch", "roi_image_mismatch",
-    "signed_int_image", "unsupported_image_format", "unsupported_image_mode",
+    "signed_int_image", "tool_unavailable", "unsupported_image_format",
+    "unsupported_image_mode",
 })
 
 
