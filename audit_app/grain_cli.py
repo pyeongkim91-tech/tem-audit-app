@@ -573,7 +573,7 @@ def attempts_log_problem(log_path, manifest, pkg, repo):
                 "head entry (spec 4.2)")
     prelim = manifest.get("preliminary_commit")
     diag_path = os.path.join(pkg, "diagnostics.json")
-    diag_hash = gc.file_sha256(diag_path) if os.path.isfile(diag_path) else None
+    diag_hash = _safe_sha256(diag_path) if os.path.isfile(diag_path) else None
     diag_entries = [e for e in entries
                     if e.get("kind") == "diagnostic"
                     and e.get("preliminary_commit") == prelim]
@@ -919,7 +919,9 @@ def candidate_register_problem(pkg_dir, repo, preliminary_commit, closing_commit
         if (rr.get("source") or "").strip() not in ("pool", "expansion"):
             return (f"candidate register row {i + 2}: source must be "
                     f"pool or expansion (spec 4.1)")
-    disk_hash = gc.file_sha256(path)
+    disk_hash = _safe_sha256(path)
+    if disk_hash is None:
+        return "candidate register is unreadable (spec 4.2)"
     pkg_rel = _repo_rel(pkg_dir, repo)
     git_rel = rel if pkg_rel in ("", ".") else f"{pkg_rel}/{rel}"
     for label, commit in (("preliminary", preliminary_commit),
@@ -1211,6 +1213,26 @@ def token_order_established(info_r, info_s, default_accuracy_s=None):
 
 # ------------------------------------------------------------- analyze path
 
+_RUN_ARTIFACTS = ("summary.json", "labels.tif", "grains.csv",
+                  "groove_mask.tif")
+
+
+def _clear_run_artifacts(out_dir):
+    """A new analyze attempt invalidates any previous run's
+    artifacts in its output directory: a failed rerun must not
+    leave a stale summary standing as its output (spec 2.9 exit
+    contract, r111)."""
+    for _art in _RUN_ARTIFACTS:
+        _ap = os.path.join(out_dir, _art)
+        if os.path.isfile(_ap):
+            try:
+                os.remove(_ap)
+            except OSError as _oe:
+                raise gc.GrainError(
+                    "output_cleanup_failed",
+                    f"cannot clear previous run artifact {_art}: {_oe}")
+
+
 def run_analyze(image_path, cal_path, roi_path, cfg, out_dir, primary=True):
     """Shared analyze implementation. Returns (exit_code, summary, result).
 
@@ -1218,6 +1240,7 @@ def run_analyze(image_path, cal_path, roi_path, cfg, out_dir, primary=True):
     the standalone analyze path and the batch/finalize path are one
     implementation.
     """
+    _clear_run_artifacts(out_dir)
     for pth in (image_path, cal_path, roi_path):
         if not os.path.isfile(pth):
             raise gc.GrainError("missing_input", f"input file not found: {pth}")
@@ -1242,6 +1265,7 @@ def run_analyze_dataset_default(image_path, dataset_cal_path, roi_path, cfg,
     summary records method "dataset_default" and the dataset file's
     hash, so the provenance shows which calibration governed the run.
     Batch never uses this path (registration pins per-row sidecars)."""
+    _clear_run_artifacts(out_dir)
     for pth in (image_path, dataset_cal_path, roi_path):
         if not os.path.isfile(pth):
             raise gc.GrainError("missing_input", f"input file not found: {pth}")
@@ -2044,6 +2068,22 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
                                 f"{rid}: second calibration method "
                                 f"{_m2!r} is not the bar method "
                                 f"(spec 2.9 bar-only)")
+                        _ep1 = (cal_doc.get("bar") or {}).get("endpoints")
+                        _ep2 = (cal2.get("bar") or {}).get("endpoints")
+                        if _ep1 and _ep2:
+                            _v1 = (float(_ep1[1][0]) - float(_ep1[0][0]),
+                                   float(_ep1[1][1]) - float(_ep1[0][1]))
+                            _v2 = (float(_ep2[1][0]) - float(_ep2[0][0]),
+                                   float(_ep2[1][1]) - float(_ep2[0][1]))
+                            _n1 = math.hypot(*_v1)
+                            _n2 = math.hypot(*_v2)
+                            if _n1 > 0 and _n2 > 0 and abs(
+                                    _v1[0] * _v2[1] - _v1[1] * _v2[0]
+                                    ) / (_n1 * _n2) < 0.5:
+                                problems.append(
+                                    f"{rid}: second scale bar is not "
+                                    f"in a different direction (spec "
+                                    f"2.2: at least 30 degrees apart)")
                         lo = max(nm_per_px / (1 + u), nm2 / (1 + u2))
                         hi = min(nm_per_px / (1 - u), nm2 / (1 - u2))
                         if lo > hi:
@@ -2897,6 +2937,7 @@ def _run_analyze_with_scale(image_path, cal_path, roi_path, cfg, nm_per_px, out_
     cal_values=(u, method, bar_px) replaces the sidecar computation for
     the dataset-default path, whose file has no image binding to check.
     """
+    _clear_run_artifacts(out_dir)
     for pth in (image_path, cal_path, roi_path):
         if not os.path.isfile(pth):
             raise gc.GrainError("missing_input", f"input file not found: {pth}")
@@ -3255,11 +3296,24 @@ def registration_index_digest(pkg_dir, rows, manifest, closing=True):
                                   "calibration": r["calibration_sha256"]}
                    for r in rows if r["role"] != "excluded"},
     }
+    # the precision derivation path of every measured row is part
+    # of the registration record (spec 2.9, r111): bound by this
+    # digest like every other payload field
+    _pp = {}
+    for _r in rows:
+        if _r["role"] == "excluded":
+            continue
+        try:
+            _pp[row_id_of(_r)] = derive_precision(
+                _r["reported_verbatim"], _r["reported_unit"])[1]
+        except gc.GrainError:
+            _pp[row_id_of(_r)] = None
+    payload["precision_paths"] = _pp
     if closing:
         cand = os.path.join(pkg_dir, "candidate_register.csv")
         diag = os.path.join(pkg_dir, "diagnostics.json")
         payload["candidate_register"] = _safe_sha256(cand) if os.path.isfile(cand) else None
-        payload["diagnostics"] = gc.file_sha256(diag) if os.path.isfile(diag) else None
+        payload["diagnostics"] = _safe_sha256(diag) if os.path.isfile(diag) else None
     return gc.sha256_hex(gc.canonical_json_bytes(payload)), payload
 
 
@@ -5266,17 +5320,21 @@ def cmd_finalize(args):
                 except Exception as ex:
                     refusals.append(f"{rid}/{kind}: groove_mask.tif "
                                     f"unreadable ({type(ex).__name__})")
-            nm_expected = row["_nm_per_px"]
-            if kind in ("perturb_plus", "perturb_minus"):
-                nm_expected = gc.perturb_nm_per_px(nm_expected, row["_u"], kind)
-            _cal = s.get("calibration")
-            _nm_sub = _cal.get("nm_per_px") if isinstance(_cal, dict) else None
-            try:
-                _nm_ok = math.isfinite(float(_nm_sub))
-            except (TypeError, ValueError):
-                _nm_ok = False
-            if not _nm_ok or abs(float(_nm_sub) - nm_expected) > 1e-9 * nm_expected:
-                refusals.append(f"{rid}/{kind}: summary calibration scale mismatch")
+            if rid not in row_input:
+                # an input-deviated row has no registered scale to
+                # compare against (its _nm_per_px is None); its
+                # disposition is the deviation machinery below (r111)
+                nm_expected = row["_nm_per_px"]
+                if kind in ("perturb_plus", "perturb_minus"):
+                    nm_expected = gc.perturb_nm_per_px(nm_expected, row["_u"], kind)
+                _cal = s.get("calibration")
+                _nm_sub = _cal.get("nm_per_px") if isinstance(_cal, dict) else None
+                try:
+                    _nm_ok = math.isfinite(float(_nm_sub))
+                except (TypeError, ValueError):
+                    _nm_ok = False
+                if not _nm_ok or abs(float(_nm_sub) - nm_expected) > 1e-9 * nm_expected:
+                    refusals.append(f"{rid}/{kind}: summary calibration scale mismatch")
 
     # deviated rows own no artifacts in the certified tree (spec
     # 2.9): any summary/labels/grains file under a deviated row's

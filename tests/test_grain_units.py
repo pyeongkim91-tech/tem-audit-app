@@ -3635,6 +3635,116 @@ for _p118 in (_lg118, _cr118, _fd118):
     os.chmod(_p118, 0o644)
 
 
+
+# ---------------- v119: r111 (Codex + Kiro) fixes ----------------
+# (1) stale analyze artifacts are invalidated by a new attempt
+_out119 = os.path.join(_tmp, "stale119")
+cli.run_analyze(img_path, cal_path, roi_path, gc.default_config(),
+                _out119)
+check("v119 first analyze writes a summary",
+      os.path.isfile(os.path.join(_out119, "summary.json")))
+_doc119 = json.load(open(cal_path))
+_doc119["image_sha256"] = "0" * 64
+_bad119 = os.path.join(_tmp, "bad119.cal.json")
+with open(_bad119, "w") as f:
+    json.dump(_doc119, f)
+try:
+    cli.run_analyze(img_path, _bad119, roi_path,
+                    gc.default_config(), _out119)
+    _e119 = None
+except gc.GrainError as ge:
+    _e119 = ge.code
+check("v119 failed rerun clears the stale summary",
+      _e119 is not None
+      and not os.path.exists(os.path.join(_out119, "summary.json")))
+
+# (2) the second scale bar must point in a different direction
+_sha_img = gc.file_sha256(img_path)
+_u200 = 4.0 * math.sqrt(2.0) / 200.0
+def _bar_doc119(eps):
+    return {"bar": {"px": 200, "value": 500, "unit": "nm",
+                    "endpoints": eps},
+            "image_sha256": _sha_img, "image_width": 900,
+            "image_height": 900}
+def _dir_pkg119(name, eps2):
+    d1 = json.dumps(_bar_doc119([[100, 100], [300, 100]]))
+    d2 = json.dumps(_bar_doc119(eps2))
+    h1 = _hl.sha256(d1.encode()).hexdigest()
+    h2 = _hl.sha256(d2.encode()).hexdigest()
+    pkg = _reg_pkg(name, {
+        "calibration_file": "bar.cal.json",
+        "calibration_sha256": h1, "bar_px": "200",
+        "u": repr(_u200),
+        "second_calibration_file": "bar2.cal.json",
+        "second_calibration_sha256": h2})
+    with open(os.path.join(pkg, "bar.cal.json"), "w") as f:
+        f.write(d1)
+    with open(os.path.join(pkg, "bar2.cal.json"), "w") as f:
+        f.write(d2)
+    return pkg
+_pk119a = _dir_pkg119("dir119a", [[100, 100], [300, 100]])
+_pk119b = _dir_pkg119("dir119b", [[100, 100], [100, 300]])
+_r119a, _m119a, _p119a, _ri119a = cli.load_registration(
+    _pk119a, phase="closing")
+_r119b, _m119b, _p119b, _ri119b = cli.load_registration(
+    _pk119b, phase="closing")
+check("v119 parallel second bar is refused",
+      any("different direction" in p for p in _p119a))
+check("v119 perpendicular second bar passes direction",
+      not any("different direction" in p for p in _p119b))
+
+# (3) the index digest records precision derivation paths
+_dg119, _pl119 = cli.registration_index_digest(
+    _pk119b, _r119b, _m119b, closing=True)
+check("v119 index digest records precision paths",
+      _pl119["precision_paths"].get("PI/a")
+      in ("decimal", "trailing_zeros"))
+
+# (4) guarded diagnostics hashes (chmod payloads; capability
+# skip where files stay readable)
+_diag119 = os.path.join(_pk119b, "diagnostics.json")
+with open(_diag119, "w") as f:
+    f.write("{}")
+_log119 = os.path.join(_tmp, "attempts119.jsonl")
+with open(_log119, "w") as f:
+    f.write(json.dumps({"kind": "lineage",
+                        "previous_batch": "b0",
+                        "previous_results_commit": "c0"}) + "\n")
+    f.write(json.dumps({"kind": "diagnostic",
+                        "preliminary_commit": "P1",
+                        "diagnostics_sha256": "abc"}) + "\n")
+_cr119 = os.path.join(_pk119b, "candidate_register.csv")
+with open(_cr119, "w") as f:
+    f.write("candidate,status,reason,source\n")
+    f.write("PX,include,r,pool\n")
+for _p119 in (_diag119, _cr119):
+    os.chmod(_p119, 0)
+try:
+    with open(_diag119, "rb"):
+        pass
+    _readable119 = True
+except OSError:
+    _readable119 = False
+if _readable119:
+    print("SKIP v119 unreadable diagnostics digest (capability)")
+    print("SKIP v119 unreadable attempts diagnostics (capability)")
+    print("SKIP v119 unreadable candidate register (capability)")
+else:
+    _dg119b, _pl119b = cli.registration_index_digest(
+        _pk119b, _r119b, _m119b, closing=True)
+    check("v119 unreadable diagnostics digests as None",
+          _pl119b["diagnostics"] is None)
+    check("v119 unreadable diagnostics is an attempts problem",
+          cli.attempts_log_problem(
+              _log119, {"preliminary_commit": "P1"},
+              _pk119b, "") is not None)
+    check("v119 unreadable candidate register is a problem",
+          cli.candidate_register_problem(
+              _pk119b, "", None, None) is not None)
+for _p119 in (_diag119, _cr119):
+    os.chmod(_p119, 0o644)
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

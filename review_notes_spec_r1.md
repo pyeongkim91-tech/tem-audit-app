@@ -913,3 +913,5 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - r110 Kiro (스펙 v117): HIGH 3건 전부 채택 — attempts 로그 해시, 인덱스 digest의 후보 등록부 해시, 소견 파일 해시 가드. v118에 반영.
 - v118 동결 (2026-10-28): 단위 309건 중 308 PASS (양쪽 Mac, 과도기 v75 FAIL만), G1 PASS 양쪽 Mac. v118 검사는 양쪽 Mac에서 실제 분기로 실행됨.
 - v118 미니 게이트 보고서 회수 사고 (2026-10-28): 아카이브 fetch가 0바이트로 실패한 채 게이트 디렉터리를 지워, 같은 동결 트리에서 게이트를 재실행해 보고서를 복구했다 (재실행 PASS). MacBook 보고서는 정상 회수됨.
+- r111 Codex (스펙 v118): NOT-READY, MAJOR 3 + MINOR 2. 전부 채택 — 입력 이탈 행의 finalize TypeError, 인증 해시 3지점 (Kiro와 수렴), analyze stale 산출물 무효화, 바 방향 기준 (§2.2에 30도 수치 확정), 정밀도 경로의 인덱스 기록. v118의 진단 None 가드와 SKIP 레코드는 [OK] 확인.
+- r111 Kiro (스펙 v118): HIGH 3 + MEDIUM 1 — 해시 3지점은 Codex MAJOR 2와 동일 지점 (수렴 7번째), grains.csv의 UnicodeDecodeError 미처리는 단독 지목. 전부 v119에 반영.
