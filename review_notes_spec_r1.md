@@ -912,3 +912,4 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - r108 Codex (스펙 v115): NOT-READY, MAJOR 3 + MINOR 1. MAJOR 1 (진단 재실행 실패 뒤 None 순회 TypeError)과 MINOR (capability skip의 SKIP 레코드화) 채택, MAJOR 3의 attempts 로그 해시는 r110 Kiro와 같은 지점이라 함께 v118에 반영. MAJOR 2 (이탈 정리 실패)와 MAJOR 3의 잠금 manifest 해시는 v117에서 이미 수정됨 (수렴 5·6번째).
 - r110 Kiro (스펙 v117): HIGH 3건 전부 채택 — attempts 로그 해시, 인덱스 digest의 후보 등록부 해시, 소견 파일 해시 가드. v118에 반영.
 - v118 동결 (2026-10-28): 단위 309건 중 308 PASS (양쪽 Mac, 과도기 v75 FAIL만), G1 PASS 양쪽 Mac. v118 검사는 양쪽 Mac에서 실제 분기로 실행됨.
+- v118 미니 게이트 보고서 회수 사고 (2026-10-28): 아카이브 fetch가 0바이트로 실패한 채 게이트 디렉터리를 지워, 같은 동결 트리에서 게이트를 재실행해 보고서를 복구했다 (재실행 PASS). MacBook 보고서는 정상 회수됨.
