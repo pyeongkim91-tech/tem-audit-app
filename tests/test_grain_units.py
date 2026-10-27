@@ -1230,8 +1230,12 @@ class _FakeRun:
 
     def __call__(self, cmd, capture_output=True, text=True):
         if "-signer" in cmd:
-            with open(cmd[cmd.index("-signer") + 1], "w") as f:
-                f.write("FAKE SIGNER")
+            # the extracted signer IS the pinned cert under the fake:
+            # copy the -CAfile bytes so the fingerprints agree
+            with open(cmd[cmd.index("-CAfile") + 1], "rb") as f:
+                _ca_bytes = f.read()
+            with open(cmd[cmd.index("-signer") + 1], "wb") as f:
+                f.write(_ca_bytes)
         out = "Verification: OK" if "-verify" in cmd else self._text
         return _types.SimpleNamespace(returncode=0, stdout=out, stderr="")
 
