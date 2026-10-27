@@ -867,6 +867,8 @@ def expansion_protocol_problem(manifest, pkg_dir, repo=None, prelim_commit=None)
                         "expansion protocol (spec 4.1)")
         return None
     rel = proto.get("file", "")
+    if not isinstance(rel, str):
+        return "expansion protocol declaration is malformed"
     path = os.path.join(pkg_dir, rel)
     if not rel or not os.path.isfile(path):
         return "declared expansion protocol file missing from the package"
@@ -1017,6 +1019,8 @@ def tsa_fingerprint_problem(manifest, pkg_dir):
     fp = tsa.get("fingerprint")
     if not fp:
         return "manifest tsa entry has no pinned certificate fingerprint"
+    if not isinstance(tsa.get("cert_file", ""), str):
+        return "manifest tsa cert_file is malformed"
     cert_path = os.path.join(pkg_dir, tsa.get("cert_file", ""))
     if not os.path.isfile(cert_path):
         return "pinned TSA certificate file missing from the package"
@@ -1922,7 +1926,11 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
             if rid in row_input:
                 break
             if not (row.get(path_key) or "").strip():
-                continue  # optional binding absent (second calibration)
+                if path_key == "second_calibration_file":
+                    continue  # the one optional binding
+                row_input[rid] = ("input_missing",
+                                  f"missing file {path_key}")
+                break
             p = os.path.join(base, row[path_key])
             if not os.path.isfile(p):
                 row_input[rid] = ("input_missing",
@@ -2170,8 +2178,13 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
                     except ValueError:
                         bbox = None
                     try:
-                        parent = np.asarray(Image.open(parent_path))
-                        panel = np.asarray(Image.open(img_path))
+                        # decoded pixels, never raw palette indices:
+                        # two palette images can share every index
+                        # while showing different colours (r114)
+                        with Image.open(parent_path) as _pim:
+                            parent = np.asarray(_pim.convert("RGBA"))
+                        with Image.open(img_path) as _iim:
+                            panel = np.asarray(_iim.convert("RGBA"))
                     except Exception as e:
                         problems.append(f"{rid}: parent/panel image "
                                         f"unreadable: {e}")
@@ -3425,7 +3438,9 @@ def cmd_batch(args):
     if not isinstance(tsa, dict):
         tsa = {}
     idx_path = os.path.join(pkg, "registration_index.json")
-    cert_path = os.path.join(pkg, tsa.get("cert_file", ""))
+    _cf_rel = tsa.get("cert_file", "")
+    cert_path = os.path.join(
+        pkg, _cf_rel if isinstance(_cf_rel, str) else "")
     tok_path = getattr(args, "registration_token", None) or os.path.join(pkg, "registration_token.tsr")
     att_path = getattr(args, "registration_attestation", None)
     if not os.path.isfile(idx_path):
@@ -5089,7 +5104,9 @@ def cmd_finalize(args):
     tsa = manifest.get("tsa") or {}
     if not isinstance(tsa, dict):
         tsa = {}
-    cert_path = os.path.join(pkg, tsa.get("cert_file", ""))
+    _cf_rel = tsa.get("cert_file", "")
+    cert_path = os.path.join(
+        pkg, _cf_rel if isinstance(_cf_rel, str) else "")
     idx_path = os.path.join(pkg, "registration_index.json")
     digest, _payload = registration_index_digest(pkg, rows, manifest, closing=True)
     if os.path.isfile(idx_path):

@@ -3968,6 +3968,70 @@ check("v121 digitized row records digitization_uncertainty path",
       == "digitization_uncertainty")
 
 
+
+# ---------------- v122: r114 fixes ----------------
+# (1) nested manifest path fields must be strings
+check("v122 non-string tsa cert_file is malformed",
+      cli.tsa_fingerprint_problem(
+          {"tsa": {"fingerprint": "x", "cert_file": []}}, _tmp)
+      == "manifest tsa cert_file is malformed")
+check("v122 non-string expansion file is malformed",
+      cli.expansion_protocol_problem(
+          {"expansion_protocol": {"file": [], "sha256": "x",
+                                  "commit": "C"}}, _tmp)
+      == "expansion protocol declaration is malformed")
+
+# (2) a blank mandatory path is an input deviation
+_pk122 = _reg_pkg("blank122", {"calibration_file": ""})
+_r122, _m122, _p122, _ri122 = cli.load_registration(_pk122)
+check("v122 blank calibration_file is an input deviation",
+      _ri122.get("PI/CI/a", (None,))[0] == "input_missing")
+
+# (3) parent fidelity compares decoded pixels, not palette indices
+from PIL import Image as _Im122
+_idx122 = [[(x + y) % 2 for x in range(20)] for y in range(10)]
+_palA122 = [0, 0, 0, 255, 255, 255] + [0] * (768 - 6)
+_palB122 = [255, 255, 255, 0, 0, 0] + [0] * (768 - 6)
+def _pal_img122(pal):
+    im = _Im122.new("P", (20, 10))
+    im.putpalette(pal)
+    im.putdata([v for row in _idx122 for v in row])
+    return im
+_pk122b = _reg_pkg("pal122", {})
+_pal_path122 = os.path.join(_pk122b, "parent.png")
+_pal_img122(_palA122).save(_pal_path122)
+_pan_path122 = os.path.join(_pk122b, "img.png")
+_pal_img122(_palB122).save(_pan_path122)
+with open(os.path.join(_pk122b, "registration.csv"),
+          newline="", encoding="utf-8-sig") as f:
+    _rows122 = list(_csv.DictReader(f))
+_rows122[0].update({
+    "image_sha256": gc.file_sha256(_pan_path122),
+    "parent_figure_file": "parent.png",
+    "parent_sha256": gc.file_sha256(_pal_path122),
+    "panel_bbox": "[0, 0, 20, 10]"})
+with open(os.path.join(_pk122b, "registration.csv"), "w",
+          newline="", encoding="utf-8") as f:
+    _w122 = _csv.DictWriter(f, fieldnames=cli.REG_COLUMNS)
+    _w122.writeheader()
+    _w122.writerow(_rows122[0])
+_r122b, _m122b, _p122b, _ri122b = cli.load_registration(_pk122b)
+check("v122 different palette is a parent pixel mismatch",
+      any("panel pixels differ from parent crop" in p
+          for p in _p122b))
+_pal_img122(_palA122).save(_pan_path122)
+_rows122[0]["image_sha256"] = gc.file_sha256(_pan_path122)
+with open(os.path.join(_pk122b, "registration.csv"), "w",
+          newline="", encoding="utf-8") as f:
+    _w122 = _csv.DictWriter(f, fieldnames=cli.REG_COLUMNS)
+    _w122.writeheader()
+    _w122.writerow(_rows122[0])
+_r122c, _m122c, _p122c, _ri122c = cli.load_registration(_pk122b)
+check("v122 same palette passes the parent pixel check",
+      not any("panel pixels differ from parent crop" in p
+              for p in _p122c))
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

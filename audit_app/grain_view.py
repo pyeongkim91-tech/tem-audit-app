@@ -301,6 +301,8 @@ class GrainView(QWidget):
         self._loaded_actions = []
         self._displayed_labels = set()
         self.table.setRowCount(0)
+        self.stats_label.setText("")
+        self.overlay_label.clear()
         try:
             cli._clear_run_artifacts(out)
             cal_doc = cli._load_json(cal)
@@ -1067,10 +1069,8 @@ class GrainView(QWidget):
                 "n_excluded": 0,
                 "excluded_labels": [],
             }
-            with open(os.path.join(self.run_dir,
-                                   "summary_audited.json"),
-                      "w", encoding="utf-8") as f:
-                json.dump(_audited, f, ensure_ascii=False, indent=1)
+            cli._write_json(_audited, os.path.join(
+                self.run_dir, "summary_audited.json"))
             self._refresh_stats(set())
             QMessageBox.information(
                 self, "저장 완료",
@@ -1098,9 +1098,8 @@ class GrainView(QWidget):
             "n_excluded": len(excluded),
             "excluded_labels": sorted(excluded),
         }
-        with open(os.path.join(self.run_dir, "summary_audited.json"),
-                  "w", encoding="utf-8") as f:
-            json.dump(audited, f, ensure_ascii=False, indent=2)
+        cli._write_json(audited, os.path.join(
+            self.run_dir, "summary_audited.json"))
         self._refresh_stats(excluded)
         QMessageBox.information(
             self, "저장 완료",
