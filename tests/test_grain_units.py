@@ -2792,6 +2792,153 @@ check("v100 CLI error JSON survives a cp949 stdout",
       and "\\u00b5" in _out100)
 
 
+
+# ---------------- v101: r97 fixes ----------------
+_tmp = tempfile.mkdtemp(prefix="grain_v101_")
+
+def _sp101(cwd=None, args=None):
+    return subprocess.run(args, cwd=cwd, capture_output=True, text=True,
+                          check=True)
+
+# attempts log: scalar/list entries are a controlled problem (Kiro r97)
+_log101 = os.path.join(_tmp, "attempts.jsonl")
+with open(_log101, "w") as _f101:
+    _f101.write(json.dumps({"kind": "lineage", "previous_batch": "",
+                            "previous_results_commit": ""}) + "\n")
+    _f101.write("42\n")
+_man101 = {"attempts_log_sha256": gc.file_sha256(_log101)}
+try:
+    _p101 = cli.attempts_log_problem(_log101, _man101, _tmp, _tmp)
+    _att_ok101 = isinstance(_p101, str) and "unreadable" in _p101
+except Exception:
+    _att_ok101 = False
+check("v101 a scalar attempts entry is a problem, not a crash", _att_ok101)
+try:
+    cli.read_attempts(_log101)
+    _ra101 = False
+except gc.GrainError:
+    _ra101 = True
+except Exception:
+    _ra101 = False
+check("v101 read_attempts rejects non-object entries", _ra101)
+
+# verify_lock: containment + declared hash (Codex r97 MAJOR)
+_pkg101 = os.path.join(_tmp, "pkg101"); os.makedirs(_pkg101)
+_doc101 = cli.installed_file_manifest()
+_envp101 = os.path.join(_pkg101, "env_manifest.json")
+with open(_envp101, "w") as _f101:
+    json.dump(_doc101, _f101)
+_ps101 = cli.package_set(_doc101)
+_sha101 = gc.file_sha256(_envp101)
+_good101 = {"lock": {"installed_manifest": {
+    "file": "env_manifest.json", "sha256": _sha101},
+    "package_set": _ps101}}
+check("v101 verify_lock accepts a committed, hash-declared manifest",
+      cli.verify_lock(_good101, _pkg101) == [])
+_abs101 = {"lock": {"installed_manifest": {
+    "file": _envp101, "sha256": _sha101}, "package_set": _ps101}}
+check("v101 verify_lock refuses an absolute manifest path",
+      len(cli.verify_lock(_abs101, _pkg101)) == 1)
+_esc101 = {"lock": {"installed_manifest": {
+    "file": "../env_manifest.json", "sha256": _sha101},
+    "package_set": _ps101}}
+check("v101 verify_lock refuses a package-escaping manifest path",
+      len(cli.verify_lock(_esc101, _pkg101)) == 1)
+_nohash101 = {"lock": {"installed_manifest": "env_manifest.json",
+                       "package_set": _ps101}}
+check("v101 verify_lock refuses a manifest with no declared hash",
+      len(cli.verify_lock(_nohash101, _pkg101)) == 1)
+_badhash101 = {"lock": {"installed_manifest": {
+    "file": "env_manifest.json", "sha256": "0" * 64},
+    "package_set": _ps101}}
+check("v101 verify_lock refuses a manifest hash mismatch",
+      len(cli.verify_lock(_badhash101, _pkg101)) == 1)
+
+# verify_g1_report: unreadable REPORT file -> problems (Codex r97 MINOR)
+import builtins as _builtins101
+_orig_open101 = _builtins101.open
+
+def _deny_report101(path, *a, **k):
+    if os.path.basename(str(path)) == "g1.json":
+        raise PermissionError("denied for test")
+    return _orig_open101(path, *a, **k)
+
+_pkg101b = os.path.join(_tmp, "pkg101b"); os.makedirs(_pkg101b)
+_rep101 = {"verdict": "PASS"}
+_rp101 = os.path.join(_pkg101b, "g1.json")
+with open(_rp101, "w") as _f101:
+    json.dump(_rep101, _f101)
+_man101b = {"g1_report": {"path": "g1.json",
+                          "sha256": gc.file_sha256(_rp101)}}
+try:
+    _builtins101.open = _deny_report101
+    try:
+        _probs101 = cli.verify_g1_report(_man101b, _pkg101b)
+        _vg101 = (isinstance(_probs101, list) and len(_probs101) == 1
+                  and "unreadable" in _probs101[0])
+    except Exception:
+        _vg101 = False
+finally:
+    _builtins101.open = _orig_open101
+check("v101 verify_g1_report returns an unreadable-report problem",
+      _vg101)
+
+# fresh-paper identity: DOI survives relabeling; env change counts (r97)
+_repo101 = os.path.join(_tmp, "repo101")
+_sp101(cwd=_tmp, args=["git", "init", "-q", "repo101"])
+_sp101(cwd=_repo101, args=["git", "config", "user.email", "t@example.com"])
+_sp101(cwd=_repo101, args=["git", "config", "user.name", "T"])
+
+def _commit101(msg):
+    _sp101(cwd=_repo101, args=["git", "add", "-A"])
+    _sp101(cwd=_repo101, args=["git", "commit", "-q", "-m", msg])
+    return _sp101(cwd=_repo101,
+                  args=["git", "rev-parse", "HEAD"]).stdout.strip()
+
+_dA101 = os.path.join(_repo101, "pkgA"); os.makedirs(_dA101)
+with open(os.path.join(_dA101, "preliminary_registration.csv"), "w") as _f101:
+    _f101.write("paper_id,condition_id,doi\nHGB,C1,10.1000/XYZ123\n")
+with open(os.path.join(_dA101, "manifest.json"), "w") as _f101:
+    json.dump({"core_set_hash": "coreOLD101"}, _f101)
+_cA101 = _commit101("pkgA")
+_entA101 = [{"kind": "diagnostic", "preliminary_commit": _cA101}]
+_pro101 = cli._prior_exposure_problems(
+    _repo101, _entA101, "curP101", {"10.1000/xyz123"}, "coreNEW101")
+check("v101 a relabeled paper is still exposed via its DOI",
+      len(_pro101) == 1 and "HGB" in _pro101[0])
+_pro101b = cli._prior_exposure_problems(
+    _repo101, _entA101, "curP101", {"HGB"}, "coreNEW101")
+check("v101 a bare paper_id no longer matches a DOI-identified paper",
+      _pro101b == [])
+_dB101 = os.path.join(_repo101, "pkgB"); os.makedirs(_dB101)
+with open(os.path.join(_dB101, "preliminary_registration.csv"), "w") as _f101:
+    _f101.write("paper_id,condition_id,doi\nENV,C1,10.1000/ENV9\n")
+with open(os.path.join(_dB101, "g1.json"), "w") as _f101:
+    json.dump({"env_lock_sha256": "envOLD101"}, _f101)
+with open(os.path.join(_dB101, "manifest.json"), "w") as _f101:
+    json.dump({"core_set_hash": "coreSAME101",
+               "g1_report": {"path": "g1.json", "sha256": "x"}}, _f101)
+_cB101 = _commit101("pkgB")
+_entB101 = [{"kind": "diagnostic", "preliminary_commit": _cB101}]
+_pro101c = cli._prior_exposure_problems(
+    _repo101, _entB101, "curP101", {"10.1000/env9"}, "coreSAME101",
+    {"envNEW101"})
+check("v101 an environment-lock change alone exposes the paper",
+      len(_pro101c) == 1 and "environment lock" in _pro101c[0])
+_pro101d = cli._prior_exposure_problems(
+    _repo101, _entB101, "curP101", {"10.1000/env9"}, "coreSAME101",
+    {"envOLD101"})
+check("v101 the same core and env lock expose nothing",
+      _pro101d == [])
+
+# grain_view summary load is fail-closed (source-level; the GUI
+# behaviour itself is exercised by the Mac E2E)
+_gv_src101 = open(os.path.join(os.path.dirname(cli.__file__),
+                               "grain_view.py"), encoding="utf-8").read()
+check("v101 grain_view refuses an unreadable summary with a dialog",
+      "summary.json을 읽을 수 없습니다" in _gv_src101)
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

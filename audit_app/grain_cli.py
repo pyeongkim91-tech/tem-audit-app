@@ -480,15 +480,24 @@ def read_attempts(path):
     entries = []
     if not os.path.isfile(path):
         return entries
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                entries.append(json.loads(line))
-            except ValueError as e:
-                raise gc.GrainError("bad_json", f"unparseable attempts log line: {e}")
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.readlines()
+    except OSError as e:
+        raise gc.GrainError("bad_json", f"cannot read attempts log {path}: {e}")
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError as e:
+            raise gc.GrainError("bad_json", f"unparseable attempts log line: {e}")
+        if not isinstance(entry, dict):
+            raise gc.GrainError(
+                "bad_json",
+                f"attempts log entry is not a JSON object: {line[:60]!r}")
+        entries.append(entry)
     return entries
 
 
@@ -1511,7 +1520,7 @@ REG_COLUMNS = ["paper_id", "series_id", "condition_id", "panel_id", "image_path"
                "reported_precision", "reported_sd", "reported_sd_verbatim",
                "aggregation", "distribution_evidence", "sub90_fraction_reported",
                "sub90_source", "bar_px", "u", "pixel_aspect",
-               "bar_label_verbatim", "definition_quote", "paper_field_count"]
+               "bar_label_verbatim", "definition_quote", "paper_field_count", "doi"]
 CONDITION_INVARIANT_FIELDS = ["reported_verbatim", "reported_value", "reported_unit",
                               "reported_source", "digitization_uncertainty_nm",
                               "reported_precision", "reported_sd",
@@ -2126,6 +2135,37 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
     else:
         problems.append("condition_inventory.csv missing")
 
+    # persistent paper identity (r97): paper_id is a package-local
+    # label; the cross-batch identity of a paper is its DOI,
+    # normalized. A paper with primary rows must carry one DOI,
+    # consistently on every row, or the fresh-paper rule of spec
+    # 4.4 could be defeated by relabeling alone.
+    _doi_by_paper = {}
+    _primary_papers = set()
+    for r in rows:
+        _pid = r["paper_id"]
+        _d = (r.get("doi") or "").strip().lower()
+        if _d:
+            _doi_by_paper.setdefault(_pid, set()).add(_d)
+        if r.get("role") == "primary":
+            _primary_papers.add(_pid)
+    for _pid in sorted(_doi_by_paper):
+        if len(_doi_by_paper[_pid]) > 1:
+            problems.append(
+                f"paper {_pid} carries inconsistent DOIs "
+                f"{sorted(_doi_by_paper[_pid])} (spec 2.9 identity)")
+    for _pid in sorted(_primary_papers):
+        _ds = _doi_by_paper.get(_pid) or set()
+        if len(_ds) != 1:
+            problems.append(
+                f"primary paper {_pid} has no single DOI; the "
+                f"persistent bibliographic identity is required "
+                f"(spec 2.9/4.4)")
+        elif not next(iter(_ds)).startswith("10."):
+            problems.append(
+                f"primary paper {_pid} DOI {next(iter(_ds))!r} is "
+                f"not a DOI (spec 2.9 identity)")
+
     return rows, manifest, problems, row_input
 
 
@@ -2159,7 +2199,11 @@ def verify_g1_report(manifest, pkg_dir):
     full = path if os.path.isabs(path) else os.path.join(pkg_dir, path)
     if not os.path.isfile(full):
         return ["G1 report file missing"]
-    if gc.file_sha256(full) != sha:
+    try:
+        _actual_sha = gc.file_sha256(full)
+    except OSError as e:
+        return [f"G1 report unreadable: {e}"]
+    if _actual_sha != sha:
         return ["G1 report hash mismatch"]
     try:
         report = _load_json(full)
@@ -2345,28 +2389,60 @@ def verify_g1_report(manifest, pkg_dir):
 
 
 def verify_lock(manifest, pkg_dir):
+    """Spec 4.4: the installed-file manifest is a file COMMITTED
+    inside the registration package, and the lock declares its
+    SHA-256 in the frozen set. A path escaping the package, a
+    missing hash declaration, or a hash mismatch is a problem --
+    package-tree verification cannot preserve bytes located
+    outside that tree (r97)."""
     ref = manifest.get("lock") or {}
     problems = []
-    # per-platform manifest selection (spec 4.4): the lock may carry one
-    # installed-file manifest per platform tag; select the running
-    # platform's file. The single-file form remains valid for
-    # single-platform packages.
     per_platform = ref.get("installed_manifests") or {}
-    man_file = None
+    tag = runtime_record()["platform_tag"]
+    entry = None
     if per_platform:
-        tag = runtime_record()["platform_tag"]
-        man_file = per_platform.get(tag)
-        if not man_file:
+        entry = per_platform.get(tag)
+        if entry is None:
             return [f"environment lock has no installed manifest for "
                     f"platform {tag}"]
     else:
-        man_file = ref.get("installed_manifest")
-    if not man_file:
+        entry = ref.get("installed_manifest")
+    if entry is None:
         return ["manifest has no environment lock"]
-    full = man_file if os.path.isabs(man_file) else os.path.join(pkg_dir, man_file)
+    if isinstance(entry, dict):
+        man_file = entry.get("file")
+        declared = entry.get("sha256")
+    else:
+        man_file = entry
+        declared = None
+    if declared is None:
+        sha_map = ref.get("installed_manifest_sha256s") or {}
+        if isinstance(sha_map, dict):
+            declared = sha_map.get(tag)
+        if declared is None:
+            declared = ref.get("installed_manifest_sha256")
+    if not isinstance(man_file, str) or not man_file:
+        return ["environment lock's installed manifest entry is malformed"]
+    if os.path.isabs(man_file):
+        return ["installed-file manifest must be a package-relative "
+                "path (spec 4.4: committed inside the package)"]
+    pkg_real = os.path.realpath(pkg_dir)
+    full = os.path.realpath(os.path.join(pkg_real, man_file))
+    if full != pkg_real and not full.startswith(pkg_real + os.sep):
+        return ["installed-file manifest path escapes the "
+                "registration package"]
     if not os.path.isfile(full):
         return ["installed-file manifest missing"]
-    committed = _load_json(full)
+    if not declared:
+        return ["environment lock does not declare the installed "
+                "manifest's SHA-256 (spec 4.4 frozen set)"]
+    if gc.file_sha256(full) != declared:
+        return ["installed-file manifest hash differs from the "
+                "lock's declared SHA-256"]
+    try:
+        committed = _load_json(full)
+    except gc.GrainError as e:
+        return [f"installed-file manifest unreadable: {e.message}"]
     if package_set(committed) != (ref.get("package_set") or {}):
         problems.append("lock package set disagrees with installed manifest")
     problems += verify_installed_manifest(committed)
@@ -4447,21 +4523,55 @@ def _sensitivity_report(rows, summaries, pair_store, deviated_conditions):
     return report
 
 
+def _manifest_env_locks(doc, load_bytes):
+    """The env_lock_sha256 values bound by a registration
+    manifest's G1 report reference(s) (single or per-platform).
+    load_bytes(rel_path) returns report bytes or None."""
+    locks = set()
+    ref = doc.get("g1_report") if isinstance(doc, dict) else None
+    if not isinstance(ref, dict):
+        return locks
+    refs = []
+    if isinstance(ref.get("path"), str):
+        refs.append(ref["path"])
+    reps = ref.get("reports")
+    if isinstance(reps, dict):
+        for v in reps.values():
+            if isinstance(v, dict) and isinstance(v.get("path"), str):
+                refs.append(v["path"])
+    for rel in refs:
+        raw = load_bytes(rel)
+        if raw is None:
+            continue
+        try:
+            rep_doc = json.loads(raw)
+        except Exception:
+            continue
+        if isinstance(rep_doc, dict):
+            v = rep_doc.get("env_lock_sha256")
+            if isinstance(v, str) and v:
+                locks.add(v)
+    return locks
+
+
 def _prior_exposure_problems(repo, entries, current_prelim,
-                             current_papers, current_core_hash):
-    """Spec 4.4 fresh-paper rule (r95/r96): confirmatory status
-    after a frozen-core change can only be re-established with NEW
-    papers. For every OTHER preliminary in the attempts log, EVERY
+                             current_keys, current_core_hash,
+                             current_env_locks=frozenset()):
+    """Spec 4.4 fresh-paper rule (r95-r97): confirmatory status
+    after a frozen-identity change can only be re-established
+    with NEW papers. The frozen identity is the PAIR (core set,
+    dependency environment lock) -- a dependency change after
+    seeing results is a frozen change too (r97). A paper's
+    identity across packages is its normalized DOI (paper_id is
+    a package-local label; relabeling does not launder exposure,
+    r97), falling back to paper_id for legacy rows without one.
+    For every OTHER preliminary in the attempts log, EVERY
     package present in that preliminary's committed TREE is
-    examined (tree content is the registration contract -- a
-    package whose CSV was committed before the preliminary commit
-    itself is still part of its tree, r96): where a package's
-    manifest carries a core_set_hash DIFFERENT from the current
-    core, its papers are exposed, and reusing any of them under
-    the new core is a problem (one per paper). Packages whose
-    manifest or CSV cannot be read contribute nothing here --
-    reachability and binding of those preliminaries are the log
-    gate's own checks."""
+    examined; where a package's frozen identity differs from the
+    current one, its papers are exposed, and reusing any of them
+    is a problem (one per paper). Packages that cannot be read
+    contribute nothing here -- reachability and binding of those
+    preliminaries are the log gate's own checks."""
     problems = []
     reported = set()
     seen = set()
@@ -4491,7 +4601,16 @@ def _prior_exposure_problems(repo, entries, current_prelim,
                 continue
             if not isinstance(doc, dict):
                 continue
-            if doc.get("core_set_hash") in (None, current_core_hash):
+            prior_core = doc.get("core_set_hash")
+            core_differs = (prior_core is not None
+                            and prior_core != current_core_hash)
+            prior_env = _manifest_env_locks(
+                doc, lambda rel: _git_show_bytes(
+                    repo, pc, prefix + rel))
+            env_differs = bool(
+                prior_env and current_env_locks
+                and prior_env != set(current_env_locks))
+            if not (core_differs or env_differs):
                 continue
             craw = _git_show_bytes(repo, pc, csv_path)
             if craw is None:
@@ -4501,16 +4620,26 @@ def _prior_exposure_problems(repo, entries, current_prelim,
                 rows = list(rd)
             except Exception:
                 continue
+            keys = {}
             for row in rows:
                 pid = (row.get("paper_id") or "").strip()
-                if (pid and pid in current_papers
-                        and pid not in reported):
+                if not pid:
+                    continue
+                doi = (row.get("doi") or "").strip().lower()
+                if doi:
+                    keys[pid] = doi
+                else:
+                    keys.setdefault(pid, pid)
+            for pid in sorted(keys):
+                if keys[pid] in current_keys and pid not in reported:
                     reported.add(pid)
+                    what = ("core" if core_differs else "environment lock")
                     problems.append(
-                        f"paper {pid} was already exposed under a "
-                        f"different frozen core (preliminary "
-                        f"{pc[:12]}); spec 4.4 requires fresh "
-                        f"papers after a core change")
+                        f"paper {pid} (identity {keys[pid]}) was "
+                        f"already exposed under a different frozen "
+                        f"{what} (preliminary {pc[:12]}); spec 4.4 "
+                        f"requires fresh papers after a frozen "
+                        f"change")
     return problems
 
 
@@ -4638,9 +4767,22 @@ def cmd_finalize(args):
         _entries = read_attempts(attempts_log_path(args, pkg))
     except Exception:
         _entries = []
+    _cur_keys = set()
+    for r in rows:
+        _d = (r.get("doi") or "").strip().lower()
+        _cur_keys.add(_d if _d else r["paper_id"])
+
+    def _disk_bytes(rel):
+        try:
+            with open(os.path.join(pkg, rel), "rb") as _bf:
+                return _bf.read()
+        except OSError:
+            return None
+
+    _cur_env = _manifest_env_locks(manifest, _disk_bytes)
     refusals += _prior_exposure_problems(
         repo, _entries, manifest.get("preliminary_commit"),
-        {r["paper_id"] for r in rows}, manifest.get("core_set_hash"))
+        _cur_keys, manifest.get("core_set_hash"), _cur_env)
     _committed_idx = _git_show_bytes(
         repo, reg_commit,
         _repo_rel(idx_path, repo)) if reg_commit else None

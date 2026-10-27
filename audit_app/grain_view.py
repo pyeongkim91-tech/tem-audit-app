@@ -318,8 +318,17 @@ class GrainView(QWidget):
             QMessageBox.warning(self, "불러오기 실패",
                                 "summary.json / grains.csv가 없습니다.")
             return
-        with open(summary_path, encoding="utf-8") as f:
-            summary = json.load(f)
+        try:
+            with open(summary_path, encoding="utf-8") as f:
+                summary = json.load(f)
+        except (OSError, ValueError, UnicodeDecodeError):
+            QMessageBox.warning(self, "불러오기 실패",
+                                "summary.json을 읽을 수 없습니다.")
+            return
+        if not isinstance(summary, dict):
+            QMessageBox.warning(self, "불러오기 실패",
+                                "summary.json이 객체가 아닙니다.")
+            return
         # the summary's own config and calibration values are
         # validated before any comparison consumes them: a NaN
         # operand makes tolerance comparisons silently false
