@@ -209,3 +209,6 @@ v103 동결 과정에서 사고가 두 건 있었다. 기준선 쓰기 직후 �
 - v105: 세 곳을 거부로 전환. parent_files는 _reg_pkg 기반 행동 검사로 검증 (로컬 선행 확인 + 양쪽 Mac 스위트). index·diagnostics 가드의 행동 검사는 판정 재현 세트 단계에서 다루기로 명시. 단위 282 PASS (양쪽 Mac), G1 PASS 양쪽. grain_view 무변경이라 GUI E2E는 v104 통과분이 유효하다.
 - r102 (v105): Kiro 실행 중, Codex는 21:45 자동 시작 예약 — Codex 채널의 유효 판정은 r99 이후 처음이다. 두 채널 모두 CRITICAL·MAJOR 없이 끝나면 리뷰 루프를 닫고 문헌 검증 단계로 넘어간다.
 - 운영 메모: VM /tmp (tmpfs 512MB)가 로컬 스모크 실행의 임시 디렉터리로 가득 차 Errno 28이 한 번 발생했다 — 원인은 mini 디스크 사고와 무관하며, 정리 후 복구됐다. VM 로컬 실행은 TMPDIR을 워크스페이스로 고정한다.
+- r102 Codex (v105): NOT-READY, MAJOR 3건 — 인덱스 JSON null 수용, 진단 멤버 비객체 충돌 (Kiro r102와 독립 수렴, v106에서 해소), 최상위 g1_report 비객체를 부재로 취급. v107에서 나머지를 닫았다.
+- r103 (v107): Kiro 유효 5건 (읽을 수 없는 입력이 트레이스백으로 새는 경로들) → v108. Codex는 MAJOR 1건 (GUI 곡물 레코드 비객체 역참조) + MINOR 3건 → v109. v106-v107 대상 검사는 Codex가 전부 OK로 확인했다.
+- v108·v109 동결 완료: 단위 290·292 PASS (양쪽 Mac), G1 PASS 양쪽, GUI E2E v109 통과 (null 곡물 레코드 거부 포함). r104 확인 라운드가 양 채널에서 진행 중이다 — 여기서 CRITICAL·MAJOR가 없으면 루프를 닫는다.
