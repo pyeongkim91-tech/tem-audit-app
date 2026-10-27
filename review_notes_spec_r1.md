@@ -918,3 +918,4 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - v119 동결 (2026-10-28): 단위 317건 중 316 PASS (양쪽 Mac, 과도기 v75 FAIL만), G1 PASS 양쪽 Mac, GUI E2E v119 PASS (비 UTF-8 grains.csv 거부 포함). v119 검사는 양쪽 Mac에서 실제 분기로 실행됨 (정밀도 경로 검사 키는 행 ID 3요소 형식으로 확정).
 - r112 Kiro (스펙 v119): sys.exit(0) 제출 — 기각 (4번째, 코드 근거: exit는 FAILED 조건부 sys.exit(1) 두 번뿐이고 성공 경로는 끝까지 도달한다). 중간 게이트의 ALL PASSED 인쇄만 제거.
 - r112 Codex (스펙 v119): NOT-READY, MAJOR 4 + MINOR 2 전부 채택 — analyze 무효화 진입점·발행 순서, attempts None 수락, finalize 사전 해시 2곳, 두 번째 캘리브레이션의 행 이탈화, 디지타이즈 도출 경로, 방향 경계 허용오차. v120에 반영.
+- 스펙 v120 동결: 단위 323건 (양쪽 Mac 동일: 322 PASS + 병합 전 과도기 v75 FAIL), G1 양쪽 PASS. v120 검사 중 테스트 결함 1건 (픽스처 분석의 종료 코드 기대값: partial 상태는 0이 아니라 2) 을 실행으로 잡아 정정.
