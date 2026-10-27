@@ -885,3 +885,4 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - r102 (스펙 v105): Kiro 유효 3건 전부 채택 — parent_files 검사가 이탈 행의 조기 종료 뒤에 있어 닿지 않던 점 (프레임 수준으로 이동), diagnostics 멤버·항목의 비객체 충돌, reports 바인딩의 falsy 비객체를 부재로 취급하던 점. v106에 반영. Codex r102는 v105 트리로 별도 진행 중.
 - v106 동결 (2026-10-27): 단위 285건 중 284 PASS (양쪽 Mac, 과도기 v75 FAIL만), G1 PASS 양쪽 Mac. grain_view 무변경. Codex r102 (v105 트리) 진행 중 — 복귀하면 처분한다.
 - r102 Codex (스펙 v105): NOT-READY, MAJOR 3건. 진단 멤버 비객체 충돌은 Kiro r102와 독립 수렴해 v106에서 이미 해소. 신규 2건 — 인덱스 JSON null이 읽기 실패 sentinel과 겹쳐 검사를 건너뛰던 점, 최상위 g1_report 비객체를 부재로 취급하던 점 — 과 제출 진단 레코드의 불완전 항목 KeyError를 v107에 반영.
+- v107 동결 (2026-10-27): 단위 288건 중 287 PASS (양쪽 Mac, 과도기 v75 FAIL만), G1 PASS 양쪽 Mac. grain_view 무변경. r103 확인 라운드 양 채널 송부.
