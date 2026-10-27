@@ -1038,12 +1038,15 @@ def _token_signer_fingerprint(token_path, tsa_cert_path):
             with open(tok_file, "wb") as f:
                 f.write(token_bytes)
             signer = os.path.join(td, "signer.pem")
-            r = subprocess.run(
-                ["openssl", "cms", "-verify", "-inform", "DER",
-                 "-in", tok_file, "-CAfile", tsa_cert_path,
-                 "-purpose", "any",
-                 "-out", os.devnull, "-signer", signer],
-                capture_output=True, text=True)
+            try:
+                r = subprocess.run(
+                    ["openssl", "cms", "-verify", "-inform", "DER",
+                     "-in", tok_file, "-CAfile", tsa_cert_path,
+                     "-purpose", "any",
+                     "-out", os.devnull, "-signer", signer],
+                    capture_output=True, text=True)
+            except OSError:
+                return None
             if r.returncode != 0 or not os.path.isfile(signer):
                 return None
             fp = _cert_fingerprint(signer)
@@ -1059,14 +1062,20 @@ def verify_rfc3161_token_for_file(token_path, data_path, tsa_cert_path):
     carries no accuracy), ordering (bool)} from the TST text dump."""
     if not (os.path.isfile(token_path) and os.path.isfile(tsa_cert_path)):
         return False, None
-    r = subprocess.run(
-        ["openssl", "ts", "-verify", "-data", data_path, "-in", token_path,
-         "-CAfile", tsa_cert_path],
-        capture_output=True, text=True)
+    try:
+        r = subprocess.run(
+            ["openssl", "ts", "-verify", "-data", data_path, "-in",
+             token_path, "-CAfile", tsa_cert_path],
+            capture_output=True, text=True)
+    except OSError:
+        return False, None
     if r.returncode != 0 or "Verification: OK" not in (r.stdout + r.stderr):
         return False, None
-    r2 = subprocess.run(["openssl", "ts", "-reply", "-in", token_path, "-text"],
-                        capture_output=True, text=True)
+    try:
+        r2 = subprocess.run(["openssl", "ts", "-reply", "-in", token_path,
+                             "-text"], capture_output=True, text=True)
+    except OSError:
+        return False, None
     info = {"gen_time": None, "accuracy_s": None, "ordering": False,
             "signer_fp": _token_signer_fingerprint(token_path,
                                                    tsa_cert_path)}
@@ -1094,6 +1103,15 @@ def verify_rfc3161_token_for_file(token_path, data_path, tsa_cert_path):
                 info["accuracy_s"] = total
         elif ls.startswith("Ordering:"):
             info["ordering"] = ls.split(":", 1)[1].strip().lower() == "yes"
+    # the signer pin binds acceptance itself, not only the ordering
+    # shortcut (r95): a chain-valid token from a DIFFERENT signer
+    # under the pinned CA is not the registered TSA's token. The
+    # pinned file is a PEM bundle ordered signer-first, then chain;
+    # its first certificate is the pin (spec 4.2)
+    _pinned = _cert_fingerprint(tsa_cert_path)
+    if not info["signer_fp"] or not _pinned \
+            or info["signer_fp"] != _pinned:
+        return False, None
     return True, info
 
 
@@ -1322,7 +1340,12 @@ def cmd_fixture(args):
         # the current tree and ends BASELINE_WRITTEN -- including
         # when an identical or differing entry already exists (r72)
         if os.path.isfile(baseline_path):
-            doc = _load_json(baseline_path)
+            try:
+                doc = _load_json(baseline_path)
+            except gc.GrainError:
+                return _invalid("FIXTURE_BASELINE.json exists but is "
+                                "not parseable JSON; repair or remove "
+                                "it deliberately (spec 2.6)")
             if not isinstance(doc, dict) or not isinstance(
                     doc.get("platforms"), dict):
                 doc = {"schema": 2, "platforms": {}}
@@ -1343,7 +1366,11 @@ def cmd_fixture(args):
     if not os.path.isfile(baseline_path):
         return _invalid("FIXTURE_BASELINE.json is absent; create it deliberately "
                         "with --write-baseline and commit it before gating")
-    doc = _load_json(baseline_path)
+    try:
+        doc = _load_json(baseline_path)
+    except gc.GrainError:
+        return _invalid("FIXTURE_BASELINE.json is not parseable JSON "
+                        "(spec 2.6: an INVALID gate, not a crash)")
     platforms = doc.get("platforms") if isinstance(doc, dict) else None
     committed = (platforms.get(tag)
                  if isinstance(platforms, dict) else None)
@@ -2697,8 +2724,8 @@ def _run_analyze_with_scale(image_path, cal_path, roi_path, cfg, nm_per_px, out_
         "roi": {"file_sha256": roi_h, "rect": list(rect),
                 "given_path": roi_path},
         "warnings": (["short_scale_bar"]
-                     if method == "bar" and bar_px is not None
-                     and bar_px < 50.0 else []),
+                     if bar_px is not None and bar_px < 50.0
+                     else []),
         "calibration": {"nm_per_px": nm_per_px, "u": u, "method": method,
                         "bar_px": bar_px, "file_sha256": gc.file_sha256(cal_path),
                         "effective_hash": eff_cal_h},
@@ -4111,6 +4138,7 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
         # set is a union of branch intervals, not its min-max hull
         # (r63 counterexample: disjoint branches straddling the band
         # rescued a definite FAIL through the hull alone).
+        b2_capped = False
         if (c["meta"]["role"] == "primary"
                 and c["meta"]["statistic"] == "mean_ecd"
                 and cand in ("PASS", "FAIL")
@@ -4150,16 +4178,15 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
                         and bhi / den_lo >= 0.80
                         for blo, bhi, rep in branches)
                 if b2_fire:
-                    c["status"] = "INCONCLUSIVE"
-                    # a crossing shown only by the conservative outer
-                    # bound is unresolved, not demonstrated (stage E
-                    # discipline); a vanishing population is
-                    # demonstrated either way
+                    # record the B2 reason and fall through: stage
+                    # D/E reasons that also fired are accumulated
+                    # too (spec 4.3, r95 -- the v98 accumulation
+                    # stopped at this earlier continue)
                     if not b2_vanish and not b2_exact:
                         c["codes"].append("calibration_unresolved")
                     else:
                         c["codes"].append("calibration_sensitive")
-                    continue
+                    b2_capped = True
         sd = _f(c["meta"]["reported_sd"])
         sd_fire = cand != "FAIL" and sd is not None \
             and abs(c["m"] - c["v"]) > sd
@@ -4183,7 +4210,7 @@ def judge_batch(rows, summaries, diagnostics, deviations=None):
                     c["codes"].append("calibration_unresolved")
             c["status"] = "INCONCLUSIVE"
             continue
-        c["status"] = cand
+        c["status"] = "INCONCLUSIVE" if b2_capped else cand
 
     conditions_out = {}
     for (paper, cond), c in conds.items():
@@ -4394,6 +4421,74 @@ def _sensitivity_report(rows, summaries, pair_store, deviated_conditions):
     return report
 
 
+def _prior_exposure_problems(repo, entries, current_prelim,
+                             current_papers, current_core_hash):
+    """Spec 4.4 fresh-paper rule (r95): confirmatory status after a
+    frozen-core change can only be re-established with NEW papers.
+    For every OTHER preliminary in the attempts log whose package
+    manifest (read from its commit) carries a DIFFERENT core_set_hash,
+    its registered papers are exposed; reusing any of them under the
+    new core is a problem. Packages whose manifest cannot be read
+    from the commit contribute nothing here -- reachability and
+    binding of those preliminaries are the log gate's own checks."""
+    problems = []
+    seen = set()
+    for e in entries:
+        if not isinstance(e, dict):
+            continue
+        pc = e.get("preliminary_commit")
+        if not pc or pc == current_prelim or pc in seen:
+            continue
+        seen.add(pc)
+        r = subprocess.run(
+            ["git", "-C", repo, "ls-tree", "-r", "--name-only", pc],
+            capture_output=True, text=True)
+        if r.returncode != 0:
+            continue
+        names = r.stdout.splitlines()
+        man_paths = [n for n in names
+                     if n == "manifest.json"
+                     or n.endswith("/manifest.json")]
+        for mp in man_paths:
+            raw = _git_show_bytes(repo, pc, mp)
+            if raw is None:
+                continue
+            try:
+                doc = json.loads(raw)
+            except Exception:
+                continue
+            if not isinstance(doc, dict):
+                continue
+            if doc.get("core_set_hash") in (None, current_core_hash):
+                continue
+            pkg_prefix = mp[: -len("manifest.json")]
+            csv_names = [n for n in names
+                         if n.startswith(pkg_prefix)
+                         and (n.endswith("preliminary_registration.csv")
+                              or n.endswith("registration.csv"))]
+            exposed = set()
+            for cn in csv_names:
+                craw = _git_show_bytes(repo, pc, cn)
+                if craw is None:
+                    continue
+                try:
+                    rd = csv.DictReader(
+                        io.StringIO(craw.decode("utf-8")))
+                    for row in rd:
+                        pid = (row.get("paper_id") or "").strip()
+                        if pid:
+                            exposed.add(pid)
+                except Exception:
+                    continue
+            for pid in sorted(exposed & set(current_papers)):
+                problems.append(
+                    f"paper {pid} was already exposed under a "
+                    f"different frozen core (preliminary {pc[:12]}); "
+                    f"spec 4.4 requires fresh papers after a core "
+                    f"change")
+    return problems
+
+
 def cmd_finalize(args):
     pkg = args.registration
     refusals = []
@@ -4512,6 +4607,15 @@ def cmd_finalize(args):
         attempts_log_path(args, pkg), repo, reg_commit)
     if att_commit_prob:
         refusals.append(att_commit_prob)
+    # fresh-paper enforcement (spec 4.4, r95): papers exposed under
+    # an earlier, different frozen core cannot reappear here
+    try:
+        _entries = read_attempts(attempts_log_path(args, pkg))
+    except Exception:
+        _entries = []
+    refusals += _prior_exposure_problems(
+        repo, _entries, manifest.get("preliminary_commit"),
+        {r["paper_id"] for r in rows}, manifest.get("core_set_hash"))
     _committed_idx = _git_show_bytes(
         repo, reg_commit,
         _repo_rel(idx_path, repo)) if reg_commit else None

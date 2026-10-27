@@ -192,6 +192,28 @@ check("sd_outside and sensitivity_flip accumulate",
       c["status"] == "INCONCLUSIVE" and "sd_outside" in c["codes"]
       and "sensitivity_flip" in c["codes"], str(c))
 
+# 13c - B2 + D + E accumulate together (r95; Codex's payload):
+# the attainable-set cap, the SD cap and a sensitivity flip all
+# fire on one condition and every code is recorded
+_g13c = ([{"ecd_nm": 90.1, "touches_border": False, "used": True}] * 270
+         + [{"ecd_nm": 200.0, "touches_border": False, "used": True}] * 30)
+_r13c = row(sd="0.01")
+_r13c["reported_value"] = "101"
+_r13c["reported_precision"] = "1"
+_r13c["_u"] = 0.10
+_rid13c = row_id_of(_r13c)
+_prim13c = {_rid13c: ecd_summary(101.09, grains=_g13c)}
+_var13c = {(_rid13c, "sensitivity_1.4"): ecd_summary(
+    200.0, grains=[{"ecd_nm": 200.0, "touches_border": False,
+                    "used": True}] * 30)}
+conds, _ = judge([_r13c], _prim13c, variants=_var13c)
+c = conds["P1/C1"]
+check("B2, sd_outside and sensitivity_flip accumulate",
+      c["status"] == "INCONCLUSIVE"
+      and "calibration_sensitive" in c["codes"]
+      and "sd_outside" in c["codes"]
+      and "sensitivity_flip" in c["codes"], str(c))
+
 # 14 — stage E: d_expected sensitivity point-category flip
 r14 = [row()]
 rid14 = row_id_of(r14[0])

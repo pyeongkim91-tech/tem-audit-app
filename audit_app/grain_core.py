@@ -524,13 +524,17 @@ def _expand_strip(srect, W, H, pad=8):
     (the complement lookup then rejects it)."""
     x0, y0, x1, y1 = srect
     contacts = []
-    if y1 == H:
+    # an edge is a candidate when the pad expansion REACHES it
+    # (gap <= pad): the strip is the expanded box, so an inset bbox
+    # within pad of an edge still defines a strip on that edge
+    # (r95). The contact length is the bbox's projection on the edge
+    if H - y1 <= pad:
         contacts.append((x1 - x0, 0, "bottom"))
-    if x1 == W:
+    if W - x1 <= pad:
         contacts.append((y1 - y0, 1, "right"))
-    if y0 == 0:
+    if y0 <= pad:
         contacts.append((x1 - x0, 2, "top"))
-    if x0 == 0:
+    if x0 <= pad:
         contacts.append((y1 - y0, 3, "left"))
     if not contacts:
         return srect

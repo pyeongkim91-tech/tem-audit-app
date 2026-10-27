@@ -989,6 +989,17 @@ _code_ds, summ_ds, _rds = cli.run_analyze_dataset_default(
     os.path.join(tmp, "out_ds"))
 check("v69 dataset-default analyze records provenance",
       summ_ds["calibration"]["method"] == "dataset_default")
+check("v99 direct dataset calibration carries no bar warning",
+      summ_ds["warnings"] == [])
+_dsbar_path = os.path.join(tmp, "dataset_cal_bar.json")
+with open(_dsbar_path, "w", encoding="utf-8") as f:
+    json.dump({"scope": "dataset", "declared_uncertainty_rel": 0.01,
+               "bar": {"px": 40.0, "value": 100, "unit": "nm"}}, f)
+_code_dsb, summ_dsb, _rdsb = cli.run_analyze_dataset_default(
+    img_ds, _dsbar_path, roi_path, gc.default_config(),
+    os.path.join(tmp, "out_ds_bar"))
+check("v99 dataset-default BAR below 50 px warns (r95)",
+      summ_dsb["warnings"] == ["short_scale_bar"])
 
 # registration enumeration contracts: a misspelled basis must not
 # silently suppress the population cap, and published distributions
@@ -1218,6 +1229,9 @@ class _FakeRun:
         self._text = text
 
     def __call__(self, cmd, capture_output=True, text=True):
+        if "-signer" in cmd:
+            with open(cmd[cmd.index("-signer") + 1], "w") as f:
+                f.write("FAKE SIGNER")
         out = "Verification: OK" if "-verify" in cmd else self._text
         return _types.SimpleNamespace(returncode=0, stdout=out, stderr="")
 
@@ -1227,9 +1241,13 @@ def _token_info(text):
     orig = cli.subprocess.run
     cli.subprocess.run = fake.__call__
     try:
-        for _nm in ("tok.tsr", "data.bin", "tsa.pem"):
+        def _tlv(payload):
+            return bytes([0x30, len(payload)]) + payload
+        _resp = _tlv(_tlv(b"status") + _tlv(b"TOKEN"))
+        for _nm, _data in (("tok.tsr", _resp), ("data.bin", b"x"),
+                           ("tsa.pem", b"x")):
             with open(os.path.join(tmp, _nm), "wb") as f:
-                f.write(b"x")
+                f.write(_data)
         ok, info = cli.verify_rfc3161_token_for_file(
             os.path.join(tmp, "tok.tsr"), os.path.join(tmp, "data.bin"),
             os.path.join(tmp, "tsa.pem"))
@@ -2529,6 +2547,83 @@ check("v98 unwrap of garbage returns None",
       cli._extract_tstoken(_p98) is None)
 check("v98 signer fingerprint of garbage is None",
       cli._token_signer_fingerprint(_p98, _p98) is None)
+
+# v99 (r95): strip edge selection by expansion reach -- Codex's
+# inset bbox ([300,280,390,292] in a 400x300 panel) expands to the
+# bottom strip; a bbox beyond pad of every edge stays unchanged
+check("v99 inset strip bbox expands to its edge",
+      gc._expand_strip((300, 280, 390, 292), 400, 300)
+      == (0, 272, 400, 300))
+check("v99 floating bbox is not a strip",
+      gc._expand_strip((100, 100, 150, 120), 400, 300)
+      == (100, 100, 150, 120))
+check("v99 touching bbox expansion unchanged",
+      gc._expand_strip((300, 280, 390, 300), 400, 300)
+      == (0, 272, 400, 300))
+
+# v99 (r95): an unparseable baseline file is an INVALID gate in
+# both modes, never a traceback and never a silent reset
+if os.environ.get("GRAIN_FIXTURE_SUITE_NESTED"):
+    print("SKIP v99 fixture-command corrupt-baseline section (nested invocation from cmd_fixture)")
+else:
+    _fix_out99 = os.path.join(tmp, "fixw99")
+    _fix_base99 = os.path.join(tmp, "fixbase99.json")
+    with open(_fix_base99, "w", encoding="utf-8") as f:
+        f.write("{ this is not json")
+    _ns99g = _types.SimpleNamespace(
+        out=_fix_out99, write_baseline=False,
+        baseline_path=_fix_base99, config=None)
+    _rc99 = cli.cmd_fixture(_ns99g)
+    _rep99 = json.load(open(os.path.join(_fix_out99, "g1_report.json")))
+    check("v99 corrupt baseline gates INVALID, not a traceback",
+          _rc99 != 0 and _rep99["verdict"] == "INVALID")
+    _ns99w = _types.SimpleNamespace(
+        out=_fix_out99, write_baseline=True,
+        baseline_path=_fix_base99, config=None)
+    _rc99w = cli.cmd_fixture(_ns99w)
+    _rep99w = json.load(open(os.path.join(_fix_out99, "g1_report.json")))
+    check("v99 corrupt baseline refuses the write too",
+          _rc99w != 0 and _rep99w["verdict"] == "INVALID")
+
+# v99 (r95): fresh-paper exposure helper against a fabricated repo
+import subprocess as _sp99
+_repo99 = os.path.join(tmp, "repo99")
+_sp99.run(["git", "init", "-q", _repo99], check=True)
+_sp99.run(["git", "-C", _repo99, "config", "user.email", "t@t"],
+          check=True)
+_sp99.run(["git", "-C", _repo99, "config", "user.name", "t"],
+          check=True)
+
+
+def _pkg99(name, core, papers):
+    d = os.path.join(_repo99, name)
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "manifest.json"), "w") as f:
+        json.dump({"core_set_hash": core}, f)
+    with open(os.path.join(d, "preliminary_registration.csv"),
+              "w") as f:
+        f.write("paper_id,condition_id\n")
+        for pp in papers:
+            f.write(f"{pp},C1\n")
+    _sp99.run(["git", "-C", _repo99, "add", "-A"], check=True)
+    _sp99.run(["git", "-C", _repo99, "commit", "-q", "-m", name],
+              check=True)
+    return _sp99.run(["git", "-C", _repo99, "rev-parse", "HEAD"],
+                     capture_output=True, text=True).stdout.strip()
+
+
+_c_old = _pkg99("pkg_old", "coreOLD", ["PAP_OLD"])
+_c_same = _pkg99("pkg_same", "coreNEW", ["PAP_OLD"])
+_entries99 = [{"kind": "diagnostic", "preliminary_commit": _c_old},
+              {"kind": "diagnostic", "preliminary_commit": _c_same}]
+_probs99 = cli._prior_exposure_problems(
+    _repo99, _entries99, "currentprelim", {"PAP_OLD"}, "coreNEW")
+check("v99 paper exposed under a different core is a problem",
+      len(_probs99) == 1 and "PAP_OLD" in _probs99[0])
+check("v99 same-core reuse and fresh papers are fine",
+      cli._prior_exposure_problems(
+          _repo99, _entries99, "currentprelim", {"PAP_NEW"},
+          "coreNEW") == [])
 
 print()
 if FAILED:
