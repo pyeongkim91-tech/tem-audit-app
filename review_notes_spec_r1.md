@@ -902,3 +902,5 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - r106 Kiro (스펙 v113): HIGH 1건 — batch 하드 오류 정리의 실패 은폐. 축소 채택: 정리 실패를 abort 메시지에 표기. v114.
 - r106 Codex (스펙 v113): NOT-READY, MAJOR 2 + MINOR 2. 채택: finalize 나머지 재실행 경로 2곳의 거부화, batch 이탈 행 부분 산출물 제거, v112 검사의 페이로드 교체. 문헌 primary 부재는 종전 처분 (확장 절차) 유지. v113 동결에는 GUI E2E v113 통과 (mask 형태·lbar 거부 포함)를 함께 기록한다.
 - v114 동결 (2026-10-28): 단위 300건 중 299 PASS (양쪽 Mac, 과도기 v75 FAIL만), G1 PASS 양쪽 Mac. v112 검사 (읽기 불가 파일)는 양쪽 Mac에서 capability skip이 아닌 실제 분기로 실행됨을 확인했다.
+- r107 Kiro (스펙 v114): HIGH 3건 전부 채택 — analyze 이미지 해시의 코드화, 등록 바인딩 대조의 _safe_sha256, batch stale 정리 실패의 표면화. v115에 반영.
+- r107 Codex: 사용량 한도로 무효 (재시도 가능 시각 02:45 KST 명시). 판정 없음 — r108에서 v115 트리로 재시도한다.

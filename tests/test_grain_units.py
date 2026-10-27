@@ -3476,6 +3476,43 @@ check("v113 direct second calibration allowed without bar_only",
       not any("second calibration" in p for p in _p113c))
 
 
+
+# ---------------- v115: r107 (Kiro) fixes ----------------
+# an unreadable bound input is a row deviation, not a crash; an
+# unreadable analyze image is the coded image_load_failed error.
+# (chmod payload; capability skip where the file stays readable)
+_pk115 = _reg_pkg("unread115", {})
+_img115 = os.path.join(_pk115, os.path.basename(img_path))
+os.chmod(_img115, 0)
+try:
+    with open(_img115, "rb"):
+        pass
+    _readable115 = True
+except OSError:
+    _readable115 = False
+if _readable115:
+    check("v115 unreadable inputs (capability skip)", True)
+    check("v115 unreadable analyze image (capability skip)", True)
+else:
+    _r115, _m115, _p115, _ri115 = cli.load_registration(
+        _pk115, phase="closing", bar_only=True)
+    check("v115 unreadable bound image is a row deviation",
+          any(v[0] == "image_changed" for v in _ri115.values()))
+    try:
+        cli.run_analyze(_img115, os.path.join(
+            _pk115, os.path.basename(cal_path)), os.path.join(
+            _pk115, os.path.basename(roi_path)), gc.default_config(),
+            os.path.join(_tmp, "unread115_out"))
+        _ge115 = None
+    except gc.GrainError as ge:
+        _ge115 = ge.code
+    except OSError:
+        _ge115 = "RAW-OSERROR"
+    check("v115 unreadable analyze image is image_load_failed",
+          _ge115 == "image_load_failed")
+os.chmod(_img115, 0o644)
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

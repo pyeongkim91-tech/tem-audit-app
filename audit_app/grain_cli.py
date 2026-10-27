@@ -43,6 +43,16 @@ def _load_json(path):
         raise gc.GrainError("bad_json", f"unparseable JSON in {path}: {e}")
 
 
+def _image_sha256(path):
+    """Hash an analyze input image; an unreadable image is the
+    coded image_load_failed error, not a raw OSError (r107)."""
+    try:
+        return gc.file_sha256(path)
+    except OSError as e:
+        raise gc.GrainError(
+            "image_load_failed", f"cannot read image {path}: {e}")
+
+
 def _safe_sha256(path):
     """file_sha256 that returns None instead of raising OSError:
     an unreadable artifact is a refusal, never a crash (r104)."""
@@ -1211,7 +1221,7 @@ def run_analyze(image_path, cal_path, roi_path, cfg, out_dir, primary=True):
     for pth in (image_path, cal_path, roi_path):
         if not os.path.isfile(pth):
             raise gc.GrainError("missing_input", f"input file not found: {pth}")
-    image_sha = gc.file_sha256(image_path)
+    image_sha = _image_sha256(image_path)
     try:
         with Image.open(image_path) as gray_head:
             W, H = gray_head.size
@@ -1871,7 +1881,7 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
             if not os.path.isfile(p):
                 row_input[rid] = ("input_missing",
                                   f"missing file {row[path_key]}")
-            elif gc.file_sha256(p) != row[hash_key]:
+            elif _safe_sha256(p) != row[hash_key]:
                 row_input[rid] = (code, f"{path_key} hash mismatch")
         # reported value / precision mechanical checks
         digitized = (row.get("reported_source") or "printed").strip() == "digitized"
@@ -2900,7 +2910,7 @@ def _run_analyze_with_scale(image_path, cal_path, roi_path, cfg, nm_per_px, out_
         raise gc.GrainError("bad_calibration",
                             f"effective nm_per_px must be finite and "
                             f"positive, got {nm_per_px!r}")
-    image_sha = gc.file_sha256(image_path)
+    image_sha = _image_sha256(image_path)
     gray = gc.load_image_gray(image_path)
     H, W = gray.shape
     cal_doc = _load_json(cal_path)
@@ -3385,7 +3395,12 @@ def cmd_batch(args):
     for _row in rows:
         _rd = os.path.join(out_root, _safe_dir(row_id_of(_row)))
         if os.path.isdir(_rd):
-            _shutil.rmtree(_rd)
+            try:
+                _shutil.rmtree(_rd)
+            except OSError as _ce:
+                raise SystemExit(
+                    f"batch aborted: cannot clear stale output "
+                    f"for row {row_id_of(_row)}: {_ce}")
     entries = []
     deviations = []
     for row in rows:
