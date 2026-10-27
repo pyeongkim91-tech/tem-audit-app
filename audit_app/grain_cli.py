@@ -577,7 +577,8 @@ def attempts_log_problem(log_path, manifest, pkg, repo):
     diag_entries = [e for e in entries
                     if e.get("kind") == "diagnostic"
                     and e.get("preliminary_commit") == prelim]
-    if not diag_entries or diag_entries[-1].get("diagnostics_sha256") != diag_hash:
+    if not diag_hash or not diag_entries or \
+            diag_entries[-1].get("diagnostics_sha256") != diag_hash:
         return "attempts log has no diagnostic entry binding this batch's diagnostics"
     abandoned = {e.get("preliminary_commit") for e in entries
                  if e.get("kind") == "abandon"}
@@ -854,7 +855,7 @@ def expansion_protocol_problem(manifest, pkg_dir, repo=None, prelim_commit=None)
     path = os.path.join(pkg_dir, rel)
     if not rel or not os.path.isfile(path):
         return "declared expansion protocol file missing from the package"
-    if gc.file_sha256(path) != proto.get("sha256"):
+    if _safe_sha256(path) != proto.get("sha256"):
         return "expansion protocol file hash mismatch"
     if repo and prelim_commit:
         # the freeze commit must be NAMED and must be a STRICT ancestor
@@ -1701,7 +1702,7 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
 
     if phase == "closing":
         prelim = os.path.join(pkg_dir, "preliminary_registration.csv")
-        if not os.path.isfile(prelim) or gc.file_sha256(prelim) != gc.file_sha256(csv_path):
+        if not os.path.isfile(prelim) or _safe_sha256(prelim) != _safe_sha256(csv_path):
             problems.append("closing registration differs from preliminary registration")
 
     seen_img, seen_panel = set(), set()
@@ -1898,9 +1899,13 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
                 ("image_path", "image_sha256", "image_changed"),
                 ("roi_file", "roi_sha256", "roi_changed"),
                 ("calibration_file", "calibration_sha256",
-                 "calibration_changed")):
+                 "calibration_changed"),
+                ("second_calibration_file", "second_calibration_sha256",
+                 "second_calibration_changed")):
             if rid in row_input:
                 break
+            if not (row.get(path_key) or "").strip():
+                continue  # optional binding absent (second calibration)
             p = os.path.join(base, row[path_key])
             if not os.path.isfile(p):
                 row_input[rid] = ("input_missing",
@@ -2079,7 +2084,7 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
                             _n2 = math.hypot(*_v2)
                             if _n1 > 0 and _n2 > 0 and abs(
                                     _v1[0] * _v2[1] - _v1[1] * _v2[0]
-                                    ) / (_n1 * _n2) < 0.5:
+                                    ) / (_n1 * _n2) < 0.5 - 1e-9:
                                 problems.append(
                                     f"{rid}: second scale bar is not "
                                     f"in a different direction (spec "
@@ -3022,7 +3027,6 @@ def _run_analyze_with_scale(image_path, cal_path, roi_path, cfg, nm_per_px, out_
                     "touches_border": g["touches_border"],
                     "used": g["used"]} for g in res["grains"]],
     }
-    _write_json(summary, os.path.join(out_dir, "summary.json"))
     # grains.csv (same contract as analyze)
     grains_path = os.path.join(out_dir, "grains.csv")
     with open(grains_path, "w", newline="", encoding="utf-8") as f:
@@ -3037,6 +3041,9 @@ def _run_analyze_with_scale(image_path, cal_path, roi_path, cfg, nm_per_px, out_
                         g["feret_diameter_max"], g["axis_major_length"],
                         g["axis_minor_length"], g["centroid_x_px"], g["centroid_y_px"],
                         g["solidity"], g["touches_border"], g["used"], ";".join(flags)])
+    # the summary is written LAST: its presence certifies a complete
+    # run, so a failure anywhere above leaves no summary (r112)
+    _write_json(summary, os.path.join(out_dir, "summary.json"))
     code = 0 if res["status"] == "ok" else 2
     return code, summary, res
 
@@ -3302,6 +3309,9 @@ def registration_index_digest(pkg_dir, rows, manifest, closing=True):
     _pp = {}
     for _r in rows:
         if _r["role"] == "excluded":
+            continue
+        if (_r.get("reported_source") or "printed").strip() == "digitized":
+            _pp[row_id_of(_r)] = "digitization_uncertainty"
             continue
         try:
             _pp[row_id_of(_r)] = derive_precision(
@@ -5937,6 +5947,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     try:
         if args.cmd == "analyze":
+            _clear_run_artifacts(args.out)
             cfg = _load_json(args.config) if args.config else gc.default_config()
             if not args.calibration and not args.dataset_calibration:
                 raise gc.GrainError(

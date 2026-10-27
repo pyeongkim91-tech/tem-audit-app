@@ -799,7 +799,6 @@ print()
 if FAILED:
     print("FAILED:", FAILED)
     sys.exit(1)
-print("ALL GRAIN UNIT TESTS PASSED")
 
 # --- v54 attempt log + G1 environment lock binding -----------------------
 import json as _json
@@ -3736,13 +3735,137 @@ else:
           _pl119b["diagnostics"] is None)
     check("v119 unreadable diagnostics is an attempts problem",
           cli.attempts_log_problem(
-              _log119, {"preliminary_commit": "P1"},
-              _pk119b, "") is not None)
+              _log119,
+              {"preliminary_commit": "P1",
+               "attempts_log_sha256": gc.file_sha256(_log119)},
+              _pk119b, "")
+          == "attempts log has no diagnostic entry binding this "
+             "batch's diagnostics")
     check("v119 unreadable candidate register is a problem",
           cli.candidate_register_problem(
               _pk119b, "", None, None) is not None)
 for _p119 in (_diag119, _cr119):
     os.chmod(_p119, 0o644)
+
+
+
+# ---------------- v120: r112 (Codex) fixes ----------------
+# (1) the attempts diagnostic binding cannot be satisfied by
+# None == None (missing file, missing hash)
+_pk120 = _reg_pkg("att120", {})
+_log120 = os.path.join(_tmp, "attempts120.jsonl")
+with open(_log120, "w") as f:
+    f.write(json.dumps({"kind": "lineage",
+                        "previous_batch": "b0",
+                        "previous_results_commit": "c0"}) + "\n")
+    f.write(json.dumps({"kind": "diagnostic",
+                        "preliminary_commit": "P1"}) + "\n")
+_man120 = {"preliminary_commit": "P1",
+           "attempts_log_sha256": gc.file_sha256(_log120)}
+check("v120 missing diagnostics cannot bind by absence",
+      cli.attempts_log_problem(_log120, _man120, _pk120, "")
+      == "attempts log has no diagnostic entry binding this "
+         "batch's diagnostics")
+_diag_doc120 = json.dumps({"diagnostics": {}})
+with open(os.path.join(_pk120, "diagnostics.json"), "w") as f:
+    f.write(_diag_doc120)
+_log120b = os.path.join(_tmp, "attempts120b.jsonl")
+with open(_log120b, "w") as f:
+    f.write(json.dumps({"kind": "lineage",
+                        "previous_batch": "b0",
+                        "previous_results_commit": "c0"}) + "\n")
+    f.write(json.dumps(
+        {"kind": "diagnostic", "preliminary_commit": "P1",
+         "diagnostics_sha256":
+             _hl.sha256(_diag_doc120.encode()).hexdigest()}) + "\n")
+_man120b = {"preliminary_commit": "P1",
+            "attempts_log_sha256": gc.file_sha256(_log120b)}
+check("v120 present diagnostics with matching hash binds",
+      cli.attempts_log_problem(_log120b, _man120b, _pk120, "")
+      != "attempts log has no diagnostic entry binding this "
+         "batch's diagnostics")
+
+# (2) a changed second calibration is a row deviation, not a
+# frame refusal
+def _bar_doc120(eps, px):
+    return {"bar": {"px": px, "value": 500, "unit": "nm",
+                    "endpoints": eps},
+            "image_sha256": _sha_img, "image_width": 900,
+            "image_height": 900}
+_d120 = json.dumps(_bar_doc120([[100, 100], [300, 100]], 200))
+_pk120b = _reg_pkg("second120", {
+    "calibration_file": "bar.cal.json",
+    "calibration_sha256": _hl.sha256(_d120.encode()).hexdigest(),
+    "bar_px": "200", "u": repr(_u200),
+    "second_calibration_file": "bar2.cal.json",
+    "second_calibration_sha256": "0" * 64})
+with open(os.path.join(_pk120b, "bar.cal.json"), "w") as f:
+    f.write(_d120)
+with open(os.path.join(_pk120b, "bar2.cal.json"), "w") as f:
+    f.write(_d120)
+_r120, _m120, _p120, _ri120 = cli.load_registration(
+    _pk120b, phase="closing")
+check("v120 changed second calibration is a row deviation",
+      _ri120.get("PI/CI/a", (None,))[0] == "second_calibration_changed"
+      and not any("second calibration hash mismatch" in p
+                  for p in _p120))
+
+# (3) the 30-degree direction boundary is inclusive
+_dx120 = 200.0 * math.cos(math.radians(30.0))
+_dy120 = 200.0 * math.sin(math.radians(30.0))
+_px120 = math.hypot(_dx120, _dy120)
+_d120b = json.dumps(_bar_doc120(
+    [[100, 100], [100 + _dx120, 100 + _dy120]], _px120))
+_pk120c = _reg_pkg("dir120", {
+    "calibration_file": "bar.cal.json",
+    "calibration_sha256": _hl.sha256(_d120.encode()).hexdigest(),
+    "bar_px": "200", "u": repr(_u200),
+    "second_calibration_file": "bar2.cal.json",
+    "second_calibration_sha256":
+        _hl.sha256(_d120b.encode()).hexdigest()})
+with open(os.path.join(_pk120c, "bar.cal.json"), "w") as f:
+    f.write(_d120)
+with open(os.path.join(_pk120c, "bar2.cal.json"), "w") as f:
+    f.write(_d120b)
+_r120c, _m120c, _p120c, _ri120c = cli.load_registration(
+    _pk120c, phase="closing")
+check("v120 a 30-degree second bar is accepted",
+      not any("different direction" in p for p in _p120c))
+
+# (4) a malformed --config also invalidates prior artifacts
+_root120 = os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))
+_out120 = os.path.join(_tmp, "cli120_out")
+_rc120 = subprocess.run(
+    [sys.executable, "-m", "audit_app.grain_cli", "analyze",
+     "--image", img_path, "--calibration", cal_path,
+     "--roi", roi_path, "--out", _out120],
+    capture_output=True, text=True, cwd=_root120)
+_badcfg120 = os.path.join(_tmp, "bad120.json")
+with open(_badcfg120, "w") as f:
+    f.write("{not json")
+_rc120b = subprocess.run(
+    [sys.executable, "-m", "audit_app.grain_cli", "analyze",
+     "--image", img_path, "--calibration", cal_path,
+     "--roi", roi_path, "--config", _badcfg120,
+     "--out", _out120],
+    capture_output=True, text=True, cwd=_root120)
+check("v120 malformed config exits 1 with no stale summary",
+      _rc120.returncode == 0 and _rc120b.returncode == 1
+      and not os.path.exists(os.path.join(_out120, "summary.json")))
+
+# (5) a blocked grains.csv leaves no summary (publication order)
+_out120d = os.path.join(_tmp, "blocked120")
+os.makedirs(os.path.join(_out120d, "grains.csv"))
+try:
+    cli.run_analyze(img_path, cal_path, roi_path,
+                    gc.default_config(), _out120d)
+    _e120 = None
+except Exception as ex:
+    _e120 = type(ex).__name__
+check("v120 blocked grains.csv leaves no summary",
+      _e120 is not None
+      and not os.path.exists(os.path.join(_out120d, "summary.json")))
 
 
 print()

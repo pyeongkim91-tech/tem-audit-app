@@ -293,6 +293,7 @@ class GrainView(QWidget):
                                 "모두 지정해야 합니다.")
             return
         try:
+            cli._clear_run_artifacts(out)
             cal_doc = cli._load_json(cal)
             image_sha = gc.file_sha256(image)
             gray = gc.load_image_gray(image)
