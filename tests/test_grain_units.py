@@ -3357,6 +3357,42 @@ check("v109 GUI load refuses non-object summary grain records",
       "any(not isinstance(g, dict) for g in sg)" in _gv_src109)
 
 
+
+# ---------------- v110: r104 (Kiro) fixes ----------------
+_locks110 = cli._manifest_env_locks({"g1_report": {}}, lambda rel: b"{}")
+check("v110 an empty g1_report object is unresolved, not legacy",
+      _locks110 is None)
+
+# a header-valid but pixel-corrupt image refuses at registration:
+# build one by truncating a real PNG after its header chunk
+_pk110 = _reg_pkg("trunc110_pkg", {})
+_ipath110 = os.path.join(_pk110, os.path.basename(img_path))
+_raw110 = open(_ipath110, "rb").read()
+with open(_ipath110, "wb") as _f110:
+    _f110.write(_raw110[:40])
+_tsha110 = gc.file_sha256(_ipath110)
+for _nm110 in ("preliminary_registration.csv", "registration.csv"):
+    _rows110 = []
+    with open(os.path.join(_pk110, _nm110), newline="",
+              encoding="utf-8") as _f110b:
+        _rows110 = [dict(r) for r in _csv.DictReader(_f110b)]
+    for _row110 in _rows110:
+        _row110["image_sha256"] = _tsha110
+    with open(os.path.join(_pk110, _nm110), "w", newline="",
+              encoding="utf-8") as _f110c:
+        _w110 = _csv.DictWriter(_f110c, fieldnames=cli.REG_COLUMNS)
+        _w110.writeheader()
+        for _row110 in _rows110:
+            _w110.writerow(_row110)
+try:
+    _r110, _m110, _pr110, _ri110 = cli.load_registration(
+        _pk110, phase="closing")
+    _tr110 = any("calibration:" in p for p in _pr110)
+except Exception:
+    _tr110 = False
+check("v110 a pixel-corrupt image is a registration problem", _tr110)
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

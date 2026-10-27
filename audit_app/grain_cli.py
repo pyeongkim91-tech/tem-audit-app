@@ -1976,6 +1976,10 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
         if os.path.isfile(cal_path) and os.path.isfile(img_path):
             try:
                 gray_head = Image.open(img_path)
+                # a header-only check lets a hash-matching image
+                # with undecodable pixels through registration;
+                # force the decode here (r104)
+                gray_head.load()
                 W, H = gray_head.size
                 cal_doc = _load_json(cal_path)
                 nm_per_px, u, method, bar_px = gc.compute_calibration(
@@ -4679,6 +4683,10 @@ def _manifest_env_locks(doc, load_bytes):
                 # absent (r100)
                 return None
     elif "reports" in ref:
+        return None
+    if isinstance(doc, dict) and "g1_report" in doc and not refs:
+        # a present declaration that binds no reference at all is
+        # unresolved, not a legacy absence (r104)
         return None
     for rel in refs:
         raw = load_bytes(rel)
