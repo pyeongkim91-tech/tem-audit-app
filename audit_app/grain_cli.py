@@ -2025,7 +2025,12 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
                 problems.append(f"{rid}: roi unreadable: {e}")
         # parent panel extraction fidelity
         if row["parent_sha256"]:
-            parent_rel = (manifest.get("parent_files") or {}).get(row["parent_sha256"])
+            _pf = manifest.get("parent_files")
+            if _pf is not None and not isinstance(_pf, dict):
+                problems.append(
+                    f"{rid}: manifest parent_files is not an object")
+                _pf = {}
+            parent_rel = (_pf or {}).get(row["parent_sha256"])
             parent_path = os.path.join(base, parent_rel) if parent_rel else ""
             if parent_rel:
                 _pbase = os.path.realpath(base)
@@ -4862,9 +4867,18 @@ def cmd_finalize(args):
     idx_path = os.path.join(pkg, "registration_index.json")
     digest, _payload = registration_index_digest(pkg, rows, manifest, closing=True)
     if os.path.isfile(idx_path):
-        idx_doc = _load_json(idx_path)
-        if idx_doc.get("digest") != digest:
-            refusals.append("registration index digest mismatch")
+        try:
+            idx_doc = _load_json(idx_path)
+        except gc.GrainError as e:
+            refusals.append(
+                f"registration index unreadable: {e.message}")
+            idx_doc = None
+        if idx_doc is not None:
+            if not isinstance(idx_doc, dict):
+                refusals.append(
+                    "registration index is not a JSON object")
+            elif idx_doc.get("digest") != digest:
+                refusals.append("registration index digest mismatch")
     else:
         refusals.append("registration_index.json missing")
     att_log_prob = attempts_log_problem(
@@ -5477,11 +5491,22 @@ def cmd_finalize(args):
         if not os.path.isfile(diag_path):
             refusals.append("diagnostics.json missing at finalize")
         else:
-            recorded = _load_json(diag_path)
-            if recorded.get("core_set_hash") != core_set_hash(core_file_set()) or \
+            try:
+                recorded = _load_json(diag_path)
+            except gc.GrainError as e:
+                refusals.append(
+                    f"diagnostics.json unreadable: {e.message}")
+                recorded = None
+            if recorded is not None and not isinstance(recorded, dict):
+                refusals.append("diagnostics.json is not a JSON object")
+                recorded = None
+            if recorded is None:
+                pass
+            elif recorded.get("core_set_hash") != core_set_hash(core_file_set()) or \
                     recorded.get("diagnostic_config_hash") != config_set_hashes()["diagnostic"]:
                 refusals.append("recorded diagnostics core/config binding mismatch")
-            rec_labels = recorded.get("row_labels")
+            rec_labels = (recorded.get("row_labels")
+                          if isinstance(recorded, dict) else None)
             if not isinstance(rec_labels, dict):
                 refusals.append("recorded diagnostics lack row label bindings")
             else:

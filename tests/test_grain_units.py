@@ -3189,6 +3189,20 @@ check("v104 grains.csv read refuses on OSError and csv.Error",
       "csv.Error" in _gv_src104)
 
 
+
+# ---------------- v105: r101 (Kiro) fixes ----------------
+# a truthy non-object parent_files refuses the package with a
+# problem instead of raising AttributeError mid-validation
+_pk105 = _reg_pkg("pf105_pkg",
+                  {"parent_sha256": gc.file_sha256(img_path),
+                   "panel_bbox": "[0, 0, 10, 10]"},
+                  manifest_over={"parent_files": ["not-a-mapping"]})
+_r105, _m105, _pr105, _ri105 = cli.load_registration(_pk105,
+                                                    phase="closing")
+check("v105 a non-object parent_files is a registration problem",
+      any("parent_files is not an object" in p for p in _pr105))
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)
