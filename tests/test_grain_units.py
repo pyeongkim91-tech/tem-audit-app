@@ -2939,6 +2939,117 @@ check("v101 grain_view refuses an unreadable summary with a dialog",
       "summary.json을 읽을 수 없습니다" in _gv_src101)
 
 
+
+# ---------------- v102: r98 fixes ----------------
+_tmp = tempfile.mkdtemp(prefix="grain_v102_")
+
+# canonical DOI spellings compare equal (Kiro r98)
+check("v102 canonical_doi strips doi: and resolver prefixes",
+      cli.canonical_doi("doi:10.1000/ABC") == "10.1000/abc"
+      and cli.canonical_doi("https://doi.org/10.1000/ABC") == "10.1000/abc"
+      and cli.canonical_doi(" http://dx.doi.org/10.1000/ABC ") == "10.1000/abc"
+      and cli.canonical_doi("10.1000/abc") == "10.1000/abc")
+
+# one DOI under two labels is a registration problem (Codex r98 C1)
+_pkg102a = _write_pkg("pkg102_dup_doi", [
+    _blank_row(paper_id="ALIAS_A", condition_id="C1", doi="10.1000/same"),
+    _blank_row(paper_id="ALIAS_B", condition_id="C1",
+               doi="https://doi.org/10.1000/SAME")])
+_r102, _m102, _p102a, _ri102 = cli.load_registration(
+    _pkg102a, phase="preliminary")
+check("v102 one DOI under two paper labels is refused",
+      any("multiple paper_ids" in x for x in _p102a), str(_p102a))
+
+# a primary paper carries its DOI on every row (Codex r98 C1)
+_pkg102b = _write_pkg("pkg102_blank_doi", [
+    _blank_row(paper_id="PP", condition_id="C1", role="primary",
+               doi="10.1000/p1"),
+    _blank_row(paper_id="PP", condition_id="C2", role="primary",
+               doi="")])
+_r102, _m102, _p102b, _ri102 = cli.load_registration(
+    _pkg102b, phase="preliminary")
+check("v102 a primary row without the paper's DOI is refused",
+      any("row without its DOI" in x for x in _p102b), str(_p102b))
+
+# invalid UTF-8 attempts log -> problem, not a decode crash (r98 MINOR)
+_log102 = os.path.join(_tmp, "attempts_bad8.jsonl")
+with open(_log102, "wb") as _f102:
+    _f102.write(b"\xff\xfe not utf-8\n")
+_man102 = {"attempts_log_sha256": gc.file_sha256(_log102)}
+try:
+    _p102c = cli.attempts_log_problem(_log102, _man102, _tmp, _tmp)
+    _att102 = isinstance(_p102c, str) and "unreadable" in _p102c
+except Exception:
+    _att102 = False
+check("v102 an undecodable attempts log is a problem, not a crash",
+      _att102)
+
+# verify_lock container type checks (Kiro r98 HIGH)
+check("v102 verify_lock refuses a non-object lock",
+      cli.verify_lock({"lock": []}, _tmp) ==
+      ["manifest lock is not a JSON object"])
+_pkg102c = os.path.join(_tmp, "pkg102c"); os.makedirs(_pkg102c)
+_listp102 = os.path.join(_pkg102c, "env.json")
+with open(_listp102, "w") as _f102:
+    _f102.write("[]")
+_man102c = {"lock": {"installed_manifest": {
+    "file": "env.json", "sha256": gc.file_sha256(_listp102)},
+    "package_set": {}}}
+check("v102 verify_lock refuses a non-object installed manifest",
+      cli.verify_lock(_man102c, _pkg102c) ==
+      ["installed-file manifest is not a JSON object"])
+
+# exposure: declared-but-unresolvable env identity (Codex r98 C2)
+def _sp102(cwd=None, args=None):
+    return subprocess.run(args, cwd=cwd, capture_output=True, text=True,
+                          check=True)
+
+_repo102 = os.path.join(_tmp, "repo102")
+_sp102(cwd=_tmp, args=["git", "init", "-q", "repo102"])
+_sp102(cwd=_repo102, args=["git", "config", "user.email", "t@example.com"])
+_sp102(cwd=_repo102, args=["git", "config", "user.name", "T"])
+
+def _commit102(msg):
+    _sp102(cwd=_repo102, args=["git", "add", "-A"])
+    _sp102(cwd=_repo102, args=["git", "commit", "-q", "-m", msg])
+    return _sp102(cwd=_repo102,
+                  args=["git", "rev-parse", "HEAD"]).stdout.strip()
+
+_dC102 = os.path.join(_repo102, "pkgC"); os.makedirs(_dC102)
+with open(os.path.join(_dC102, "preliminary_registration.csv"), "w") as _f102:
+    _f102.write("paper_id,condition_id,doi\nABS,C1,10.1000/ABS1\n")
+with open(os.path.join(_dC102, "manifest.json"), "w") as _f102:
+    json.dump({"core_set_hash": "coreSAME102",
+               "g1_report": {"path": "/abs/nowhere/g1.json",
+                             "sha256": "x"}}, _f102)
+_cC102 = _commit102("pkgC")
+_pro102a = cli._prior_exposure_problems(
+    _repo102, [{"kind": "diagnostic", "preliminary_commit": _cC102}],
+    "curP102", {"10.1000/abs1"}, "coreSAME102", {"envX102"})
+check("v102 an unresolvable historical env identity exposes the paper",
+      len(_pro102a) == 1, str(_pro102a))
+_dD102 = os.path.join(_repo102, "pkgD"); os.makedirs(_dD102)
+with open(os.path.join(_dD102, "preliminary_registration.csv"), "w") as _f102:
+    _f102.write("paper_id,condition_id,doi\nLEG,C1,10.1000/LEG1\n")
+with open(os.path.join(_dD102, "manifest.json"), "w") as _f102:
+    json.dump({"core_set_hash": "coreSAME102"}, _f102)
+_cD102 = _commit102("pkgD")
+_pro102b = cli._prior_exposure_problems(
+    _repo102, [{"kind": "diagnostic", "preliminary_commit": _cD102}],
+    "curP102", {"10.1000/leg1"}, "coreSAME102", {"envX102"})
+check("v102 a legacy same-core package without a report reference "
+      "exposes nothing", _pro102b == [], str(_pro102b))
+
+# grain_view guards (source-level; behaviour is in the Mac GUI E2E)
+_gv_src102 = open(os.path.join(os.path.dirname(cli.__file__),
+                               "grain_view.py"), encoding="utf-8").read()
+check("v102 expected_run_id validates component types",
+      "isinstance(x, str) for x in parts" in _gv_src102)
+check("v102 the table selection paints the selected label",
+      "_highlight_label" in _gv_src102
+      and "(255, 255, 0)" in _gv_src102)
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

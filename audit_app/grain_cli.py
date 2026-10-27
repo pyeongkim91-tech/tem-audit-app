@@ -483,7 +483,7 @@ def read_attempts(path):
     try:
         with open(path, encoding="utf-8") as f:
             lines = f.readlines()
-    except OSError as e:
+    except (OSError, UnicodeDecodeError) as e:
         raise gc.GrainError("bad_json", f"cannot read attempts log {path}: {e}")
     for line in lines:
         line = line.strip()
@@ -1576,6 +1576,21 @@ def _f(x):
     return v if math.isfinite(v) else None
 
 
+def canonical_doi(raw):
+    """Canonical cross-batch paper identity (spec 2.9, r97/r98):
+    strip whitespace, lowercase, and remove a resolver/URI prefix
+    (doi:, http(s)://doi.org/, http(s)://dx.doi.org/) so spelling
+    variants of one DOI compare equal."""
+    d = (raw or "").strip().lower()
+    for pre in ("https://doi.org/", "http://doi.org/",
+                "https://dx.doi.org/", "http://dx.doi.org/",
+                "doi.org/", "doi:"):
+        if d.startswith(pre):
+            d = d[len(pre):].strip()
+            break
+    return d
+
+
 def load_registration(pkg_dir, phase="closing", bar_only=False):
     """Validate a registration package. Returns (rows, manifest,
     problems, row_input): frame-level problems in `problems`, and
@@ -2144,7 +2159,7 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
     _primary_papers = set()
     for r in rows:
         _pid = r["paper_id"]
-        _d = (r.get("doi") or "").strip().lower()
+        _d = canonical_doi(r.get("doi") or "")
         if _d:
             _doi_by_paper.setdefault(_pid, set()).add(_d)
         if r.get("role") == "primary":
@@ -2154,6 +2169,19 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
             problems.append(
                 f"paper {_pid} carries inconsistent DOIs "
                 f"{sorted(_doi_by_paper[_pid])} (spec 2.9 identity)")
+    # one bibliographic paper, one label: the same DOI under two
+    # paper_ids would let one paper fill the two-paper primary
+    # requirement (r98)
+    _papers_by_doi = {}
+    for _pid, _ds in _doi_by_paper.items():
+        for _d in _ds:
+            _papers_by_doi.setdefault(_d, set()).add(_pid)
+    for _d in sorted(_papers_by_doi):
+        if len(_papers_by_doi[_d]) > 1:
+            problems.append(
+                f"DOI {_d} is carried by multiple paper_ids "
+                f"{sorted(_papers_by_doi[_d])}; one bibliographic "
+                f"paper must have one label (spec 2.9 identity)")
     for _pid in sorted(_primary_papers):
         _ds = _doi_by_paper.get(_pid) or set()
         if len(_ds) != 1:
@@ -2165,6 +2193,16 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
             problems.append(
                 f"primary paper {_pid} DOI {next(iter(_ds))!r} is "
                 f"not a DOI (spec 2.9 identity)")
+        else:
+            _want = next(iter(_ds))
+            for r in rows:
+                if r["paper_id"] == _pid and \
+                        canonical_doi(r.get("doi") or "") != _want:
+                    problems.append(
+                        f"primary paper {_pid} has a row without "
+                        f"its DOI {_want}; the identity is carried "
+                        f"on every row (spec 2.9 identity)")
+                    break
 
     return rows, manifest, problems, row_input
 
@@ -2396,8 +2434,12 @@ def verify_lock(manifest, pkg_dir):
     package-tree verification cannot preserve bytes located
     outside that tree (r97)."""
     ref = manifest.get("lock") or {}
+    if not isinstance(ref, dict):
+        return ["manifest lock is not a JSON object"]
     problems = []
     per_platform = ref.get("installed_manifests") or {}
+    if not isinstance(per_platform, dict):
+        return ["environment lock's installed_manifests is not an object"]
     tag = runtime_record()["platform_tag"]
     entry = None
     if per_platform:
@@ -2443,6 +2485,8 @@ def verify_lock(manifest, pkg_dir):
         committed = _load_json(full)
     except gc.GrainError as e:
         return [f"installed-file manifest unreadable: {e.message}"]
+    if not isinstance(committed, dict):
+        return ["installed-file manifest is not a JSON object"]
     if package_set(committed) != (ref.get("package_set") or {}):
         problems.append("lock package set disagrees with installed manifest")
     problems += verify_installed_manifest(committed)
@@ -4523,6 +4567,20 @@ def _sensitivity_report(rows, summaries, pair_store, deviated_conditions):
     return report
 
 
+def _g1_ref_present(doc):
+    """True when a registration manifest declares a G1 report
+    reference (single path or per-platform reports map)."""
+    if not isinstance(doc, dict):
+        return False
+    ref = doc.get("g1_report")
+    if not isinstance(ref, dict):
+        return False
+    if isinstance(ref.get("path"), str) and ref["path"]:
+        return True
+    reps = ref.get("reports")
+    return isinstance(reps, dict) and len(reps) > 0
+
+
 def _manifest_env_locks(doc, load_bytes):
     """The env_lock_sha256 values bound by a registration
     manifest's G1 report reference(s) (single or per-platform).
@@ -4556,7 +4614,7 @@ def _manifest_env_locks(doc, load_bytes):
 
 def _prior_exposure_problems(repo, entries, current_prelim,
                              current_keys, current_core_hash,
-                             current_env_locks=frozenset()):
+                             current_env_locks=None):
     """Spec 4.4 fresh-paper rule (r95-r97): confirmatory status
     after a frozen-identity change can only be re-established
     with NEW papers. The frozen identity is the PAIR (core set,
@@ -4607,9 +4665,22 @@ def _prior_exposure_problems(repo, entries, current_prelim,
             prior_env = _manifest_env_locks(
                 doc, lambda rel: _git_show_bytes(
                     repo, pc, prefix + rel))
-            env_differs = bool(
-                prior_env and current_env_locks
-                and prior_env != set(current_env_locks))
+            # the environment half of the frozen identity counts
+            # as changed when it DIFFERS, or when a side DECLARES
+            # a G1 report reference whose environment identity
+            # cannot be resolved from the committed record (e.g.
+            # an absolute historical report path): an unavailable
+            # identity is not evidence of an unchanged one (r98).
+            # A package declaring no report reference at all is a
+            # legacy record and compares on the core alone.
+            if _g1_ref_present(doc) and not prior_env:
+                env_differs = True
+            elif prior_env and current_env_locks is None:
+                env_differs = True
+            elif prior_env and current_env_locks:
+                env_differs = prior_env != set(current_env_locks)
+            else:
+                env_differs = False
             if not (core_differs or env_differs):
                 continue
             craw = _git_show_bytes(repo, pc, csv_path)
@@ -4625,7 +4696,7 @@ def _prior_exposure_problems(repo, entries, current_prelim,
                 pid = (row.get("paper_id") or "").strip()
                 if not pid:
                     continue
-                doi = (row.get("doi") or "").strip().lower()
+                doi = canonical_doi(row.get("doi") or "")
                 if doi:
                     keys[pid] = doi
                 else:
@@ -4633,7 +4704,9 @@ def _prior_exposure_problems(repo, entries, current_prelim,
             for pid in sorted(keys):
                 if keys[pid] in current_keys and pid not in reported:
                     reported.add(pid)
-                    what = ("core" if core_differs else "environment lock")
+                    what = ("core" if core_differs
+                            else "environment lock (or its "
+                                 "unresolvable historical record)")
                     problems.append(
                         f"paper {pid} (identity {keys[pid]}) was "
                         f"already exposed under a different frozen "
@@ -4769,7 +4842,7 @@ def cmd_finalize(args):
         _entries = []
     _cur_keys = set()
     for r in rows:
-        _d = (r.get("doi") or "").strip().lower()
+        _d = canonical_doi(r.get("doi") or "")
         _cur_keys.add(_d if _d else r["paper_id"])
 
     def _disk_bytes(rel):
@@ -4779,7 +4852,9 @@ def cmd_finalize(args):
         except OSError:
             return None
 
-    _cur_env = _manifest_env_locks(manifest, _disk_bytes)
+    _cur_locks = _manifest_env_locks(manifest, _disk_bytes)
+    _cur_env = _cur_locks if _cur_locks else (
+        None if _g1_ref_present(manifest) else set())
     refusals += _prior_exposure_problems(
         repo, _entries, manifest.get("preliminary_commit"),
         _cur_keys, manifest.get("core_set_hash"), _cur_env)

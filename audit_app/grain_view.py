@@ -136,7 +136,13 @@ def expected_run_id(summary: dict) -> str:
         # a pre-v81 summary has no groove-mask component: it cannot
         # authenticate under the current formula (fail-closed)
         return ""
-    return gc.sha256_hex("".join(parts).encode("ascii"))
+    if not all(isinstance(x, str) for x in parts):
+        # a corrupt non-string component cannot authenticate (r98)
+        return ""
+    try:
+        return gc.sha256_hex("".join(parts).encode("ascii"))
+    except UnicodeEncodeError:
+        return ""
 
 
 class LedgerUnreadable(Exception):
@@ -238,6 +244,8 @@ class GrainView(QWidget):
             "감사 목록 (위험도 순 — 플래그: large / small / low_solidity). "
             "제외는 ECD 통계에만 적용되며 L̄는 재계산하지 않습니다."))
         self.table = QTableWidget(0, 7)
+        self.table.itemSelectionChanged.connect(
+            self._on_table_selection)
         self.table.setHorizontalHeaderLabels(
             ["grain", "ECD (nm)", "solidity", "flags", "제외", "사유",
              "검토자"])
@@ -876,6 +884,16 @@ class GrainView(QWidget):
             lines.append(f"L̄: {lb['status']}")
         self.stats_label.setText("\n".join(lines))
 
+    def _on_table_selection(self) -> None:
+        rows = {i.row() for i in self.table.selectedIndexes()}
+        if len(rows) != 1 or not getattr(self, "run_dir", None):
+            return
+        item = self.table.item(rows.pop(), 0)
+        if item is None:
+            return
+        self._highlight_label = item.data(Qt.UserRole)
+        self._render_overlay(self.run_dir)
+
     def _render_overlay(self, run_dir: str) -> None:
         labels_path = os.path.join(run_dir, "labels.tif")
         if not os.path.isfile(labels_path):
@@ -939,6 +957,16 @@ class GrainView(QWidget):
                 self, "underlay 표시 실패",
                 f"원본 SEM underlay를 표시하지 못했습니다: {_e}. "
                 f"라벨만으로 표시합니다.")
+        # row-to-region correspondence (spec 2.5, r98): the label
+        # selected in the table is painted pure yellow over the
+        # montage, so the operator sees exactly which region a
+        # table exclusion would affect
+        _hl = getattr(self, "_highlight_label", None)
+        if _hl is not None:
+            try:
+                rgb[labels == int(_hl)] = (255, 255, 0)
+            except (TypeError, ValueError):
+                pass
         h, w, _ = rgb.shape
         img = QImage(rgb.data, w, h, 3 * w, QImage.Format_RGB888)
         pix = QPixmap.fromImage(img.copy())
