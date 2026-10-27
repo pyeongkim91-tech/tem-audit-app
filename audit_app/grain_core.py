@@ -350,14 +350,14 @@ def compute_calibration(cal, image_sha256, image_w, image_h):
         if nm_per_px <= 0:
             raise GrainError("bad_calibration", "nm_per_px must be positive")
         u = cal.get("uncertainty_rel")
-        if u is None:
-            # spec 2.2: the direct method's declared uncertainty
-            # defaults to 1% when the sidecar omits it
-            u = 0.01
-        elif not _is_finite_number(u):
+        if not _is_finite_number(u):
+            # the direct method's uncertainty must be DECLARED
+            # (spec 2.2: "데이터셋에 선언된 추정 불확도" -- the 1%
+            # figure is the UI/dataset declaration default, not a
+            # core-level silent fallback; the frozen suite's
+            # "direct without u" case fixes this reading)
             raise GrainError("bad_calibration",
-                             "direct calibration uncertainty_rel "
-                             "must be a finite number")
+                             "direct calibration requires a declared uncertainty_rel")
         u = float(u)
         method = "direct"
         bar_px = None

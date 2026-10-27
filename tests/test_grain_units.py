@@ -2483,8 +2483,7 @@ with open(os.path.join(_fdir94, "eligibility_findings.json"), "w") as f:
 check("v96 cmd_findings refuses an entry missing its note",
       cli.cmd_findings(_A94()) == 1)
 
-# v97 (r93b): calibration methods are exclusive, and the direct
-# method's declared uncertainty defaults to 1 percent (spec 2.2)
+# v97 (r93b): calibration methods are exclusive (spec 2.2)
 _img_sha97 = "ab" * 32
 _cal97 = {"image_sha256": _img_sha97, "image_width": 100,
           "image_height": 100, "nm_per_px": 2.5,
@@ -2496,13 +2495,16 @@ try:
 except gc.GrainError:
     _both97 = True
 check("v97 sidecar carrying both methods is rejected", _both97)
-_cal97d = {"image_sha256": _img_sha97, "image_width": 100,
-           "image_height": 100, "nm_per_px": 2.5}
-_nm97, _u97, _m97, _b97 = gc.compute_calibration(
-    _cal97d, _img_sha97, 100, 100)
-check("v97 direct calibration defaults u to 1 percent",
-      _m97 == "direct" and abs(_u97 - 0.01) < 1e-12
-      and abs(_nm97 - 2.5) < 1e-12)
+try:
+    gc.compute_dataset_calibration(
+        {"scope": "dataset", "nm_per_px": 2.5,
+         "declared_uncertainty_rel": 0.02,
+         "bar": {"px": 100.0, "value": 250, "unit": "nm"}})
+    _both97d = False
+except gc.GrainError:
+    _both97d = True
+check("v97 dataset calibration carrying both methods is rejected",
+      _both97d)
 
 print()
 if FAILED:
