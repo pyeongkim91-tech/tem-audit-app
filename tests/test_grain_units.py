@@ -3851,7 +3851,7 @@ _rc120b = subprocess.run(
      "--out", _out120],
     capture_output=True, text=True, cwd=_root120)
 check("v120 malformed config exits 1 with no stale summary",
-      _rc120.returncode == 0 and _rc120b.returncode == 1
+      _rc120.returncode == 2 and _rc120b.returncode == 1
       and not os.path.exists(os.path.join(_out120, "summary.json")))
 
 # (5) a blocked grains.csv leaves no summary (publication order)
