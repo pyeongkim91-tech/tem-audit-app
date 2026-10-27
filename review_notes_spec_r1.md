@@ -908,3 +908,4 @@ r17: SPEC.md의 commit/push 금지와 충돌 — 구축 세션 한정 지시임�
 - r108 Kiro (스펙 v115): CRITICAL 1 + HIGH 3. HIGH 3건 채택 (부모 그림 해시 가드, stale manifest 삭제 표면화, finalize repo 해소의 거부화) — v116. CRITICAL (GUI i18n)은 종전 처분 유지: §3 단계 5의 예정된 구현 채무이며 단계 순서가 루프의 전제다.
 - v116 동결 (2026-10-28): 단위 304건 중 303 PASS (양쪽 Mac, 과도기 v75 FAIL만), G1 PASS 양쪽 Mac. v116 부모 그림 검사는 양쪽 Mac에서 실제 분기로 실행됨.
 - r109 Kiro (스펙 v116): HIGH 3건 전부 채택 — 이탈 행 정리 실패 시 batch 중단, 인덱스 digest와 잠금 manifest 해시의 가드. v117에 반영.
+- v117 동결 (2026-10-28): 단위 306건 중 305 PASS (양쪽 Mac, 과도기 v75 FAIL만), G1 PASS 양쪽 Mac. v117 검사는 양쪽 Mac에서 실제 분기로 실행됨.
