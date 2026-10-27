@@ -3240,6 +3240,94 @@ check("v107 an absent g1_report still compares on core alone",
       _locks107c == set())
 
 
+
+# ---------------- v108: r103 (Kiro) fixes ----------------
+# an undecodable registration CSV is a problem, not a traceback
+_pk108 = _reg_pkg("csv108_pkg", {})
+with open(os.path.join(_pk108, "preliminary_registration.csv"),
+          "wb") as _f108:
+    _f108.write(b"paper_id,condition_id\xff\xfe\n")
+try:
+    _r108, _m108, _pr108, _ri108 = cli.load_registration(
+        _pk108, phase="preliminary")
+    _csv108 = any("registration CSV unreadable" in p for p in _pr108)
+except Exception:
+    _csv108 = False
+check("v108 an undecodable registration CSV is a problem", _csv108)
+
+# a hash-matching but undecodable image is a calibration problem
+_pk108b = _reg_pkg("img108_pkg", {})
+_garbage108 = b"this is not an image at all"
+_gpath108 = os.path.join(_pk108b, os.path.basename(img_path))
+with open(_gpath108, "wb") as _f108b:
+    _f108b.write(_garbage108)
+_gsha108 = gc.file_sha256(_gpath108)
+for _nm108 in ("preliminary_registration.csv", "registration.csv"):
+    _rows108 = []
+    with open(os.path.join(_pk108b, _nm108), newline="",
+              encoding="utf-8") as _f108c:
+        _rows108 = [dict(r) for r in _csv.DictReader(_f108c)]
+    for _row108 in _rows108:
+        _row108["image_sha256"] = _gsha108
+    with open(os.path.join(_pk108b, _nm108), "w", newline="",
+              encoding="utf-8") as _f108d:
+        _w108 = _csv.DictWriter(_f108d, fieldnames=cli.REG_COLUMNS)
+        _w108.writeheader()
+        for _row108 in _rows108:
+            _w108.writerow(_row108)
+try:
+    _r108b, _m108b, _pr108b, _ri108b = cli.load_registration(
+        _pk108b, phase="closing")
+    _img108 = any("calibration: image unreadable" in p
+                  or "calibration:" in p for p in _pr108b)
+except Exception:
+    _img108 = False
+check("v108 an undecodable image is a problem, not a traceback",
+      _img108)
+
+# an undecodable parent figure is a parent/panel problem
+_pk108c = _reg_pkg("par108_pkg",
+                   {"parent_sha256": gc.file_sha256(_gpath108),
+                    "panel_bbox": "[0, 0, 10, 10]"},
+                   manifest_over={"parent_files":
+                                  {gc.file_sha256(_gpath108):
+                                   "parent_garbage.bin"}},
+                   extra_files={"parent_garbage.bin":
+                                "not an image"})
+# extra_files writes text; rewrite the parent as the garbage bytes
+with open(os.path.join(_pk108c, "parent_garbage.bin"), "wb") as _f108e:
+    _f108e.write(_garbage108)
+# the row parent hash must name the garbage file's hash
+_ph108 = gc.file_sha256(os.path.join(_pk108c, "parent_garbage.bin"))
+for _nm108 in ("preliminary_registration.csv", "registration.csv"):
+    _rows108 = []
+    with open(os.path.join(_pk108c, _nm108), newline="",
+              encoding="utf-8") as _f108f:
+        _rows108 = [dict(r) for r in _csv.DictReader(_f108f)]
+    for _row108 in _rows108:
+        _row108["parent_sha256"] = _ph108
+    with open(os.path.join(_pk108c, _nm108), "w", newline="",
+              encoding="utf-8") as _f108g:
+        _w108 = _csv.DictWriter(_f108g, fieldnames=cli.REG_COLUMNS)
+        _w108.writeheader()
+        for _row108 in _rows108:
+            _w108.writerow(_row108)
+# manifest parent_files key must be the same hash
+_man108p = os.path.join(_pk108c, "manifest.json")
+_man108 = json.load(open(_man108p))
+_man108["parent_files"] = {_ph108: "parent_garbage.bin"}
+with open(_man108p, "w", encoding="utf-8") as _f108h:
+    json.dump(_man108, _f108h)
+try:
+    _r108c, _m108c, _pr108c, _ri108c = cli.load_registration(
+        _pk108c, phase="closing")
+    _par108 = any("parent/panel image unreadable" in p
+                  for p in _pr108c)
+except Exception:
+    _par108 = False
+check("v108 an undecodable parent figure is a problem", _par108)
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

@@ -1635,12 +1635,16 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
     if not os.path.isfile(csv_path):
         raise gc.GrainError("missing_input",
                             f"registration CSV missing: {csv_path}")
-    with open(csv_path, newline="", encoding="utf-8-sig") as f:
-        reader = csv.DictReader(f)
-        if reader.fieldnames is None or any(c not in reader.fieldnames for c in REG_COLUMNS):
-            problems.append("registration CSV is missing required columns")
-            return [], manifest, problems, {}
-        rows = [dict(r) for r in reader]
+    try:
+        with open(csv_path, newline="", encoding="utf-8-sig") as f:
+            reader = csv.DictReader(f)
+            if reader.fieldnames is None or any(c not in reader.fieldnames for c in REG_COLUMNS):
+                problems.append("registration CSV is missing required columns")
+                return [], manifest, problems, {}
+            rows = [dict(r) for r in reader]
+    except (OSError, UnicodeDecodeError, csv.Error) as e:
+        problems.append(f"registration CSV unreadable: {e}")
+        return [], manifest, problems, {}
 
     if phase == "closing":
         prelim = os.path.join(pkg_dir, "preliminary_registration.csv")
@@ -2011,6 +2015,9 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
                         problems.append(f"{rid}: second calibration: {e.message}")
             except gc.GrainError as e:
                 problems.append(f"{rid}: calibration: {e.message}")
+            except Exception as e:
+                problems.append(f"{rid}: calibration: image "
+                                f"unreadable: {e}")
         # ROI content validation at registration time (spec 2.9: strip
         # geometry, modality and eligibility are rejected at registration
         # AND at execution — not only when numbers are produced)
@@ -2062,8 +2069,17 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
                         bbox = json.loads(row["panel_bbox"])
                     except ValueError:
                         bbox = None
-                    parent = np.asarray(Image.open(parent_path))
-                    panel = np.asarray(Image.open(img_path))
+                    try:
+                        parent = np.asarray(Image.open(parent_path))
+                        panel = np.asarray(Image.open(img_path))
+                    except Exception as e:
+                        problems.append(f"{rid}: parent/panel image "
+                                        f"unreadable: {e}")
+                        parent = None
+                    if parent is None:
+                        bbox = None
+                        parent = np.zeros((0, 0))
+                        panel = np.zeros((0, 0))
                     # the bbox must be four integer coordinates inside
                     # the parent -- unvalidated values would slice
                     # with NumPy wrap-around semantics and could
@@ -2088,8 +2104,12 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
     # therefore fails, it does not pass vacuously (r68)
     inv_path = os.path.join(pkg_dir, "condition_inventory.csv")
     if os.path.isfile(inv_path):
-        with open(inv_path, newline="", encoding="utf-8-sig") as f:
-            inv = [dict(r) for r in csv.DictReader(f)]
+        try:
+            with open(inv_path, newline="", encoding="utf-8-sig") as f:
+                inv = [dict(r) for r in csv.DictReader(f)]
+        except (OSError, UnicodeDecodeError, csv.Error) as e:
+            problems.append(f"condition_inventory.csv unreadable: {e}")
+            return [], manifest, problems, {}
         registered = {(r["paper_id"], r["condition_id"]) for r in rows}
         inv_keys = {(i.get("paper_id"), i.get("condition_id")) for i in inv}
         if len(inv_keys) != len(inv):
@@ -4789,7 +4809,11 @@ def cmd_finalize(args):
     refusals += verify_g1_report(manifest, pkg)
 
     results_dir = os.path.dirname(os.path.abspath(args.results_manifest))
-    results = _load_json(args.results_manifest)
+    try:
+        results = _load_json(args.results_manifest)
+    except gc.GrainError as e:
+        refusals.append(f"results manifest unreadable: {e.message}")
+        results = {}
     if not isinstance(results, dict):
         # not an early return: the refusal flows through the
         # normal path so callers get the documented verdict
@@ -5060,7 +5084,12 @@ def cmd_finalize(args):
             if not os.path.isfile(s_path) or gc.file_sha256(s_path) != e["summary_sha256"]:
                 refusals.append(f"{rid}/{kind}: summary file hash mismatch")
                 continue
-            s = _load_json(s_path)
+            try:
+                s = _load_json(s_path)
+            except gc.GrainError as e:
+                refusals.append(f"{rid}/{kind}: summary unreadable: "
+                                f"{e.message}")
+                continue
             if not isinstance(s, dict):
                 refusals.append(f"{rid}/{kind}: summary is not a "
                                 f"JSON object")
