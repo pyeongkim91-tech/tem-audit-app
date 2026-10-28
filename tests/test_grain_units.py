@@ -4247,28 +4247,58 @@ expect_error(
                                 cli._diagnostic_config()))
 
 # mixed-family parent/panel pairs cannot authenticate (r117)
-_p_mix1 = _mk_parent_pkg(
+def _pkg_mix_125(name, parent_img, panel_img):
+    _pk = _reg_pkg(name, {}, manifest_over={"parent_files": {}})
+    _pp = os.path.join(_pk, "parent_mix.tif")
+    parent_img.save(_pp)
+    _ph = gc.file_sha256(_pp)
+    for _nm in ("preliminary_registration.csv", "registration.csv"):
+        with open(os.path.join(_pk, _nm), newline="",
+                  encoding="utf-8") as f:
+            _rows = [dict(r) for r in _csv.DictReader(f)]
+        for _row in _rows:
+            _imgp = os.path.join(_pk, "panel_mix.tif")
+            panel_img.save(_imgp)
+            _row["image_path"] = "panel_mix.tif"
+            _row["image_sha256"] = gc.file_sha256(_imgp)
+            _row["parent_sha256"] = _ph
+            _row["panel_bbox"] = "[0, 0, 24, 24]"
+        with open(os.path.join(_pk, _nm), "w", newline="",
+                  encoding="utf-8") as f:
+            _w = _csv.DictWriter(f, fieldnames=cli.REG_COLUMNS)
+            _w.writeheader()
+            for _row in _rows:
+                _w.writerow(_row)
+    _mp = os.path.join(_pk, "manifest.json")
+    _man = json.load(open(_mp))
+    _man["parent_files"] = {_ph: "parent_mix.tif"}
+    with open(_mp, "w") as f:
+        json.dump(_man, f)
+    return _pk
+
+def _fidelity_problem125(pk):
+    return any("panel pixels differ" in _x
+               or "across image families" in _x
+               for _x in cli.load_registration(pk)[2])
+
+_p_mix1 = _pkg_mix_125(
+    "mixintfloat125",
     Image.fromarray(np.zeros((24, 24), dtype=np.uint16)),
     Image.fromarray(np.full((24, 24), 0.5, dtype=np.float32)))
 check("v125 integer parent vs float panel cannot authenticate",
-      any("panel pixels differ" in _x or "cannot be authenticated" in _x
-          or "across image families" in _x
-          for _x in cli.load_registration(_p_mix1)[2]))
-_p_mix2 = _mk_parent_pkg(
+      _fidelity_problem125(_p_mix1))
+_p_mix2 = _pkg_mix_125(
+    "mixintrgba125",
     Image.fromarray(np.full((24, 24), 29, dtype=np.uint16)),
     Image.new("RGBA", (24, 24), (0, 0, 255, 0)))
 check("v125 integer parent vs RGBA panel cannot authenticate",
-      any("panel pixels differ" in _x or "cannot be authenticated" in _x
-          or "across image families" in _x
-          for _x in cli.load_registration(_p_mix2)[2]))
-_p_ff = _mk_parent_pkg(
-    Image.fromarray(np.full((24, 24), 0.5, dtype=np.float32),
-                    mode="F"),
-    Image.fromarray(np.full((24, 24), 0.5, dtype=np.float32),
-                    mode="F"))
+      _fidelity_problem125(_p_mix2))
+_p_ff = _pkg_mix_125(
+    "mixfloateq125",
+    Image.fromarray(np.full((24, 24), 0.5, dtype=np.float32)),
+    Image.fromarray(np.full((24, 24), 0.5, dtype=np.float32)))
 check("v125 float parent vs identical float panel authenticates",
-      not any("panel pixels differ" in _x
-              for _x in cli.load_registration(_p_ff)[2]))
+      not _fidelity_problem125(_p_ff))
 
 
 print()
