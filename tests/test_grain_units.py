@@ -4329,6 +4329,13 @@ check("v127 no bare copyfile preservation remains",
       "shutil.copyfile(path, _keep)" not in _view_src126)
 
 
+
+# ---- v128 (r120): writer schema projection tripwire ----
+check("v128 retained rows are projected onto the writer schema",
+      '_rows = [{k: a.get(k, "") for k in ACTION_COLUMNS}'
+      in _view_src126)
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)
