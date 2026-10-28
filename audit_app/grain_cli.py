@@ -5032,12 +5032,12 @@ def _prior_exposure_problems(repo, entries, current_prelim,
     return problems
 
 
-def cmd_finalize(args):
+def cmd_finalize_entry(args):
     """Spec 2.9/4.4: the verdict record is ALWAYS written (r116) --
     any unexpected failure inside finalize still refuses by record,
     never by a bare traceback."""
     try:
-        return _cmd_finalize_inner(args)
+        return cmd_finalize(args)
     except Exception as e:
         record = {"verdict": None, "status": "DEVELOPMENT",
                   "refusals": [f"finalize failed unexpectedly: "
@@ -5047,7 +5047,7 @@ def cmd_finalize(args):
         return 1
 
 
-def _cmd_finalize_inner(args):
+def cmd_finalize(args):
     pkg = args.registration
     refusals = []
     try:
@@ -6119,7 +6119,7 @@ def main(argv=None):
         if args.cmd == "batch":
             return cmd_batch(args)
         if args.cmd == "finalize":
-            return cmd_finalize(args)
+            return cmd_finalize_entry(args)
         if args.cmd == "findings":
             return cmd_findings(args)
         if args.cmd == "attempts":
