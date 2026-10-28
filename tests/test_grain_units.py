@@ -4301,6 +4301,24 @@ check("v125 float parent vs identical float panel authenticates",
       not _fidelity_problem125(_p_ff))
 
 
+
+# ---- v126 (r118): quarantine ownership + path-type tripwires ----
+_view_src126 = open(os.path.join(os.path.dirname(
+    os.path.abspath(cli.__file__)), "grain_view.py"),
+    encoding="utf-8").read()
+_i126 = _view_src126.index("def _commit_audit_pair")
+_j126 = _view_src126.index("def _save_actions", _i126)
+_commit_src126 = _view_src126[_i126:_j126]
+check("v126 commit refuses a pre-existing quarantine marker",
+      "if os.path.isfile(marker_path):" in _commit_src126
+      and _commit_src126.index("if os.path.isfile(marker_path):")
+      < _commit_src126.index("cli._write_json(_payload, marker_path)"))
+check("v126 ROI given_path is type-checked before probing",
+      "if not isinstance(_roi_gp, str):" in _view_src126)
+check("v126 save path has an error-dialog boundary",
+      _view_src126.count('except Exception as _e_save:') == 2)
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

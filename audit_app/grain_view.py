@@ -736,10 +736,13 @@ class GrainView(QWidget):
         self._rect_ok = False
         _roi_rec = summary.get("roi") or {}
         _roi_gp = _roi_rec.get("given_path")
+        if not isinstance(_roi_gp, str):
+            _roi_gp = None
         _roi_sha = None
-        if _roi_gp and os.path.isfile(_roi_gp):
+        if _roi_gp:
             try:
-                _roi_sha = gc.file_sha256(_roi_gp)
+                if os.path.isfile(_roi_gp):
+                    _roi_sha = gc.file_sha256(_roi_gp)
             except OSError:
                 _roi_sha = None
         if _roi_sha is not None and _roi_sha == _roi_rec.get(
@@ -976,6 +979,8 @@ class GrainView(QWidget):
         # the labels over it (spec 2.5); labels-only is the fallback
         try:
             given = (self.summary.get("image") or {}).get("given_path")
+            if not isinstance(given, str):
+                given = None
             src = None
             for cand in (given, os.path.join(
                     os.path.dirname(run_dir), given or "")):
@@ -1046,19 +1051,34 @@ class GrainView(QWidget):
         a successful commit or a successful restoration, so a pair
         whose consistency is in doubt is never loadable. If the
         marker cannot be established the save is refused with the
-        pair untouched. ledger_bytes=None means the new ledger
-        state is NO file."""
+        pair untouched. A run that already carries the marker is
+        refused outright (r118): a retry must never snapshot an
+        inconsistent pair and call restoring it a success.
+        ledger_bytes=None means the new ledger state is NO file."""
         import hashlib
         audited_path = os.path.join(self.run_dir,
                                     "summary_audited.json")
         marker_path = os.path.join(self.run_dir,
                                    "audit_pair_inconsistent.json")
+        if os.path.isfile(marker_path):
+            raise RuntimeError(
+                "audit save refused: this run is quarantined "
+                "(audit_pair_inconsistent.json present) -- reconcile "
+                "the audit pair manually before saving again")
 
         def _old(pth):
             if os.path.isfile(pth):
                 with open(pth, "rb") as f:
                     return f.read()
             return None
+
+        def _cleanup(*paths):
+            for _t in paths:
+                if _t and os.path.isfile(_t):
+                    try:
+                        os.remove(_t)
+                    except OSError:
+                        pass
 
         old_ledger, old_audited = _old(ledger_path), _old(audited_path)
         _payload = {
@@ -1078,22 +1098,34 @@ class GrainView(QWidget):
             raise RuntimeError(
                 "audit save refused: could not establish the "
                 f"quarantine marker ({_e_mark})") from _e_mark
-        tmp_aud = cli._stage_json(audited, audited_path)
+        tmp_aud = None
         tmp_led = None
-        if ledger_bytes is not None:
-            tmp_led = f"{ledger_path}.tmp-{os.getpid()}"
-            with open(tmp_led, "wb") as f:
-                f.write(ledger_bytes)
+        swapped = False
         audited_swapped = False
         try:
+            tmp_aud = cli._stage_json(audited, audited_path)
+            if ledger_bytes is not None:
+                tmp_led = f"{ledger_path}.tmp-{os.getpid()}"
+                with open(tmp_led, "wb") as f:
+                    f.write(ledger_bytes)
             if ledger_bytes is None:
                 if os.path.isfile(ledger_path):
                     os.remove(ledger_path)
+                    swapped = True
             else:
                 os.replace(tmp_led, ledger_path)
+                swapped = True
             os.replace(tmp_aud, audited_path)
             audited_swapped = True
         except BaseException:
+            if not swapped:
+                # nothing was replaced (staging or the first swap
+                # step failed before any destination changed): the
+                # pair is untouched, so the quarantine has nothing
+                # to protect and is lifted again (r118)
+                _cleanup(marker_path)
+                _cleanup(tmp_aud, tmp_led)
+                raise
             try:
                 if old_ledger is None:
                     if os.path.isfile(ledger_path):
@@ -1118,27 +1150,11 @@ class GrainView(QWidget):
                     "audit pair inconsistent: restore failed "
                     f"({_e_rst}); see audit_pair_inconsistent.json"
                     ) from _e_rst
-            try:
-                os.remove(marker_path)
-            except OSError:
-                pass
-            for _t in (tmp_aud, tmp_led):
-                if _t and os.path.isfile(_t):
-                    try:
-                        os.remove(_t)
-                    except OSError:
-                        pass
+            _cleanup(marker_path)
+            _cleanup(tmp_aud, tmp_led)
             raise
-        try:
-            os.remove(marker_path)
-        except OSError:
-            pass
-        for _t in (tmp_aud, tmp_led):
-            if _t and os.path.isfile(_t):
-                try:
-                    os.remove(_t)
-                except OSError:
-                    pass
+        _cleanup(marker_path)
+        _cleanup(tmp_aud, tmp_led)
 
     def _save_actions(self) -> None:
         if not self.summary or not self.run_dir:
@@ -1209,7 +1225,13 @@ class GrainView(QWidget):
                 "n_excluded": 0,
                 "excluded_labels": [],
             }
-            self._commit_audit_pair(path, None, _audited)
+            try:
+                self._commit_audit_pair(path, None, _audited)
+            except Exception as _e_save:
+                QMessageBox.critical(
+                    self, "저장 실패",
+                    f"감사 쌍을 저장하지 못했습니다: {_e_save}")
+                return
             self._discarded_ledger_sha = None
             self._refresh_stats(set())
             QMessageBox.information(
@@ -1237,8 +1259,14 @@ class GrainView(QWidget):
             "n_excluded": len(excluded),
             "excluded_labels": sorted(excluded),
         }
-        self._commit_audit_pair(
-            path, _buf.getvalue().encode("utf-8"), audited)
+        try:
+            self._commit_audit_pair(
+                path, _buf.getvalue().encode("utf-8"), audited)
+        except Exception as _e_save:
+            QMessageBox.critical(
+                self, "저장 실패",
+                f"감사 쌍을 저장하지 못했습니다: {_e_save}")
+            return
         self._discarded_ledger_sha = None
         self._refresh_stats(excluded)
         QMessageBox.information(
