@@ -4336,6 +4336,21 @@ check("v128 retained rows are projected onto the writer schema",
       in _view_src126)
 
 
+
+# ---- v129 (r121): analyze cleanup never deletes its own input ----
+_al129 = os.path.join(_tmp, "alias129")
+os.makedirs(_al129, exist_ok=True)
+_img129 = os.path.join(_al129, "labels.tif")
+with open(_img129, "wb") as _f129:
+    _f129.write(b"input image bytes")
+expect_error("v129 analyze refuses an input aliasing an artifact",
+             "input_output_alias",
+             lambda: cli.run_analyze(_img129, _img129, _img129,
+                                     gc.default_config(), _al129))
+check("v129 the aliased input survives the refusal",
+      open(_img129, "rb").read() == b"input image bytes")
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)
