@@ -1257,11 +1257,21 @@ _RUN_ARTIFACTS = ("summary.json", "labels.tif", "grains.csv",
                   "groove_mask.tif")
 
 
-def _clear_run_artifacts(out_dir):
+def _clear_run_artifacts(out_dir, inputs=()):
     """A new analyze attempt invalidates any previous run's
     artifacts in its output directory: a failed rerun must not
     leave a stale summary standing as its output (spec 2.9 exit
-    contract, r111)."""
+    contract, r111). An input that resolves to one of the artifact
+    paths is refused before anything is deleted -- cleanup must
+    never destroy its own input (r121)."""
+    _art_paths = {os.path.realpath(os.path.join(out_dir, _art))
+                  for _art in _RUN_ARTIFACTS}
+    for _inp in inputs:
+        if _inp and os.path.realpath(_inp) in _art_paths:
+            raise gc.GrainError(
+                "input_output_alias",
+                f"input file {_inp} is an output artifact path in "
+                f"{out_dir}; refusing to clear it")
     for _art in _RUN_ARTIFACTS:
         _ap = os.path.join(out_dir, _art)
         if os.path.isfile(_ap):
@@ -1280,7 +1290,8 @@ def run_analyze(image_path, cal_path, roi_path, cfg, out_dir, primary=True):
     the standalone analyze path and the batch/finalize path are one
     implementation.
     """
-    _clear_run_artifacts(out_dir)
+    _clear_run_artifacts(out_dir,
+                          inputs=(image_path, cal_path, roi_path))
     for pth in (image_path, cal_path, roi_path):
         if not os.path.isfile(pth):
             raise gc.GrainError("missing_input", f"input file not found: {pth}")
@@ -1305,7 +1316,8 @@ def run_analyze_dataset_default(image_path, dataset_cal_path, roi_path, cfg,
     summary records method "dataset_default" and the dataset file's
     hash, so the provenance shows which calibration governed the run.
     Batch never uses this path (registration pins per-row sidecars)."""
-    _clear_run_artifacts(out_dir)
+    _clear_run_artifacts(
+        out_dir, inputs=(image_path, dataset_cal_path, roi_path))
     for pth in (image_path, dataset_cal_path, roi_path):
         if not os.path.isfile(pth):
             raise gc.GrainError("missing_input", f"input file not found: {pth}")
@@ -3035,7 +3047,8 @@ def _run_analyze_with_scale(image_path, cal_path, roi_path, cfg, nm_per_px, out_
     cal_values=(u, method, bar_px) replaces the sidecar computation for
     the dataset-default path, whose file has no image binding to check.
     """
-    _clear_run_artifacts(out_dir)
+    _clear_run_artifacts(out_dir,
+                          inputs=(image_path, cal_path, roi_path))
     for pth in (image_path, cal_path, roi_path):
         if not os.path.isfile(pth):
             raise gc.GrainError("missing_input", f"input file not found: {pth}")
@@ -6088,7 +6101,10 @@ def main(argv=None):
     args = ap.parse_args(argv)
     try:
         if args.cmd == "analyze":
-            _clear_run_artifacts(args.out)
+            _clear_run_artifacts(
+                args.out, inputs=(args.image, args.calibration,
+                                  args.dataset_calibration, args.roi,
+                                  args.config))
             cfg = _load_json(args.config) if args.config else gc.default_config()
             if not args.calibration and not args.dataset_calibration:
                 raise gc.GrainError(

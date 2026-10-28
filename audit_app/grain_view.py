@@ -1276,7 +1276,14 @@ class GrainView(QWidget):
                     f"감사 쌍을 저장하지 못했습니다: {_e_save}")
                 return
             self._discarded_ledger_sha = None
-            self._refresh_stats(set())
+            try:
+                self._refresh_stats(set())
+            except Exception as _e_ref:
+                QMessageBox.critical(
+                    self, "표시 갱신 실패",
+                    f"감사 쌍은 저장됐지만 결과 표시를 갱신하지 "
+                    f"못했습니다: {_e_ref}")
+                return
             QMessageBox.information(
                 self, "저장 완료",
                 "제외 0건으로 저장했습니다 (원장 파일 없음).")
@@ -1314,7 +1321,14 @@ class GrainView(QWidget):
                 f"감사 쌍을 저장하지 못했습니다: {_e_save}")
             return
         self._discarded_ledger_sha = None
-        self._refresh_stats(excluded)
+        try:
+            self._refresh_stats(excluded)
+        except Exception as _e_ref:
+            QMessageBox.critical(
+                self, "표시 갱신 실패",
+                f"감사 쌍은 저장됐지만 결과 표시를 갱신하지 "
+                f"못했습니다: {_e_ref}")
+            return
         QMessageBox.information(
             self, "저장 완료",
             f"감사 액션 {len(actions)}건을 저장하고 ECD를 재계산했습니다 "

@@ -74,13 +74,13 @@ starting set or screened earlier in this search).
 reordering; corrected 2026-10-28, r120)
 Checks run in register order (query order, then position within the
 returned results). Two checks were completed before this correction
-(spray, EES -- both from Query 4); their results stand, and the
+(spray -- Query 4; EES -- Query 6); their results stand, and the
 remaining queue follows returned order from here.
 1. ACS AEM 2025 (10.1021/acsaem.5c01652) — Query 3; intercept candidacy; access + SI convention.
 2. JMCC 2025 (10.1039/D5TC02615F) — Query 3; intercept candidacy; printed values + convention.
 3. ~~RSC Adv. 2015 spray (10.1039/C5RA09110A)~~ — Query 4; DONE 2026-10-24: estimator unconfirmed, trend/secondary only.
-4. ~~EES 2024 nanogel (10.1039/D4EE01073F)~~ — Query 4; DONE 2026-10-24: estimator unconfirmed, trend/secondary only.
-5. Remaining register rows in order (6.2, 7.7, 8.2, 4.3 and any rows the
+4. ~~EES 2024 nanogel (10.1039/D4EE01073F)~~ — Query 6 (register row 6.1); DONE 2026-10-24: estimator unconfirmed, trend/secondary only.
+5. Remaining register rows in order (4.3, 6.2, 7.7, 8.2 and any rows the
    freeze re-run adds) — only while stop rule (a) is unmet and the
    40-check budget lasts.
 
@@ -91,6 +91,6 @@ remaining queue follows returned order from here.
   estimators (4.1 spray, 6.1 EES) failed at the estimator-documentation step — neither
   paper states how its grain sizes were obtained. Remaining ECD routes within the
   pre-registered protocol: deeper screening of the 8 fixed queries' returned results
-  (only the top hits were screened) and the low-priority queue (6.2, 8.2). Stop rule (a)
+  (the draft screening covered the returned lists as served; the freeze re-run re-screens every returned result per the protocol's retrieval boundary) and the remaining queue (4.3, 6.2, 7.7, 8.2). Stop rule (a)
   is not met; 2 of the 40 full-text methods checks consumed. No criterion has been
   relaxed.

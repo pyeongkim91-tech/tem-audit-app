@@ -55,8 +55,13 @@ Target: at least 2 estimator-confirmed ECD primaries if the pool allows.
 
 ## Stop rules
 Stop expanding when the first of these holds:
-(a) at least 2 ECD primaries with documented area-based estimators and
-    at least 1 intercept primary (any paper meeting section 4.1's confirmed-sampling bar) is secured for registration; or
+(a) the pool satisfies the full section 4.1 closure predicate's
+    pool-side requirements: at least 2 ECD primaries with documented
+    area-based estimators, at least 1 intercept primary (any paper
+    meeting section 4.1's confirmed-sampling bar), AND at least one
+    primary paper contributing 2 or more primary conditions that form
+    an evaluable, non-tied trend pair -- a pool of singleton papers
+    cannot stop the search (corrected 2026-10-28, r121); or
 (b) 40 full-text methods checks are exhausted — then record the shortfall
     in the validation report and proceed with what the pool supports
     (batch closure predicate decides; no criterion is relaxed).
