@@ -115,7 +115,13 @@ Inclusion decisions rest on method evidence only.
    "The lateral grain sizes were quantified using ImageJ software."
    Lateral dimension is not an area-based estimator and no intercept
    sampling is documented → convention unspecified/incompatible →
-   trend/secondary only. (SI retrieval attempted via ACS Figshare.)
+   trend/secondary only. SI CONFIRMED 2026-10-28: both ACS Figshare
+   files retrieved via browser download (MD5s match the publisher's:
+   si_001 13711120fc74af58e13d7912a5a48f5d, si_002 a1bcf909da49be885
+   db00f2af1e1f724). si_001 contains Fig. S1 (top-view SEM, 6 MACl
+   conditions, 1 µm bars) but NO measurement method and NO numeric
+   grain-size values; si_002 is the peer-review file. The check is
+   complete at full-text level.
 
 ## Outcome
 Full-text methods checks to date: 11 (batch-1 survey) + 10 (expansion:

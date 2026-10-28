@@ -60,7 +60,7 @@ starting set or screened earlier in this search).
 | 7.4 | JMCA vapor-deposition review | excluded | Review article |
 | 7.5 | TSC-additive FA0.8Cs0.2PbI3 (Thin Solid Films) | excluded | Prose-only sizes ("several hundred nm", "several µm"); paywall |
 | 7.6 | Colloidal-size MAPbI3 (J. Alloys Compd.) | excluded | Medians 500 vs 300 nm in prose; estimator undocumented in screen; paywall |
-| 7.7 | JPCL 2025 MAFA grain-size/stability (10.1021/acs.jpclett.5c02728) | methods-check DONE 2026-10-28 — convention unspecified/incompatible → trend/secondary only | Main text: Gwyddion processing + ImageJ "lateral grain dimensions" — not an area-based estimator, no intercept sampling documented. Ultrahigh-resolution SEM, SE detector, 5-10 kV confirmed verbatim |
+| 7.7 | JPCL 2025 MAFA grain-size/stability (10.1021/acs.jpclett.5c02728) | methods-check DONE 2026-10-28 — convention unspecified/incompatible → trend/secondary only | Main text: Gwyddion processing + ImageJ "lateral grain dimensions" — not an area-based estimator, no intercept sampling documented. Ultrahigh-resolution SEM, SE detector, 5-10 kV confirmed verbatim. SI read 2026-10-28 (ACS Figshare, MD5-verified): Fig. S1 top-view SEM for 6 MACl conditions, but no measurement method and no numeric values anywhere in the SI |
 
 ## Query 8 — "grain size was determined" + area
 | # | Candidate | Status | Reason |
