@@ -48,7 +48,7 @@ starting set or screened earlier in this search).
 | # | Candidate | Status | Reason |
 |---|-----------|--------|--------|
 | 6.1 | EES 2024 nanogel, 10.1039/D4EE01073F | excluded (primary); trend/secondary retained | METHODS CHECK DONE 2026-10-24 (main text + full ESI read): values printed in main text — NG-60 1820 / NG-100 1625 / CTRL 1375 / NG-200 1270 nm, sourced to ESI Fig. S8 distributions. Neither main text nor ESI states how the distributions were obtained (no software, no estimator, no counting rule; Fig. S8 caption is title-only; ImageJ appears in the ESI only for the adhesive-tape area fraction). Estimator UNCONFIRMED → cannot be an ECD numeric primary. Top-view confirmed verbatim (Fig. 3 caption "Top view SEM images", scale bars 200 nm); SEM ZEISS Ultra-55 (ESI). Eligibility risks documented in the paper itself: control film shows "large gaps between the grains"; NG-60/NG-100 show small pinholes in the bridging nanofilms at triple junctions. Note: measurable panels for any trend use would be the Fig. S8 source images, not the 200 nm-bar Fig. 3 close-ups |
-| 6.2 | PMC ammonia-borane perovskite paper | methods-check (low) | Values 1.59 / 2.26 / 1.70 / 2.15 µm — two conditions exceed the 2000 nm ECD pre-exclusion if ECD; estimator unstated in screen snippet |
+| 6.2 | PMC ammonia-borane perovskite paper (PMC12757506) | methods-check DONE 2026-10-28 (full text read) — estimator UNCONFIRMED → trend/secondary only | No grain-size method stated anywhere (no software, no estimator); distributions in Fig. S16 only; values 1.59 / 2.26 / 1.70 / 2.15 µm — two conditions also exceed the 2 µm ECD pre-exclusion. Top-view SEM Hitachi S-4800 at 5 kV confirmed |
 | 6.3 | EES lattice-strain paper | excluded | Super-grain XRD study; SEM sizes only comparative prose |
 
 ## Query 7 — "MIPAR" / "Gwyddion"
@@ -60,7 +60,7 @@ starting set or screened earlier in this search).
 | 7.4 | JMCA vapor-deposition review | excluded | Review article |
 | 7.5 | TSC-additive FA0.8Cs0.2PbI3 (Thin Solid Films) | excluded | Prose-only sizes ("several hundred nm", "several µm"); paywall |
 | 7.6 | Colloidal-size MAPbI3 (J. Alloys Compd.) | excluded | Medians 500 vs 300 nm in prose; estimator undocumented in screen; paywall |
-| 7.7 | JPCL 2025 MAFA grain-size/stability | methods-check (low) | Gwyddion processing + ImageJ lateral grain dimensions; convention unspecified; printed values not visible at screen; ACS access pending |
+| 7.7 | JPCL 2025 MAFA grain-size/stability (10.1021/acs.jpclett.5c02728) | methods-check DONE 2026-10-28 — convention unspecified/incompatible → trend/secondary only | Main text: Gwyddion processing + ImageJ "lateral grain dimensions" — not an area-based estimator, no intercept sampling documented. Ultrahigh-resolution SEM, SE detector, 5-10 kV confirmed verbatim |
 
 ## Query 8 — "grain size was determined" + area
 | # | Candidate | Status | Reason |
@@ -81,9 +81,25 @@ primary): 3.1 ACS AEM 2025 (Query 3, DONE 2026-10-24), 3.2 JMCC 2025
 6.2, then 7.7, then any rows the freeze re-run adds -- only while
 stop rule (a) is unmet and the 40-check budget lasts. This draft's
 history is preserved in the rows themselves; the queue above is the
-one the freeze re-run starts from.
+one the freeze re-run starts from. (2026-10-28: queue exhausted —
+6.2 and 7.7 DONE, re-run additions checked; see the RE-RUN UPDATE in
+the state section below.)
 
 ## State after screening + 6 expansion checks
+- RE-RUN UPDATE 2026-10-28: the freeze re-run is complete
+  (RERUN_SCREENING_batch1.md). The queue is exhausted: 6.2 and 7.7 are
+  DONE (above), and the re-run added two screen-passed candidates —
+  ACS Energy Lett. 2025 ML (excluded: ECD is an ML feature over a
+  compiled dataset, no per-condition printed values) and the PZT
+  neutron-irradiation paper (excluded from primary: area-based
+  estimator family, but only set-level aggregate values, unstated area
+  convention, set A second-phase surface fluorite). Expansion
+  full-text checks now total 10 of 40; with the 11 batch-1 survey
+  checks, 21 methods checks, ZERO confirmed numeric primaries (ECD 0,
+  intercept 0). No candidates remain in either run of the frozen
+  queries. The §4.1 closure predicate cannot be met; batch 1 does not
+  start; the shortfall stands for the user's decision. No criterion
+  has been relaxed.
 - Intercept primary: NONE confirmed (SCPA demoted 2026-10-24 -- see row 8.3 and the batch-1 methods check). The two
   intercept candidates were checked 2026-10-24 and demoted for different reasons: 3.2 JMCC's convention IS documented
   (boundary-intersection counting on 20 random lines) but is not compatible with the frozen segment-count estimand,
