@@ -37,6 +37,10 @@ Target: at least 2 estimator-confirmed ECD primaries if the pool allows.
 8. perovskite film "grain size was determined" SEM "ImageJ" area
 
 ## Screening (in returned order, no reordering by expected outcome)
+- Retrieval boundary (fixed 2026-10-28, r120): for each fixed query,
+  screening covers EVERY result the search returns in that session --
+  there is no top-N cut and no pagination choice. The register freezes
+  exactly the screened set, so the boundary is auditable after the fact.
 - Title/abstract screen: perovskite thin film; top-view SEM figure;
   numeric grain size(s) printed in text/tables; at least 2 process
   conditions OR 1 condition with a published size distribution.

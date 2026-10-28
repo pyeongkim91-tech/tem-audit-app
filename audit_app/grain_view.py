@@ -1258,15 +1258,15 @@ class GrainView(QWidget):
             _preserve = bool(
                 self._discarded_ledger_sha and os.path.isfile(path)
                 and _cur_sha == self._discarded_ledger_sha)
-            _blocks = recompute_ecd_blocks(self.grain_rows, set())
-            _audited = dict(self.summary)
-            _audited["audit"] = {
-                "pre": self.summary["ecd"],
-                "post": {k: v["post"] for k, v in _blocks.items()},
-                "n_excluded": 0,
-                "excluded_labels": [],
-            }
             try:
+                _blocks = recompute_ecd_blocks(self.grain_rows, set())
+                _audited = dict(self.summary)
+                _audited["audit"] = {
+                    "pre": self.summary["ecd"],
+                    "post": {k: v["post"] for k, v in _blocks.items()},
+                    "n_excluded": 0,
+                    "excluded_labels": [],
+                }
                 if _preserve:
                     self._preserve_discarded(path)
                 self._commit_audit_pair(path, None, _audited)
@@ -1284,20 +1284,26 @@ class GrainView(QWidget):
         _preserve = bool(
             self._discarded_ledger_sha and os.path.isfile(path)
             and _cur_sha == self._discarded_ledger_sha)
-        _buf = io.StringIO(newline="")
-        _w = csv.DictWriter(_buf, fieldnames=ACTION_COLUMNS)
-        _w.writeheader()
-        _w.writerows(actions)
-        excluded = {a["grain_label"] for a in actions}
-        blocks = recompute_ecd_blocks(self.grain_rows, excluded)
-        audited = dict(self.summary)
-        audited["audit"] = {
-            "pre": self.summary["ecd"],
-            "post": {k: v["post"] for k, v in blocks.items()},
-            "n_excluded": len(excluded),
-            "excluded_labels": sorted(excluded),
-        }
+        # retained rows are projected onto the frozen writer schema:
+        # the loader tolerates extra columns, the writer never emits
+        # them, and serialization itself sits inside the error
+        # boundary like every other fallible save step (r120)
+        _rows = [{k: a.get(k, "") for k in ACTION_COLUMNS}
+                 for a in actions]
         try:
+            _buf = io.StringIO(newline="")
+            _w = csv.DictWriter(_buf, fieldnames=ACTION_COLUMNS)
+            _w.writeheader()
+            _w.writerows(_rows)
+            excluded = {a["grain_label"] for a in actions}
+            blocks = recompute_ecd_blocks(self.grain_rows, excluded)
+            audited = dict(self.summary)
+            audited["audit"] = {
+                "pre": self.summary["ecd"],
+                "post": {k: v["post"] for k, v in blocks.items()},
+                "n_excluded": len(excluded),
+                "excluded_labels": sorted(excluded),
+            }
             if _preserve:
                 self._preserve_discarded(path)
             self._commit_audit_pair(

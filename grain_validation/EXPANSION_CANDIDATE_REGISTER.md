@@ -70,12 +70,19 @@ starting set or screened earlier in this search).
 | 8.3 | SCPA Nanomaterials 2022 | duplicate | Starting set; DEMOTED to trend/secondary 2026-10-24 (Fig. S1 has no test lines; sampling undocumented) |
 | 8.4 | Uniandes inter-lab report | excluded | Not a journal paper; intercept L/NGB documented but out of scope |
 
-## Methods-check queue (priority order)
-1. ~~RSC Adv. 2015 spray (10.1039/C5RA09110A)~~ — DONE: estimator unconfirmed, trend/secondary only.
-2. ACS AEM 2025 (10.1021/acsaem.5c01652) — intercept candidacy; access + SI convention.
-3. JMCC 2025 (10.1039/D5TC02615F) — intercept candidacy; printed values + convention.
-4. ~~EES 2024 nanogel (10.1039/D4EE01073F)~~ — DONE: estimator unconfirmed, trend/secondary only.
-5. Low priority: 6.2, 7.7, 8.2, 4.3 — only if 1-4 do not close the batch.
+## Methods-check queue (returned order -- the protocol forbids
+reordering; corrected 2026-10-28, r120)
+Checks run in register order (query order, then position within the
+returned results). Two checks were completed before this correction
+(spray, EES -- both from Query 4); their results stand, and the
+remaining queue follows returned order from here.
+1. ACS AEM 2025 (10.1021/acsaem.5c01652) — Query 3; intercept candidacy; access + SI convention.
+2. JMCC 2025 (10.1039/D5TC02615F) — Query 3; intercept candidacy; printed values + convention.
+3. ~~RSC Adv. 2015 spray (10.1039/C5RA09110A)~~ — Query 4; DONE 2026-10-24: estimator unconfirmed, trend/secondary only.
+4. ~~EES 2024 nanogel (10.1039/D4EE01073F)~~ — Query 4; DONE 2026-10-24: estimator unconfirmed, trend/secondary only.
+5. Remaining register rows in order (6.2, 7.7, 8.2, 4.3 and any rows the
+   freeze re-run adds) — only while stop rule (a) is unmet and the
+   40-check budget lasts.
 
 ## State after screening + checks 1 and 4
 - Intercept primary: NONE confirmed (SCPA demoted 2026-10-24 -- see row 8.3 and the batch-1 methods check); two further
