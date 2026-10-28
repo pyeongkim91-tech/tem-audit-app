@@ -18,7 +18,7 @@ No figure from any candidate has been measured at the time of writing.
 Secure at least one ECD numeric primary whose paper documents an
 area-based grain-size estimator compatible with spec §2.9/§4.3 (threshold-
 separated particle interiors measured by area, or an explicit equivalent-
-circular-diameter definition), plus keep the SCPA intercept primary.
+circular-diameter definition), plus secure at least one intercept primary meeting section 4.1's confirmed-sampling bar. (Correction 2026-10-28: SCPA was demoted to trend/secondary by the batch-1 methods check -- its Fig. S1 carries no test lines and no sampling details -- so no intercept primary is currently confirmed.)
 Target: at least 2 estimator-confirmed ECD primaries if the pool allows.
 
 ## Sources (in this order)
@@ -52,7 +52,7 @@ Target: at least 2 estimator-confirmed ECD primaries if the pool allows.
 ## Stop rules
 Stop expanding when the first of these holds:
 (a) at least 2 ECD primaries with documented area-based estimators and
-    at least 1 intercept primary (SCPA) are secured for registration; or
+    at least 1 intercept primary (any paper meeting section 4.1's confirmed-sampling bar) is secured for registration; or
 (b) 40 full-text methods checks are exhausted — then record the shortfall
     in the validation report and proceed with what the pool supports
     (batch closure predicate decides; no criterion is relaxed).

@@ -67,7 +67,7 @@ starting set or screened earlier in this search).
 |---|-----------|--------|--------|
 | 8.1 | Molecules 2021 CsPbI2Br (PMC8199945) | excluded (primary) | Estimator documented verbatim: mean of longest and shortest diameters over 250 grains — a Feret-mean estimand, neither ECD nor intercept; incompatible with both primary families. Values 267→422 nm (23→35 °C) then 272 nm (45 °C). Possible trend-only use only if §4.3 comparability is satisfied at registration; not counted toward primary closure |
 | 8.2 | Adv. Electron. Mater. 2021 PeLET | methods-check DONE 2026-10-24 (full text, NTU open PDF) — EXCLUDED from primary | Single condition only (one co-evaporated MAPbI3 film, Fig. 1a top-view SEM); grain size given once as "mean grain size of ≈100 nm" (approximate, no precision-derivable numeral, no series). "Film grain size was determined from the top-view SEM images using ImageJ" — estimator unspecified. Cannot anchor any primary series; at most a single-point secondary record — low value, not pursued |
-| 8.3 | SCPA Nanomaterials 2022 | duplicate | Starting set; intercept primary anchor |
+| 8.3 | SCPA Nanomaterials 2022 | duplicate | Starting set; DEMOTED to trend/secondary 2026-10-24 (Fig. S1 has no test lines; sampling undocumented) |
 | 8.4 | Uniandes inter-lab report | excluded | Not a journal paper; intercept L/NGB documented but out of scope |
 
 ## Methods-check queue (priority order)
@@ -78,7 +78,7 @@ starting set or screened earlier in this search).
 5. Low priority: 6.2, 7.7, 8.2, 4.3 — only if 1-4 do not close the batch.
 
 ## State after screening + checks 1 and 4
-- Intercept primary: SCPA (starting set) remains the sole confirmed anchor; two further
+- Intercept primary: NONE confirmed (SCPA demoted 2026-10-24 -- see row 8.3 and the batch-1 methods check); two further
   documented-convention candidates queued (3.1 ACS AEM, 3.2 JMCC — checks running).
 - ECD primary: none confirmed. Both printed-value candidates with plausible area
   estimators (4.1 spray, 6.1 EES) failed at the estimator-documentation step — neither

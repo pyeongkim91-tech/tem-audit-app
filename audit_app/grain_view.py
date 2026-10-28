@@ -1072,6 +1072,19 @@ class GrainView(QWidget):
                     return f.read()
             return None
 
+        def _lift():
+            try:
+                os.remove(marker_path)
+            except FileNotFoundError:
+                pass
+            except OSError as _e_lift:
+                raise RuntimeError(
+                    "the audit pair state changed, but the "
+                    "quarantine marker could not be removed "
+                    f"({_e_lift}); the run stays quarantined until "
+                    "audit_pair_inconsistent.json is removed "
+                    "manually") from _e_lift
+
         def _cleanup(*paths):
             for _t in paths:
                 if _t and os.path.isfile(_t):
@@ -1123,7 +1136,7 @@ class GrainView(QWidget):
                 # step failed before any destination changed): the
                 # pair is untouched, so the quarantine has nothing
                 # to protect and is lifted again (r118)
-                _cleanup(marker_path)
+                _lift()
                 _cleanup(tmp_aud, tmp_led)
                 raise
             try:
@@ -1150,11 +1163,44 @@ class GrainView(QWidget):
                     "audit pair inconsistent: restore failed "
                     f"({_e_rst}); see audit_pair_inconsistent.json"
                     ) from _e_rst
-            _cleanup(marker_path)
+            _lift()
             _cleanup(tmp_aud, tmp_led)
             raise
-        _cleanup(marker_path)
+        _lift()
         _cleanup(tmp_aud, tmp_led)
+
+    def _preserve_discarded(self, path):
+        """Preserve the discarded ledger before it is replaced or
+        removed: the copy counts as preservation only when its hash
+        equals the original's, and an existing preservation file is
+        trusted on the same equality -- never on its mere existence
+        (r119). Any failure raises into the save's error boundary."""
+        _keep = os.path.join(
+            self.run_dir,
+            f"review_actions_grain.discarded-"
+            f"{self._discarded_ledger_sha[:8]}.csv")
+        _src_sha = gc.file_sha256(path)
+        if os.path.isfile(_keep):
+            try:
+                if gc.file_sha256(_keep) == _src_sha:
+                    return
+            except OSError:
+                pass
+        _tmp = f"{_keep}.tmp-{os.getpid()}"
+        try:
+            shutil.copyfile(path, _tmp)
+            os.replace(_tmp, _keep)
+        except OSError as _e_cp:
+            try:
+                os.remove(_tmp)
+            except OSError:
+                pass
+            raise RuntimeError(
+                "discarded-ledger preservation failed "
+                f"({_e_cp})") from _e_cp
+        if gc.file_sha256(_keep) != _src_sha:
+            raise RuntimeError(
+                "discarded-ledger preservation is not byte-identical")
 
     def _save_actions(self) -> None:
         if not self.summary or not self.run_dir:
@@ -1209,14 +1255,9 @@ class GrainView(QWidget):
             # contract, so the writer never creates one (r87). A
             # DISCARDED ledger is preserved before removal -- the
             # preservation duty survives the zero case (r88)
-            if self._discarded_ledger_sha and os.path.isfile(path) \
-                    and _cur_sha == self._discarded_ledger_sha:
-                _keep = os.path.join(
-                    self.run_dir,
-                    f"review_actions_grain.discarded-"
-                    f"{self._discarded_ledger_sha[:8]}.csv")
-                if not os.path.isfile(_keep):
-                    shutil.copyfile(path, _keep)
+            _preserve = bool(
+                self._discarded_ledger_sha and os.path.isfile(path)
+                and _cur_sha == self._discarded_ledger_sha)
             _blocks = recompute_ecd_blocks(self.grain_rows, set())
             _audited = dict(self.summary)
             _audited["audit"] = {
@@ -1226,6 +1267,8 @@ class GrainView(QWidget):
                 "excluded_labels": [],
             }
             try:
+                if _preserve:
+                    self._preserve_discarded(path)
                 self._commit_audit_pair(path, None, _audited)
             except Exception as _e_save:
                 QMessageBox.critical(
@@ -1238,14 +1281,9 @@ class GrainView(QWidget):
                 self, "저장 완료",
                 "제외 0건으로 저장했습니다 (원장 파일 없음).")
             return
-        if self._discarded_ledger_sha and os.path.isfile(path) \
-                and _cur_sha == self._discarded_ledger_sha:
-            _keep = os.path.join(
-                self.run_dir,
-                f"review_actions_grain.discarded-"
-                f"{self._discarded_ledger_sha[:8]}.csv")
-            if not os.path.isfile(_keep):
-                shutil.copyfile(path, _keep)
+        _preserve = bool(
+            self._discarded_ledger_sha and os.path.isfile(path)
+            and _cur_sha == self._discarded_ledger_sha)
         _buf = io.StringIO(newline="")
         _w = csv.DictWriter(_buf, fieldnames=ACTION_COLUMNS)
         _w.writeheader()
@@ -1260,6 +1298,8 @@ class GrainView(QWidget):
             "excluded_labels": sorted(excluded),
         }
         try:
+            if _preserve:
+                self._preserve_discarded(path)
             self._commit_audit_pair(
                 path, _buf.getvalue().encode("utf-8"), audited)
         except Exception as _e_save:
