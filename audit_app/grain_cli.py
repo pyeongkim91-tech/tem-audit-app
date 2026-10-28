@@ -1257,6 +1257,26 @@ _RUN_ARTIFACTS = ("summary.json", "labels.tif", "grains.csv",
                   "groove_mask.tif")
 
 
+def _paths_overlap(a, b):
+    ra, rb = os.path.realpath(a), os.path.realpath(b)
+    return (ra == rb or ra.startswith(rb + os.sep)
+            or rb.startswith(ra + os.sep))
+
+
+def _registered_inputs_under(rows, pkg, targets):
+    """Registered input paths that a cleanup target would delete
+    (a target equal to, containing, or inside an input path)."""
+    hits = []
+    for row in rows:
+        for key in ("image_path", "calibration_file", "roi_file"):
+            rel = row.get(key)
+            if isinstance(rel, str) and rel:
+                p = os.path.join(pkg, rel)
+                if any(_paths_overlap(p, tg) for tg in targets):
+                    hits.append(p)
+    return hits
+
+
 def _clear_run_artifacts(out_dir, inputs=()):
     """A new analyze attempt invalidates any previous run's
     artifacts in its output directory: a failed rerun must not
@@ -3554,6 +3574,15 @@ def cmd_batch(args):
     if not any(_trend_pair_evaluable(v) for v in _series.values()):
         problems.append("batch closure predicate unmet: no "
                         "evaluable primary trend pair (spec 4.1)")
+    _targets = [os.path.join(args.out, "results_manifest.json")]
+    _targets += [os.path.join(args.out, _safe_dir(row_id_of(_r)))
+                 for _r in rows]
+    _hits = _registered_inputs_under(rows, pkg, _targets)
+    if _hits:
+        problems.append(
+            "batch output cleanup would delete registered input(s): "
+            + ", ".join(sorted(set(_hits)))
+            + " (input_output_alias)")
     if problems:
         print(json.dumps({"batch": "refused", "problems": problems}, ensure_ascii=True))
         return 1

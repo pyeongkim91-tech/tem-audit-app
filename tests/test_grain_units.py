@@ -4352,22 +4352,47 @@ check("v129 the aliased input survives the refusal",
 
 
 
-# ---- v130 (r122): every _clear_run_artifacts call passes inputs ----
-import glob as _glob130
-_bad130 = []
-for _mp130 in sorted(_glob130.glob(os.path.join(
-        os.path.dirname(os.path.abspath(cli.__file__)), "*.py"))):
-    _src130 = open(_mp130, encoding="utf-8").read()
-    _i130 = 0
-    while True:
-        _i130 = _src130.find("_clear_run_artifacts(", _i130)
-        if _i130 < 0:
-            break
-        if "inputs=" not in _src130[_i130:_i130 + 160]:
-            _bad130.append(os.path.basename(_mp130))
-        _i130 += 1
-check("v130 every artifact cleanup call site passes its inputs",
-      not _bad130)
+# ---- v131 (r123): AST census of cleanup calls + batch overlap ----
+import ast as _ast131
+import glob as _glob131
+_bad131 = []
+_n131 = 0
+_pkgdir131 = os.path.dirname(os.path.abspath(cli.__file__))
+for _mp131 in sorted(_glob131.glob(
+        os.path.join(_pkgdir131, "**", "*.py"), recursive=True)):
+    _tree131 = _ast131.parse(open(_mp131, encoding="utf-8").read())
+    for _node131 in _ast131.walk(_tree131):
+        if not isinstance(_node131, _ast131.Call):
+            continue
+        _f131 = _node131.func
+        _nm131 = (_f131.attr if isinstance(_f131, _ast131.Attribute)
+                  else getattr(_f131, "id", ""))
+        if _nm131 != "_clear_run_artifacts":
+            continue
+        _n131 += 1
+        _kw131 = [k for k in _node131.keywords if k.arg == "inputs"]
+        if not _kw131 or (isinstance(_kw131[0].value, _ast131.Tuple)
+                          and not _kw131[0].value.elts):
+            _bad131.append(os.path.basename(_mp131))
+check("v131 AST census: every cleanup call passes non-empty inputs",
+      not _bad131 and _n131 >= 5)
+_hits131 = cli._registered_inputs_under(
+    [{"image_path": "P1%2FC1%2Fa/source.png",
+      "calibration_file": "", "roi_file": "roi.json"}],
+    "/registered/pkg",
+    ["/registered/pkg/P1%2FC1%2Fa",
+     "/registered/pkg/results_manifest.json"])
+check("v131 batch overlap check finds an input inside a row dir",
+      _hits131 == ["/registered/pkg/P1%2FC1%2Fa/source.png"])
+check("v131 batch overlap check is silent for disjoint outputs",
+      cli._registered_inputs_under(
+          [{"image_path": "img.png", "calibration_file": "c.json",
+            "roi_file": "r.json"}],
+          "/registered/pkg", ["/elsewhere/out"]) == [])
+_src131 = open(cli.__file__, encoding="utf-8").read()
+check("v131 cmd_batch checks overlap before its first rmtree",
+      _src131.index("_registered_inputs_under(rows, pkg, _targets)")
+      < _src131.index("_shutil.rmtree(_rd)"))
 
 
 print()

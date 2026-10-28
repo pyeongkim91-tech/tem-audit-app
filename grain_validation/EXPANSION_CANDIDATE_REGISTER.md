@@ -85,8 +85,10 @@ one the freeze re-run starts from.
 
 ## State after screening + 6 expansion checks
 - Intercept primary: NONE confirmed (SCPA demoted 2026-10-24 -- see row 8.3 and the batch-1 methods check). The two
-  documented-convention candidates (3.1 ACS AEM, 3.2 JMCC) were checked 2026-10-24 and demoted: their counting
-  conventions are documented but not compatible with the frozen segment-count estimand (section 4.1).
+  intercept candidates were checked 2026-10-24 and demoted for different reasons: 3.2 JMCC's convention IS documented
+  (boundary-intersection counting on 20 random lines) but is not compatible with the frozen segment-count estimand,
+  while 3.1 ACS AEM's convention is UNCONFIRMABLE -- its SI states no intercept procedure at all (sizes "estimated
+  from the SEM images by ImageJ").
 - ECD primary: none confirmed. Both printed-value candidates with plausible area
   estimators (4.1 spray, 6.1 EES) failed at the estimator-documentation step — neither
   paper states how its grain sizes were obtained. Remaining ECD routes within the
