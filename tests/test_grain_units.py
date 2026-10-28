@@ -4221,9 +4221,9 @@ try:
     with open(_fin_out, encoding="utf-8") as _ff:
         _fin_doc = json.load(_ff)
     check("v125 finalize entry catches an injected internal failure",
-          _rc_fin == 1 and _fin_doc.get("verdict") == "DEVELOPMENT"
+          _rc_fin == 1 and _fin_doc.get("status") == "DEVELOPMENT"
           and any("finalize failed unexpectedly" in str(_x)
-                  for _x in _fin_doc.get("problems", [])))
+                  for _x in _fin_doc.get("refusals", [])))
 finally:
     cli.cmd_finalize = _orig_fin
 
