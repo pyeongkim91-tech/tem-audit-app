@@ -62,16 +62,31 @@ def _safe_sha256(path):
         return None
 
 
-def _write_json(obj, path):
-    # atomic publication (r113): write a temporary sibling, close it
-    # successfully, then replace -- a failure during the write leaves
-    # no partial file at the destination, so a JSON artifact's
-    # presence certifies a complete write
+def _stage_json(obj, path):
+    """Write obj to a temporary sibling of path and return the temp
+    path; the caller replaces it (os.replace) when ready. A failure
+    here leaves nothing at the destination."""
     tmp = f"{path}.tmp-{os.getpid()}"
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(obj, f, ensure_ascii=False, indent=1, sort_keys=True)
             f.write("\n")
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+    return tmp
+
+
+def _write_json(obj, path):
+    # atomic publication (r113): stage a temporary sibling, close it
+    # successfully, then replace -- a failure during the write leaves
+    # no partial file at the destination, so a JSON artifact's
+    # presence certifies a complete write
+    tmp = _stage_json(obj, path)
+    try:
         os.replace(tmp, path)
     except BaseException:
         try:
@@ -2152,6 +2167,9 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
                     f"{rid}: manifest parent_files is not an object")
                 _pf = {}
             parent_rel = (_pf or {}).get(row["parent_sha256"])
+            if parent_rel is not None and not isinstance(parent_rel, str):
+                problems.append(f"{rid}: parent_files entry is malformed")
+                parent_rel = None
             parent_path = os.path.join(base, parent_rel) if parent_rel else ""
             if parent_rel:
                 _pbase = os.path.realpath(base)
@@ -4989,7 +5007,19 @@ def _prior_exposure_problems(repo, entries, current_prelim,
 def cmd_finalize(args):
     pkg = args.registration
     refusals = []
-    rows, manifest, problems, row_input = load_registration(pkg, phase="closing", bar_only=True)
+    try:
+        rows, manifest, problems, row_input = load_registration(
+            pkg, phase="closing", bar_only=True)
+    except gc.GrainError as e:
+        # the verdict record is always written (r115): even a
+        # registration that cannot be loaded at all refuses BY
+        # RECORD, never by a bare error exit
+        record = {"verdict": None, "status": "DEVELOPMENT",
+                  "refusals": [f"registration could not be loaded: "
+                               f"{e.code}: {e.message}"]}
+        _write_json(record, args.out)
+        print(json.dumps(record, ensure_ascii=True))
+        return 1
     refusals += problems
     if core_set_hash(core_file_set()) != manifest.get("core_set_hash"):
         refusals.append("running core set differs from the registered core set (DEVELOPMENT)")
@@ -5888,8 +5918,18 @@ def cmd_finalize(args):
         print(json.dumps(record, ensure_ascii=True))
         return 1
 
-    diag_doc = _load_json(os.path.join(pkg, "diagnostics.json")) \
-        if os.path.isfile(os.path.join(pkg, "diagnostics.json")) else {}
+    try:
+        diag_doc = _load_json(os.path.join(pkg, "diagnostics.json")) \
+            if os.path.isfile(os.path.join(pkg, "diagnostics.json")) else {}
+        if not isinstance(diag_doc, dict):
+            raise gc.GrainError("bad_json",
+                                "diagnostics.json is not a JSON object")
+    except gc.GrainError as e:
+        record = {"verdict": None, "status": "DEVELOPMENT",
+                  "refusals": [f"diagnostics unreadable: {e.message}"]}
+        _write_json(record, args.out)
+        print(json.dumps(record, ensure_ascii=True))
+        return 1
     diagnostics = diag_reexecuted if diag_reexecuted is not None \
         else diag_doc.get("diagnostics", {})
     # the verdict is computed from the REPLAYED artifacts, never from

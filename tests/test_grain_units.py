@@ -211,9 +211,8 @@ dev_record = False
 if os.path.isfile(fin_out):
     with open(fin_out, encoding="utf-8") as f:
         dev_record = json.load(f).get("status") == "DEVELOPMENT"
-check("finalize refusal is clean (DEVELOPMENT record or error exit)",
-      (rc.returncode == 1 and (dev_record or "missing_input" in rc.stdout
-                               or '"error"' in rc.stdout))
+check("finalize refusal is a DEVELOPMENT record (r115)",
+      rc.returncode == 1 and dev_record
       and "Traceback" not in rc.stderr)
 
 # config set hashes are the standard set
@@ -4039,6 +4038,54 @@ _r122c, _m122c, _p122c, _ri122c = cli.load_registration(_pk122b)
 check("v122 same palette passes the parent pixel check",
       not any("panel pixels differ from parent crop" in p
               for p in _p122c))
+
+
+
+# ---------------- v123: r115 fixes ----------------
+# (1) a non-string parent_files value is a registration problem
+_pk123 = _reg_pkg("pfv123", {})
+_pp123 = os.path.join(_pk123, "parent.png")
+with open(_pp123, "wb") as f:
+    f.write(b"parent")
+_man123p = os.path.join(_pk123, "manifest.json")
+_man123 = json.load(open(_man123p))
+_man123["parent_files"] = {gc.file_sha256(_pp123): 7}
+with open(_man123p, "w") as f:
+    json.dump(_man123, f)
+for _csv123 in ("preliminary_registration.csv",
+                "registration.csv"):
+    with open(os.path.join(_pk123, _csv123),
+              newline="", encoding="utf-8-sig") as f:
+        _rows123 = list(_csv.DictReader(f))
+    _rows123[0]["parent_sha256"] = gc.file_sha256(_pp123)
+    _rows123[0]["panel_bbox"] = "[0, 0, 1, 1]"
+    with open(os.path.join(_pk123, _csv123), "w",
+              newline="", encoding="utf-8") as f:
+        _w123 = _csv.DictWriter(f, fieldnames=cli.REG_COLUMNS)
+        _w123.writeheader()
+        _w123.writerow(_rows123[0])
+try:
+    _r123, _m123, _p123, _ri123 = cli.load_registration(_pk123)
+    _e123 = None
+except Exception as ex:
+    _e123 = type(ex).__name__
+    _p123 = []
+check("v123 non-string parent_files value is a problem",
+      _e123 is None and any("parent_files entry is malformed" in p
+                            for p in _p123))
+
+# (2) a non-object eligibility raises a coded GrainError
+try:
+    gc.validate_roi_input(
+        {"modality": "SE-SEM-top-view", "eligibility": [True]},
+        100, 100)
+    _e123b = None
+except gc.GrainError as ex:
+    _e123b = ex.code
+except Exception as ex:
+    _e123b = type(ex).__name__
+check("v123 non-object eligibility is a coded error",
+      _e123b == "bad_roi")
 
 
 print()

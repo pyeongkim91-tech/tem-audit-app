@@ -15,6 +15,7 @@ recomputed, and the original summary.json is preserved untouched
 from __future__ import annotations
 
 import csv
+import io
 import json
 import math
 import os
@@ -1013,6 +1014,57 @@ class GrainView(QWidget):
 
     # ---------------------------------------------------------- save --
 
+    def _commit_audit_pair(self, ledger_path, ledger_bytes, audited):
+        """Commit the audit pair (ledger, audited summary) as one
+        decision (r115): both replacements are staged first; the
+        swaps then happen back to back, and if either fails the
+        previous pair is restored -- the ledger and the audited
+        summary must never describe different decisions.
+        ledger_bytes=None means the new ledger state is NO file."""
+        audited_path = os.path.join(self.run_dir,
+                                    "summary_audited.json")
+        def _old(pth):
+            if os.path.isfile(pth):
+                with open(pth, "rb") as f:
+                    return f.read()
+            return None
+        old_ledger, old_audited = _old(ledger_path), _old(audited_path)
+        tmp_aud = cli._stage_json(audited, audited_path)
+        tmp_led = None
+        if ledger_bytes is not None:
+            tmp_led = f"{ledger_path}.tmp-{os.getpid()}"
+            with open(tmp_led, "wb") as f:
+                f.write(ledger_bytes)
+        ledger_swapped = False
+        try:
+            if ledger_bytes is None:
+                if os.path.isfile(ledger_path):
+                    os.remove(ledger_path)
+            else:
+                os.replace(tmp_led, ledger_path)
+            ledger_swapped = True
+            os.replace(tmp_aud, audited_path)
+        except BaseException:
+            if ledger_swapped:
+                try:
+                    if old_ledger is None:
+                        if os.path.isfile(ledger_path):
+                            os.remove(ledger_path)
+                    else:
+                        _rst = f"{ledger_path}.restore-{os.getpid()}"
+                        with open(_rst, "wb") as f:
+                            f.write(old_ledger)
+                        os.replace(_rst, ledger_path)
+                except OSError:
+                    pass
+            for _t in (tmp_aud, tmp_led):
+                if _t and os.path.isfile(_t):
+                    try:
+                        os.remove(_t)
+                    except OSError:
+                        pass
+            raise
+
     def _save_actions(self) -> None:
         if not self.summary or not self.run_dir:
             QMessageBox.warning(self, "저장 불가",
@@ -1058,9 +1110,6 @@ class GrainView(QWidget):
                     f"{self._discarded_ledger_sha[:8]}.csv")
                 if not os.path.isfile(_keep):
                     shutil.copyfile(path, _keep)
-            if os.path.isfile(path):
-                os.remove(path)
-            self._discarded_ledger_sha = None
             _blocks = recompute_ecd_blocks(self.grain_rows, set())
             _audited = dict(self.summary)
             _audited["audit"] = {
@@ -1069,8 +1118,8 @@ class GrainView(QWidget):
                 "n_excluded": 0,
                 "excluded_labels": [],
             }
-            cli._write_json(_audited, os.path.join(
-                self.run_dir, "summary_audited.json"))
+            self._commit_audit_pair(path, None, _audited)
+            self._discarded_ledger_sha = None
             self._refresh_stats(set())
             QMessageBox.information(
                 self, "저장 완료",
@@ -1084,11 +1133,10 @@ class GrainView(QWidget):
                 f"{self._discarded_ledger_sha[:8]}.csv")
             if not os.path.isfile(_keep):
                 shutil.copyfile(path, _keep)
-            self._discarded_ledger_sha = None
-        with open(path, "w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=ACTION_COLUMNS)
-            w.writeheader()
-            w.writerows(actions)
+        _buf = io.StringIO(newline="")
+        _w = csv.DictWriter(_buf, fieldnames=ACTION_COLUMNS)
+        _w.writeheader()
+        _w.writerows(actions)
         excluded = {a["grain_label"] for a in actions}
         blocks = recompute_ecd_blocks(self.grain_rows, excluded)
         audited = dict(self.summary)
@@ -1098,8 +1146,9 @@ class GrainView(QWidget):
             "n_excluded": len(excluded),
             "excluded_labels": sorted(excluded),
         }
-        cli._write_json(audited, os.path.join(
-            self.run_dir, "summary_audited.json"))
+        self._commit_audit_pair(
+            path, _buf.getvalue().encode("utf-8"), audited)
+        self._discarded_ledger_sha = None
         self._refresh_stats(excluded)
         QMessageBox.information(
             self, "저장 완료",
