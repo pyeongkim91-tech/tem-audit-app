@@ -328,6 +328,17 @@ class GrainView(QWidget):
                 self.stats_label.text()
                 + "  [경고: 일부 통계 블록이 무검출/부족 상태입니다]")
 
+    def _note_discarded_ledger(self, path):
+        """Record a discarded ledger's hash for the save-time
+        preservation check (r117): a hash failure must not escape --
+        the ledger is then marked unauthenticated and a later save
+        refuses to replace it."""
+        try:
+            self._discarded_ledger_sha = gc.file_sha256(path)
+        except OSError:
+            self._discarded_ledger_sha = None
+            self._discarded_ledger_unauthenticated = True
+
     # ---------------------------------------------------------- load --
 
     def load_run(self, run_dir: str) -> None:
@@ -725,8 +736,14 @@ class GrainView(QWidget):
         self._rect_ok = False
         _roi_rec = summary.get("roi") or {}
         _roi_gp = _roi_rec.get("given_path")
-        if _roi_gp and os.path.isfile(_roi_gp) and gc.file_sha256(
-                _roi_gp) == _roi_rec.get("file_sha256"):
+        _roi_sha = None
+        if _roi_gp and os.path.isfile(_roi_gp):
+            try:
+                _roi_sha = gc.file_sha256(_roi_gp)
+            except OSError:
+                _roi_sha = None
+        if _roi_sha is not None and _roi_sha == _roi_rec.get(
+                "file_sha256"):
             try:
                 with open(_roi_gp, encoding="utf-8") as _rf:
                     _roi_doc = json.load(_rf)
@@ -792,8 +809,9 @@ class GrainView(QWidget):
             _unreadable = True
             actions = []
         self._discarded_ledger_sha = None
+        self._discarded_ledger_unauthenticated = False
         if _unreadable and os.path.isfile(_ledger_path):
-            self._discarded_ledger_sha = gc.file_sha256(_ledger_path)
+            self._note_discarded_ledger(_ledger_path)
         if not _unreadable and os.path.isfile(_ledger_path):
             # a ledger whose header lacks the mandatory columns is
             # malformed even with zero data rows (a header-only file
@@ -811,8 +829,7 @@ class GrainView(QWidget):
                     "원장의 머리글이 필수 열을 갖추지 못했습니다. "
                     "원장을 적용하지 않습니다 (fail-closed).")
                 if os.path.isfile(_ledger_path):
-                    self._discarded_ledger_sha = gc.file_sha256(
-                        _ledger_path)
+                    self._note_discarded_ledger(_ledger_path)
                 actions = []
             elif not actions:
                 # a header-only ledger (complete header, zero data
@@ -823,13 +840,12 @@ class GrainView(QWidget):
                     "원장에 데이터 행이 없습니다 (머리글만 있는 "
                     "원장). 원장을 적용하지 않습니다 (fail-closed).")
                 if os.path.isfile(_ledger_path):
-                    self._discarded_ledger_sha = gc.file_sha256(
-                        _ledger_path)
+                    self._note_discarded_ledger(_ledger_path)
                 actions = []
 
         def _mark_discarded():
             if os.path.isfile(_ledger_path):
-                self._discarded_ledger_sha = gc.file_sha256(_ledger_path)
+                self._note_discarded_ledger(_ledger_path)
         if any(any(a.get(_k) is None
                    for _k in ("run_id", "grain_label", "action"))
                for a in actions):
@@ -1024,76 +1040,88 @@ class GrainView(QWidget):
 
     def _commit_audit_pair(self, ledger_path, ledger_bytes, audited):
         """Commit the audit pair (ledger, audited summary) as one
-        decision (r115): both replacements are staged first; the
-        swaps then happen back to back, and if either fails the
-        previous pair is restored -- the ledger and the audited
-        summary must never describe different decisions.
-        ledger_bytes=None means the new ledger state is NO file.
-        If the restore itself fails, an audit_pair_inconsistent.json
-        marker is written and a RuntimeError raised (r116): a silent
-        divergence of the pair is the one outcome not allowed."""
+        decision (r115), under a marker-first quarantine (r117):
+        the audit_pair_inconsistent.json marker is established
+        BEFORE either member is replaced and is cleared only after
+        a successful commit or a successful restoration, so a pair
+        whose consistency is in doubt is never loadable. If the
+        marker cannot be established the save is refused with the
+        pair untouched. ledger_bytes=None means the new ledger
+        state is NO file."""
         import hashlib
         audited_path = os.path.join(self.run_dir,
                                     "summary_audited.json")
+        marker_path = os.path.join(self.run_dir,
+                                   "audit_pair_inconsistent.json")
+
         def _old(pth):
             if os.path.isfile(pth):
                 with open(pth, "rb") as f:
                     return f.read()
             return None
+
         old_ledger, old_audited = _old(ledger_path), _old(audited_path)
+        _payload = {
+            "ledger_file": os.path.basename(ledger_path),
+            "audited_file": "summary_audited.json",
+            "previous_ledger_sha256": (
+                hashlib.sha256(old_ledger).hexdigest()
+                if old_ledger is not None else None),
+            "previous_audited_sha256": (
+                hashlib.sha256(old_audited).hexdigest()
+                if old_audited is not None else None),
+            "detail": "commit in progress",
+        }
+        try:
+            cli._write_json(_payload, marker_path)
+        except Exception as _e_mark:
+            raise RuntimeError(
+                "audit save refused: could not establish the "
+                f"quarantine marker ({_e_mark})") from _e_mark
         tmp_aud = cli._stage_json(audited, audited_path)
         tmp_led = None
         if ledger_bytes is not None:
             tmp_led = f"{ledger_path}.tmp-{os.getpid()}"
             with open(tmp_led, "wb") as f:
                 f.write(ledger_bytes)
-        ledger_swapped = False
+        audited_swapped = False
         try:
             if ledger_bytes is None:
                 if os.path.isfile(ledger_path):
                     os.remove(ledger_path)
             else:
                 os.replace(tmp_led, ledger_path)
-            ledger_swapped = True
             os.replace(tmp_aud, audited_path)
+            audited_swapped = True
         except BaseException:
-            if ledger_swapped:
-                try:
-                    if old_ledger is None:
-                        if os.path.isfile(ledger_path):
-                            os.remove(ledger_path)
+            try:
+                if old_ledger is None:
+                    if os.path.isfile(ledger_path):
+                        os.remove(ledger_path)
+                else:
+                    _rst = f"{ledger_path}.restore-{os.getpid()}"
+                    with open(_rst, "wb") as f:
+                        f.write(old_ledger)
+                    os.replace(_rst, ledger_path)
+                if audited_swapped:
+                    if old_audited is None:
+                        if os.path.isfile(audited_path):
+                            os.remove(audited_path)
                     else:
-                        _rst = f"{ledger_path}.restore-{os.getpid()}"
-                        with open(_rst, "wb") as f:
-                            f.write(old_ledger)
-                        os.replace(_rst, ledger_path)
-                except OSError as _e_rst:
-                    _prev_led = hashlib.sha256(old_ledger).hexdigest() \
-                        if old_ledger is not None else None
-                    _prev_aud = hashlib.sha256(old_audited).hexdigest() \
-                        if old_audited is not None else None
-                    _marker = os.path.join(
-                        self.run_dir, "audit_pair_inconsistent.json")
-                    _payload = {
-                        "ledger_file": os.path.basename(ledger_path),
-                        "audited_file": "summary_audited.json",
-                        "previous_ledger_sha256": _prev_led,
-                        "previous_audited_sha256": _prev_aud,
-                        "detail": str(_e_rst)}
-                    try:
-                        cli._write_json(_payload, _marker)
-                    except OSError:
-                        pass
-                    for _t in (tmp_aud, tmp_led):
-                        if _t and os.path.isfile(_t):
-                            try:
-                                os.remove(_t)
-                            except OSError:
-                                pass
-                    raise RuntimeError(
-                        f"audit pair inconsistent: ledger restore "
-                        f"failed ({_e_rst}); see "
-                        f"audit_pair_inconsistent.json") from _e_rst
+                        _rst_a = (f"{audited_path}.restore-"
+                                  f"{os.getpid()}")
+                        with open(_rst_a, "wb") as f:
+                            f.write(old_audited)
+                        os.replace(_rst_a, audited_path)
+            except OSError as _e_rst:
+                raise RuntimeError(
+                    "audit pair inconsistent: restore failed "
+                    f"({_e_rst}); see audit_pair_inconsistent.json"
+                    ) from _e_rst
+            try:
+                os.remove(marker_path)
+            except OSError:
+                pass
             for _t in (tmp_aud, tmp_led):
                 if _t and os.path.isfile(_t):
                     try:
@@ -1101,6 +1129,16 @@ class GrainView(QWidget):
                     except OSError:
                         pass
             raise
+        try:
+            os.remove(marker_path)
+        except OSError:
+            pass
+        for _t in (tmp_aud, tmp_led):
+            if _t and os.path.isfile(_t):
+                try:
+                    os.remove(_t)
+                except OSError:
+                    pass
 
     def _save_actions(self) -> None:
         if not self.summary or not self.run_dir:
@@ -1132,6 +1170,23 @@ class GrainView(QWidget):
                 "review_actor": actor_item.text() if actor_item else "",
             })
         path = os.path.join(self.run_dir, ACTIONS_FILENAME)
+        _cur_sha = None
+        if os.path.isfile(path):
+            try:
+                _cur_sha = gc.file_sha256(path)
+            except OSError:
+                _cur_sha = None
+        if os.path.isfile(path) and (
+                getattr(self, "_discarded_ledger_unauthenticated",
+                        False)
+                or (self._discarded_ledger_sha
+                    and _cur_sha != self._discarded_ledger_sha)):
+            QMessageBox.critical(
+                self, "저장 거부",
+                "폐기된 원장을 인증할 수 없거나 원장이 불러온 뒤 "
+                "바뀌어, 보존 없이 덮어쓸 수 없습니다. 원장 파일을 "
+                "확인한 뒤 다시 시도하세요.")
+            return
         if not actions:
             # zero exclusions are represented by NO ledger file:
             # a header-only file is malformed by the loader's own
@@ -1139,8 +1194,7 @@ class GrainView(QWidget):
             # DISCARDED ledger is preserved before removal -- the
             # preservation duty survives the zero case (r88)
             if self._discarded_ledger_sha and os.path.isfile(path) \
-                    and gc.file_sha256(path) \
-                    == self._discarded_ledger_sha:
+                    and _cur_sha == self._discarded_ledger_sha:
                 _keep = os.path.join(
                     self.run_dir,
                     f"review_actions_grain.discarded-"
@@ -1163,7 +1217,7 @@ class GrainView(QWidget):
                 "제외 0건으로 저장했습니다 (원장 파일 없음).")
             return
         if self._discarded_ledger_sha and os.path.isfile(path) \
-                and gc.file_sha256(path) == self._discarded_ledger_sha:
+                and _cur_sha == self._discarded_ledger_sha:
             _keep = os.path.join(
                 self.run_dir,
                 f"review_actions_grain.discarded-"

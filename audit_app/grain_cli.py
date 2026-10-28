@@ -2212,19 +2212,26 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
                         # intensities into false equality (r116)
                         with Image.open(parent_path) as _pim, \
                                 Image.open(img_path) as _iim:
-                            if _pim.mode in ("I;16", "I;16B", "I;16L",
-                                             "I;16N", "I") or \
-                                    _iim.mode in ("I;16", "I;16B",
-                                                  "I;16L", "I;16N",
-                                                  "I"):
+                            _ints = ("I;16", "I;16B", "I;16L",
+                                     "I;16N", "I")
+                            _cols = ("RGB", "RGBA", "L", "LA",
+                                     "P", "PA")
+                            if _pim.mode in _ints and \
+                                    _iim.mode in _ints:
                                 parent = np.asarray(_pim.convert("I"))
                                 panel = np.asarray(_iim.convert("I"))
-                            elif _pim.mode == "F" or _iim.mode == "F":
+                            elif _pim.mode == "F" and _iim.mode == "F":
                                 parent = np.asarray(_pim.convert("F"))
                                 panel = np.asarray(_iim.convert("F"))
-                            else:
+                            elif _pim.mode in _cols and \
+                                    _iim.mode in _cols:
                                 parent = np.asarray(_pim.convert("RGBA"))
                                 panel = np.asarray(_iim.convert("RGBA"))
+                            else:
+                                raise ValueError(
+                                    "panel cannot be authenticated "
+                                    "across image families "
+                                    f"({_pim.mode} vs {_iim.mode})")
                     except Exception as e:
                         problems.append(f"{rid}: parent/panel image "
                                         f"unreadable: {e}")

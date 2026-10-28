@@ -4205,6 +4205,72 @@ check("v124 shifted 16-bit crop fails fidelity",
       any("panel pixels differ" in p for p in _p124s))
 
 
+
+# ---- v125 (r117): entry-boundary behaviour, diagnostics ROI guard,
+# mixed-family fidelity ---------------------------------------------
+# an unexpected exception INSIDE finalize is caught by the entry
+# wrapper and still produces the DEVELOPMENT record
+_orig_fin = cli.cmd_finalize
+def _boom(_args):
+    raise RuntimeError("injected finalize failure")
+cli.cmd_finalize = _boom
+try:
+    _fin_out = os.path.join(_tmp, "finalize_entry_record.json")
+    _rc_fin = cli.cmd_finalize_entry(
+        _types.SimpleNamespace(out=_fin_out))
+    with open(_fin_out, encoding="utf-8") as _ff:
+        _fin_doc = json.load(_ff)
+    check("v125 finalize entry catches an injected internal failure",
+          _rc_fin == 1 and _fin_doc.get("verdict") == "DEVELOPMENT"
+          and any("finalize failed unexpectedly" in str(_x)
+                  for _x in _fin_doc.get("problems", [])))
+finally:
+    cli.cmd_finalize = _orig_fin
+
+# run_diagnostics rejects a non-object ROI document with bad_roi
+_diag_pkg = os.path.join(_tmp, "diagroi_pkg")
+os.makedirs(_diag_pkg, exist_ok=True)
+Image.fromarray(np.full((24, 24), 120, np.uint8)).save(
+    os.path.join(_diag_pkg, "im.png"))
+with open(os.path.join(_diag_pkg, "roi.json"), "w",
+          encoding="utf-8") as _rf:
+    _rf.write("[]")
+_diag_row = {"paper_id": "DP", "condition_id": "c1",
+             "panel_id": "p1", "role": "primary",
+             "statistic": "mean_ecd", "image_path": "im.png",
+             "roi_file": "roi.json", "_nm_per_px": 2.0,
+             "image_sha256": "x"}
+expect_error(
+    lambda: cli.run_diagnostics([_diag_row], _diag_pkg,
+                                cli._diagnostic_config()),
+    "bad_roi",
+    "v125 run_diagnostics rejects a non-object ROI document")
+
+# mixed-family parent/panel pairs cannot authenticate (r117)
+_p_mix1 = _mk_parent_pkg(
+    Image.fromarray(np.zeros((24, 24), dtype=np.uint16)),
+    Image.fromarray(np.full((24, 24), 0.5, dtype=np.float32)))
+check("v125 integer parent vs float panel cannot authenticate",
+      any("panel pixels differ" in _x or "cannot be authenticated" in _x
+          or "across image families" in _x
+          for _x in cli.load_registration(_p_mix1)[2]))
+_p_mix2 = _mk_parent_pkg(
+    Image.fromarray(np.full((24, 24), 29, dtype=np.uint16)),
+    Image.new("RGBA", (24, 24), (0, 0, 255, 0)))
+check("v125 integer parent vs RGBA panel cannot authenticate",
+      any("panel pixels differ" in _x or "cannot be authenticated" in _x
+          or "across image families" in _x
+          for _x in cli.load_registration(_p_mix2)[2]))
+_p_ff = _mk_parent_pkg(
+    Image.fromarray(np.full((24, 24), 0.5, dtype=np.float32),
+                    mode="F"),
+    Image.fromarray(np.full((24, 24), 0.5, dtype=np.float32),
+                    mode="F"))
+check("v125 float parent vs identical float panel authenticates",
+      not any("panel pixels differ" in _x
+              for _x in cli.load_registration(_p_ff)[2]))
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)
