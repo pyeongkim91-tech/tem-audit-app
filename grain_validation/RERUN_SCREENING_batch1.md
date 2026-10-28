@@ -125,3 +125,19 @@ no further candidates remain — both runs of the frozen queries are
 complete and every screen-passed candidate has been methods-checked.
 Batch 1 does NOT start. Shortfall recorded for the user's decision;
 no criterion was relaxed.
+
+## Registration infrastructure (built 2026-10-28)
+- Remote: bare repo on the MacBook (study@100.119.110.58:
+  /Users/Study/grain-validation-remote.git) — a different host from
+  the batch executor (Mac mini), scp-style network URL, not loopback.
+- Protocol-freeze commit 6538694 (pkg/EXPANSION_SEARCH_PROTOCOL.md)
+  pushed to that remote as refs/heads/main BEFORE this re-run, as
+  §4.1 requires. Working repo: ~/workspace/grain-batch1/repo.
+- TSA pin (for any future preliminary): FreeTSA, https://freetsa.org/tsr.
+  A live token minted 2026-10-28 carries Ordering: yes (genTime order
+  decides; accuracy unspecified in token and none assumed). Signer
+  cert fingerprint (SHA-256, first cert of the token's embedded
+  signer-first bundle): 32e841a95cc1164101ffde41298ef2fc75c1c4372
+  ef095e88a6bbd47dfb191fc. Root CA fingerprint a6379e7cecc05faa3cbf
+  076013d745e327bbbaa38c0b9af22469d4701d18aabc — identical to
+  FreeTSA's published cacert.pem.
