@@ -4241,10 +4241,10 @@ _diag_row = {"paper_id": "DP", "condition_id": "c1",
              "roi_file": "roi.json", "_nm_per_px": 2.0,
              "image_sha256": "x"}
 expect_error(
-    lambda: cli.run_diagnostics([_diag_row], _diag_pkg,
-                                cli._diagnostic_config()),
+    "v125 run_diagnostics rejects a non-object ROI document",
     "bad_roi",
-    "v125 run_diagnostics rejects a non-object ROI document")
+    lambda: cli.run_diagnostics([_diag_row], _diag_pkg,
+                                cli._diagnostic_config()))
 
 # mixed-family parent/panel pairs cannot authenticate (r117)
 _p_mix1 = _mk_parent_pkg(
