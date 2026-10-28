@@ -4371,8 +4371,12 @@ for _mp131 in sorted(_glob131.glob(
             continue
         _n131 += 1
         _kw131 = [k for k in _node131.keywords if k.arg == "inputs"]
-        if not _kw131 or (isinstance(_kw131[0].value, _ast131.Tuple)
-                          and not _kw131[0].value.elts):
+        if not _kw131 or (isinstance(
+                _kw131[0].value,
+                (_ast131.Tuple, _ast131.List, _ast131.Set))
+                and not _kw131[0].value.elts) or (
+                isinstance(_kw131[0].value, _ast131.Dict)
+                and not _kw131[0].value.keys):
             _bad131.append(os.path.basename(_mp131))
 check("v131 AST census: every cleanup call passes non-empty inputs",
       not _bad131 and _n131 >= 5)
@@ -4390,9 +4394,51 @@ check("v131 batch overlap check is silent for disjoint outputs",
             "roi_file": "r.json"}],
           "/registered/pkg", ["/elsewhere/out"]) == [])
 _src131 = open(cli.__file__, encoding="utf-8").read()
-check("v131 cmd_batch checks overlap before its first rmtree",
+check("v131 cmd_batch checks overlap before any deletion",
       _src131.index("_registered_inputs_under(rows, pkg, _targets)")
-      < _src131.index("_shutil.rmtree(_rd)"))
+      < min(_src131.index("os.remove(_stale)"),
+            _src131.index("_shutil.rmtree(_rd)")))
+
+
+
+# ---- v132 (r124): full bindings, case identity, per-run freeze ----
+_hits132 = cli._registered_inputs_under(
+    [{"image_path": "", "calibration_file": "",
+      "roi_file": "", "second_calibration_file": "sub/cal2.json"}],
+    "/pkg132", ["/pkg132/sub"])
+check("v132 second calibration is inside the protected set",
+      _hits132 == ["/pkg132/sub/cal2.json"])
+_hits132b = cli._registered_inputs_under(
+    [], "/pkg132", ["/pkg132/rowdir"],
+    extra_paths=["/pkg132/rowdir/parent.png"])
+check("v132 parent figures are inside the protected set",
+      _hits132b == ["/pkg132/rowdir/parent.png"])
+_al132 = os.path.join(_tmp, "casealias132")
+os.makedirs(_al132, exist_ok=True)
+_lab132 = os.path.join(_al132, "labels.tif")
+with open(_lab132, "wb") as _f132:
+    _f132.write(b"case input")
+expect_error("v132 cleanup refuses a case-aliased input",
+             "input_output_alias",
+             lambda: cli._clear_run_artifacts(
+                 _al132, inputs=(os.path.join(_al132, "LABELS.TIF"),)))
+check("v132 the case-aliased input survives",
+      open(_lab132, "rb").read() == b"case input")
+_pkg132 = os.path.join(_tmp, "pkg132")
+os.makedirs(_pkg132, exist_ok=True)
+_img132 = os.path.join(_pkg132, "im.png")
+with open(_img132, "wb") as _f132:
+    _f132.write(b"v1")
+_row132 = {"image_path": "im.png",
+           "image_sha256": gc.file_sha256(_img132),
+           "calibration_file": "", "roi_file": "",
+           "second_calibration_file": ""}
+check("v132 intact row inputs pass the freeze check",
+      cli._row_inputs_changed(_row132, _pkg132) == [])
+with open(_img132, "wb") as _f132:
+    _f132.write(b"v2")
+check("v132 an edited input is caught by the freeze check",
+      cli._row_inputs_changed(_row132, _pkg132) == ["image_path"])
 
 
 print()

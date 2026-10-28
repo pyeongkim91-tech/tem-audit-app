@@ -66,7 +66,7 @@ ERROR_CODES = frozenset({
     "image_load_failed", "ineligible_image", "input_output_alias",
     "missing_input",
     "missing_modality", "modality_mismatch", "output_cleanup_failed",
-    "roi_image_mismatch",
+    "registered_input_changed", "roi_image_mismatch",
     "signed_int_image", "tool_unavailable", "unsupported_image_format",
     "unsupported_image_mode",
 })

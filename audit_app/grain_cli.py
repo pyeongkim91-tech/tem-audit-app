@@ -1257,24 +1257,65 @@ _RUN_ARTIFACTS = ("summary.json", "labels.tif", "grains.csv",
                   "groove_mask.tif")
 
 
+def _cf_real(p):
+    """Realpath compared case-insensitively: on a case-insensitive
+    filesystem (the default on macOS/Windows) two spellings of one
+    file must compare equal, or cleanup deletes through the alias
+    (r124). On a case-sensitive filesystem this can refuse a
+    legitimate pair of case-distinct names -- fail-closed by
+    design."""
+    return os.path.realpath(p).casefold()
+
+
 def _paths_overlap(a, b):
-    ra, rb = os.path.realpath(a), os.path.realpath(b)
-    return (ra == rb or ra.startswith(rb + os.sep)
-            or rb.startswith(ra + os.sep))
+    ra, rb = _cf_real(a), _cf_real(b)
+    sep = os.sep.casefold()
+    return (ra == rb or ra.startswith(rb + sep)
+            or rb.startswith(ra + sep))
 
 
-def _registered_inputs_under(rows, pkg, targets):
+_REGISTERED_INPUT_KEYS = ("image_path", "calibration_file",
+                          "roi_file", "second_calibration_file")
+
+_REGISTERED_SHA_KEYS = {
+    "image_path": "image_sha256",
+    "calibration_file": "calibration_sha256",
+    "roi_file": "roi_sha256",
+    "second_calibration_file": "second_calibration_sha256",
+}
+
+
+def _registered_inputs_under(rows, pkg, targets, extra_paths=()):
     """Registered input paths that a cleanup target would delete
-    (a target equal to, containing, or inside an input path)."""
+    (a target equal to, containing, or inside an input path).
+    Covers every registered file binding: row inputs including the
+    second calibration, plus caller-supplied paths (the manifest's
+    parent figures)."""
     hits = []
+    paths = list(extra_paths)
     for row in rows:
-        for key in ("image_path", "calibration_file", "roi_file"):
+        for key in _REGISTERED_INPUT_KEYS:
             rel = row.get(key)
             if isinstance(rel, str) and rel:
-                p = os.path.join(pkg, rel)
-                if any(_paths_overlap(p, tg) for tg in targets):
-                    hits.append(p)
+                paths.append(os.path.join(pkg, rel))
+    for p in paths:
+        if any(_paths_overlap(p, tg) for tg in targets):
+            hits.append(p)
     return hits
+
+
+def _row_inputs_changed(row, pkg_dir):
+    """Registered row inputs whose current bytes no longer match
+    the registered hash (spec 4.4: re-verified before every run)."""
+    changed = []
+    for key in _REGISTERED_INPUT_KEYS:
+        rel = row.get(key)
+        want = row.get(_REGISTERED_SHA_KEYS[key])
+        if isinstance(rel, str) and rel and isinstance(want, str) and want:
+            p = os.path.join(pkg_dir, rel)
+            if not os.path.isfile(p) or gc.file_sha256(p) != want:
+                changed.append(key)
+    return changed
 
 
 def _clear_run_artifacts(out_dir, inputs=()):
@@ -1284,10 +1325,10 @@ def _clear_run_artifacts(out_dir, inputs=()):
     contract, r111). An input that resolves to one of the artifact
     paths is refused before anything is deleted -- cleanup must
     never destroy its own input (r121)."""
-    _art_paths = {os.path.realpath(os.path.join(out_dir, _art))
+    _art_paths = {_cf_real(os.path.join(out_dir, _art))
                   for _art in _RUN_ARTIFACTS}
     for _inp in inputs:
-        if _inp and os.path.realpath(_inp) in _art_paths:
+        if _inp and _cf_real(_inp) in _art_paths:
             raise gc.GrainError(
                 "input_output_alias",
                 f"input file {_inp} is an output artifact path in "
@@ -3041,6 +3082,13 @@ def _run_variants(row, pkg_dir, out_root):
                                  f"perturb:-u:{row_id_of(row)}")
     entries = []
     for kind in RUN_KINDS:
+        _changed = _row_inputs_changed(row, base)
+        if _changed:
+            raise gc.GrainError(
+                "registered_input_changed",
+                f"row {row_id_of(row)}: registered input(s) changed "
+                f"before the {kind} run: {', '.join(_changed)} "
+                f"(spec 4.4)")
         cfg, nm_per_px, cal_source = variants[kind]
         out_dir = os.path.join(out_root, _safe_dir(row_id_of(row)), kind)
         code, summary, _res = _run_analyze_with_scale(
@@ -3577,7 +3625,12 @@ def cmd_batch(args):
     _targets = [os.path.join(args.out, "results_manifest.json")]
     _targets += [os.path.join(args.out, _safe_dir(row_id_of(_r)))
                  for _r in rows]
-    _hits = _registered_inputs_under(rows, pkg, _targets)
+    _pf = manifest.get("parent_files")
+    _parents = ([os.path.join(pkg, _v) for _v in _pf.values()
+                 if isinstance(_v, str)] if isinstance(_pf, dict)
+                else [])
+    _hits = _registered_inputs_under(rows, pkg, _targets,
+                                     extra_paths=_parents)
     if _hits:
         problems.append(
             "batch output cleanup would delete registered input(s): "
