@@ -4319,6 +4319,16 @@ check("v126 save path has an error-dialog boundary",
       _view_src126.count('except Exception as _e_save:') == 2)
 
 
+
+# ---- v127 (r119): preservation authentication tripwires ----
+check("v127 preservation authenticates by hash, not existence",
+      "def _preserve_discarded" in _view_src126
+      and "gc.file_sha256(_keep) == _src_sha" in _view_src126
+      and "gc.file_sha256(_keep) != _src_sha" in _view_src126)
+check("v127 no bare copyfile preservation remains",
+      "shutil.copyfile(path, _keep)" not in _view_src126)
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)
