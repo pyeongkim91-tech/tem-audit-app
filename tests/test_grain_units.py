@@ -4351,6 +4351,25 @@ check("v129 the aliased input survives the refusal",
       open(_img129, "rb").read() == b"input image bytes")
 
 
+
+# ---- v130 (r122): every _clear_run_artifacts call passes inputs ----
+import glob as _glob130
+_bad130 = []
+for _mp130 in sorted(_glob130.glob(os.path.join(
+        os.path.dirname(os.path.abspath(cli.__file__)), "*.py"))):
+    _src130 = open(_mp130, encoding="utf-8").read()
+    _i130 = 0
+    while True:
+        _i130 = _src130.find("_clear_run_artifacts(", _i130)
+        if _i130 < 0:
+            break
+        if "inputs=" not in _src130[_i130:_i130 + 160]:
+            _bad130.append(os.path.basename(_mp130))
+        _i130 += 1
+check("v130 every artifact cleanup call site passes its inputs",
+      not _bad130)
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

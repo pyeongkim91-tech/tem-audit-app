@@ -71,26 +71,27 @@ starting set or screened earlier in this search).
 | 8.4 | Uniandes inter-lab report | excluded | Not a journal paper; intercept L/NGB documented but out of scope |
 
 ## Methods-check queue (returned order -- the protocol forbids
-reordering; corrected 2026-10-28, r120)
-Checks run in register order (query order, then position within the
-returned results). Two checks were completed before this correction
-(spray -- Query 4; EES -- Query 6); their results stand, and the
-remaining queue follows returned order from here.
-1. ACS AEM 2025 (10.1021/acsaem.5c01652) — Query 3; intercept candidacy; access + SI convention.
-2. JMCC 2025 (10.1039/D5TC02615F) — Query 3; intercept candidacy; printed values + convention.
-3. ~~RSC Adv. 2015 spray (10.1039/C5RA09110A)~~ — Query 4; DONE 2026-10-24: estimator unconfirmed, trend/secondary only.
-4. ~~EES 2024 nanogel (10.1039/D4EE01073F)~~ — Query 6 (register row 6.1); DONE 2026-10-24: estimator unconfirmed, trend/secondary only.
-5. Remaining register rows in order (4.3, 6.2, 7.7, 8.2 and any rows the
-   freeze re-run adds) — only while stop rule (a) is unmet and the
-   40-check budget lasts.
+reordering; reconciled 2026-10-28, r122)
+Completed checks (in returned order; all demoted or excluded, none
+primary): 3.1 ACS AEM 2025 (Query 3, DONE 2026-10-24), 3.2 JMCC 2025
+(Query 3, DONE 2026-10-24), 4.1 RSC Adv. 2015 spray (Query 4, DONE
+2026-10-24), 4.3 EPJ Photovoltaics 2024 (DONE 2026-10-24), 6.1 EES
+2024 nanogel (Query 6, DONE 2026-10-24), 8.2 Adv. Electron. Mater.
+2021 PeLET (DONE 2026-10-24). Remaining queue, in returned order:
+6.2, then 7.7, then any rows the freeze re-run adds -- only while
+stop rule (a) is unmet and the 40-check budget lasts. This draft's
+history is preserved in the rows themselves; the queue above is the
+one the freeze re-run starts from.
 
-## State after screening + checks 1 and 4
-- Intercept primary: NONE confirmed (SCPA demoted 2026-10-24 -- see row 8.3 and the batch-1 methods check); two further
-  documented-convention candidates queued (3.1 ACS AEM, 3.2 JMCC — checks running).
+## State after screening + 6 expansion checks
+- Intercept primary: NONE confirmed (SCPA demoted 2026-10-24 -- see row 8.3 and the batch-1 methods check). The two
+  documented-convention candidates (3.1 ACS AEM, 3.2 JMCC) were checked 2026-10-24 and demoted: their counting
+  conventions are documented but not compatible with the frozen segment-count estimand (section 4.1).
 - ECD primary: none confirmed. Both printed-value candidates with plausible area
   estimators (4.1 spray, 6.1 EES) failed at the estimator-documentation step — neither
   paper states how its grain sizes were obtained. Remaining ECD routes within the
   pre-registered protocol: deeper screening of the 8 fixed queries' returned results
-  (the draft screening covered the returned lists as served; the freeze re-run re-screens every returned result per the protocol's retrieval boundary) and the remaining queue (4.3, 6.2, 7.7, 8.2). Stop rule (a)
-  is not met; 2 of the 40 full-text methods checks consumed. No criterion has been
+  (the draft screening covered the returned lists as served; the freeze re-run re-screens every returned result per the protocol's retrieval boundary) and the remaining queue (6.2, 7.7). Stop rule (a)
+  is not met; 6 of the 40 full-text methods checks consumed under this protocol (the batch-1 survey checks are
+  recorded separately in METHODS_CHECK_batch1.md). No criterion has been
   relaxed.

@@ -305,7 +305,7 @@ class GrainView(QWidget):
         self.stats_label.setText("")
         self.overlay_label.clear()
         try:
-            cli._clear_run_artifacts(out)
+            cli._clear_run_artifacts(out, inputs=(image, cal, roi))
             cal_doc = cli._load_json(cal)
             image_sha = gc.file_sha256(image)
             gray = gc.load_image_gray(image)
