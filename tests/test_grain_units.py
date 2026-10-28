@@ -4395,7 +4395,7 @@ check("v131 batch overlap check is silent for disjoint outputs",
           "/registered/pkg", ["/elsewhere/out"]) == [])
 _src131 = open(cli.__file__, encoding="utf-8").read()
 check("v131 cmd_batch checks overlap before any deletion",
-      _src131.index("_registered_inputs_under(rows, pkg, _targets)")
+      _src131.index("_registered_inputs_under(rows, pkg, _targets")
       < min(_src131.index("os.remove(_stale)"),
             _src131.index("_shutil.rmtree(_rd)")))
 
