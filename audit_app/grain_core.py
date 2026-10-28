@@ -456,9 +456,13 @@ def validate_roi_input(roi_doc, image_w, image_h, primary=True):
     if primary and modality != "SE-SEM-top-view":
         raise GrainError("modality_mismatch",
                          "primary measurement requires modality SE-SEM-top-view")
-    elig = roi_doc.get("eligibility") or {}
-    if not isinstance(elig, dict):
-        raise GrainError("bad_roi", "eligibility must be a JSON object")
+    if "eligibility" not in roi_doc:
+        elig = {}
+    elif not isinstance(roi_doc["eligibility"], dict):
+        raise GrainError("bad_roi",
+                         "eligibility must be a JSON object")
+    else:
+        elig = roi_doc["eligibility"]
     if not (elig.get("grooves_continuous") is True and elig.get("full_coverage") is True):
         raise GrainError("ineligible_image",
                          "eligibility requires grooves_continuous and full_coverage")

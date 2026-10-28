@@ -4088,6 +4088,123 @@ check("v123 non-object eligibility is a coded error",
       _e123b == "bad_roi")
 
 
+
+# ---------------- v124: r116 fixes ----------------
+# (1) a non-object manifest returns a dict row_input, and finalize
+# still writes the DEVELOPMENT record for that package
+_pk124 = os.path.join(_tmp, "badman124")
+os.makedirs(_pk124)
+with open(os.path.join(_pk124, "manifest.json"), "w") as f:
+    f.write("[]")
+_r124x, _m124x, _p124x, _ri124x = cli.load_registration(_pk124)
+check("v124 non-object manifest returns a dict row_input",
+      any("not a JSON object" in p for p in _p124x)
+      and isinstance(_ri124x, dict))
+_out124f = os.path.join(_tmp, "finalize124.json")
+_rc124f = subprocess.run(
+    [sys.executable, "-m", "audit_app.grain_cli", "finalize",
+     "--registration", _pk124,
+     "--results-manifest", os.path.join(_tmp, "nope.json"),
+     "--registration-token", os.path.join(_tmp, "nope.tsr"),
+     "--results-token", os.path.join(_tmp, "nope2.tsr"),
+     "--out", _out124f], capture_output=True, text=True,
+    cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_dev124 = False
+if os.path.isfile(_out124f):
+    with open(_out124f, encoding="utf-8") as f:
+        _dev124 = json.load(f).get("status") == "DEVELOPMENT"
+check("v124 finalize on a non-object manifest writes the record",
+      _rc124f.returncode == 1 and _dev124
+      and "Traceback" not in _rc124f.stderr)
+
+# (2) a non-string remote_url is a problem string, not an exception
+check("v124 non-string remote_url is malformed, not a crash",
+      cli.remote_host_problem({"remote_host": "otherhost.invalid",
+                               "remote_url": 7})
+      == "manifest remote_url is malformed")
+
+# (3) frame-level parent_files values are validated even when no
+# row references the entry
+_pk124b = _reg_pkg("pfv124", {},
+                   manifest_over={"parent_files": {"SOMEHASH": 7}})
+_r124b, _m124b, _p124b, _ri124b = cli.load_registration(_pk124b)
+check("v124 frame-level parent_files value validation",
+      any("parent_files entry for SOMEHASH is malformed" in p
+          for p in _p124b))
+
+# (4) eligibility: a present non-object (even falsy) is bad_roi;
+# an absent eligibility stays ineligible_image
+def _elig_code124(doc):
+    try:
+        gc.validate_roi_input(doc, 100, 100)
+        return None
+    except gc.GrainError as ex:
+        return ex.code
+    except Exception as ex:
+        return type(ex).__name__
+check("v124 falsy non-object eligibility is bad_roi",
+      all(_elig_code124({"modality": "SE-SEM-top-view",
+                         "eligibility": _pl}) == "bad_roi"
+          for _pl in ([], None, 0, ""))
+      and _elig_code124({"modality": "SE-SEM-top-view"})
+      == "ineligible_image")
+
+# (5) a non-object ROI document in analyze raises bad_roi
+_roi124 = os.path.join(_tmp, "roi124.json")
+with open(_roi124, "w") as f:
+    f.write("[]")
+try:
+    cli.run_analyze(img_path, cal_path, _roi124,
+                    gc.default_config(), os.path.join(_tmp, "ana124"))
+    _e124 = None
+except gc.GrainError as ex:
+    _e124 = ex.code
+except Exception as ex:
+    _e124 = type(ex).__name__
+check("v124 non-object ROI document raises bad_roi", _e124 == "bad_roi")
+
+# (6) parent fidelity is lossless for 16-bit images: an identical
+# I;16 crop passes, a shifted one is rejected
+from PIL import Image as _Im124
+_par124 = (np.arange(16, dtype=np.uint16).reshape(4, 4) * 100 + 1000)
+def _pkg16_124(name, panel_arr):
+    _pk = _reg_pkg(name, {}, manifest_over={"parent_files": {}})
+    _pp = os.path.join(_pk, "parent16.png")
+    _Im124.fromarray(_par124).save(_pp)
+    _ph = gc.file_sha256(_pp)
+    _imgp = None
+    for _nm in ("preliminary_registration.csv", "registration.csv"):
+        with open(os.path.join(_pk, _nm), newline="",
+                  encoding="utf-8") as f:
+            _rows = [dict(r) for r in _csv.DictReader(f)]
+        for _row in _rows:
+            _imgp = os.path.join(_pk, _row["image_path"])
+            _Im124.fromarray(panel_arr).save(_imgp)
+            _row["image_sha256"] = gc.file_sha256(_imgp)
+            _row["parent_sha256"] = _ph
+            _row["panel_bbox"] = "[0, 0, 2, 2]"
+        with open(os.path.join(_pk, _nm), "w", newline="",
+                  encoding="utf-8") as f:
+            _w = _csv.DictWriter(f, fieldnames=cli.REG_COLUMNS)
+            _w.writeheader()
+            for _row in _rows:
+                _w.writerow(_row)
+    _mp = os.path.join(_pk, "manifest.json")
+    _man = json.load(open(_mp))
+    _man["parent_files"] = {_ph: "parent16.png"}
+    with open(_mp, "w") as f:
+        json.dump(_man, f)
+    return _pk
+_pk124e = _pkg16_124("par16eq124", _par124[0:2, 0:2])
+_r124e, _m124e, _p124e, _ri124e = cli.load_registration(_pk124e)
+check("v124 identical 16-bit crop passes fidelity",
+      not any("panel pixels differ" in p for p in _p124e))
+_pk124s = _pkg16_124("par16sh124", _par124[0:2, 0:2] + 100)
+_r124s, _m124s, _p124s, _ri124s = cli.load_registration(_pk124s)
+check("v124 shifted 16-bit crop fails fidelity",
+      any("panel pixels differ" in p for p in _p124s))
+
+
 print()
 if FAILED:
     print("FAILED (final gate):", FAILED)

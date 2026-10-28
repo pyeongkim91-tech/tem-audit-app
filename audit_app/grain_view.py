@@ -331,6 +331,14 @@ class GrainView(QWidget):
     # ---------------------------------------------------------- load --
 
     def load_run(self, run_dir: str) -> None:
+        if os.path.isfile(os.path.join(
+                run_dir, "audit_pair_inconsistent.json")):
+            QMessageBox.warning(
+                self, "불러오기 실패",
+                "감사 쌍(원장과 감사 요약)이 일치하지 않는 상태입니다. "
+                "audit_pair_inconsistent.json을 확인하고 수동으로 "
+                "맞춘 뒤 다시 시도하세요.")
+            return
         self._highlight_label = None
         summary_path = os.path.join(run_dir, "summary.json")
         grains_path = os.path.join(run_dir, "grains.csv")
@@ -1020,7 +1028,11 @@ class GrainView(QWidget):
         swaps then happen back to back, and if either fails the
         previous pair is restored -- the ledger and the audited
         summary must never describe different decisions.
-        ledger_bytes=None means the new ledger state is NO file."""
+        ledger_bytes=None means the new ledger state is NO file.
+        If the restore itself fails, an audit_pair_inconsistent.json
+        marker is written and a RuntimeError raised (r116): a silent
+        divergence of the pair is the one outcome not allowed."""
+        import hashlib
         audited_path = os.path.join(self.run_dir,
                                     "summary_audited.json")
         def _old(pth):
@@ -1055,8 +1067,33 @@ class GrainView(QWidget):
                         with open(_rst, "wb") as f:
                             f.write(old_ledger)
                         os.replace(_rst, ledger_path)
-                except OSError:
-                    pass
+                except OSError as _e_rst:
+                    _prev_led = hashlib.sha256(old_ledger).hexdigest() \
+                        if old_ledger is not None else None
+                    _prev_aud = hashlib.sha256(old_audited).hexdigest() \
+                        if old_audited is not None else None
+                    _marker = os.path.join(
+                        self.run_dir, "audit_pair_inconsistent.json")
+                    _payload = {
+                        "ledger_file": os.path.basename(ledger_path),
+                        "audited_file": "summary_audited.json",
+                        "previous_ledger_sha256": _prev_led,
+                        "previous_audited_sha256": _prev_aud,
+                        "detail": str(_e_rst)}
+                    try:
+                        cli._write_json(_payload, _marker)
+                    except OSError:
+                        pass
+                    for _t in (tmp_aud, tmp_led):
+                        if _t and os.path.isfile(_t):
+                            try:
+                                os.remove(_t)
+                            except OSError:
+                                pass
+                    raise RuntimeError(
+                        f"audit pair inconsistent: ledger restore "
+                        f"failed ({_e_rst}); see "
+                        f"audit_pair_inconsistent.json") from _e_rst
             for _t in (tmp_aud, tmp_led):
                 if _t and os.path.isfile(_t):
                     try:

@@ -320,7 +320,10 @@ def remote_host_problem(manifest):
     if host == socket.gethostname():
         return ("declared remote is hosted on the executing machine "
                 "(spec 4.2 remote policy)")
-    url = (manifest.get("remote_url") or "").strip()
+    raw_url = manifest.get("remote_url")
+    if raw_url is not None and not isinstance(raw_url, str):
+        return "manifest remote_url is malformed"
+    url = (raw_url or "").strip()
     if not url:
         return "manifest does not declare remote_url (spec 4.2 remote policy)"
     url_host = None
@@ -1713,13 +1716,18 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
     manifest = _load_json(manifest_path)
     if not isinstance(manifest, dict):
         return [], {}, ["registration manifest is not a JSON "
-                        "object"], []
+                        "object"], {}
     if "parent_files" in manifest and not isinstance(
             manifest["parent_files"], dict):
         # frame-level: a deviated row exits before the per-row
         # parent block, so the declaration is validated here,
         # before any per-row early exit (r102)
         problems.append("manifest parent_files is not an object")
+    elif "parent_files" in manifest:
+        for _pfk, _pfv in manifest["parent_files"].items():
+            if not isinstance(_pfv, str):
+                problems.append(
+                    f"manifest parent_files entry for {_pfk} is malformed")
     csv_name = "preliminary_registration.csv" if phase == "preliminary" else "registration.csv"
     csv_path = os.path.join(pkg_dir, csv_name)
     if not os.path.isfile(csv_path):
@@ -2196,13 +2204,27 @@ def load_registration(pkg_dir, phase="closing", bar_only=False):
                     except ValueError:
                         bbox = None
                     try:
-                        # decoded pixels, never raw palette indices:
-                        # two palette images can share every index
-                        # while showing different colours (r114)
-                        with Image.open(parent_path) as _pim:
-                            parent = np.asarray(_pim.convert("RGBA"))
-                        with Image.open(img_path) as _iim:
-                            panel = np.asarray(_iim.convert("RGBA"))
+                        # decoded pixels in a LOSSLESS common
+                        # representation, never raw palette indices:
+                        # palette images can share every index while
+                        # showing different colours (r114), and an
+                        # 8-bit conversion collapses distinct 16-bit
+                        # intensities into false equality (r116)
+                        with Image.open(parent_path) as _pim, \
+                                Image.open(img_path) as _iim:
+                            if _pim.mode in ("I;16", "I;16B", "I;16L",
+                                             "I;16N", "I") or \
+                                    _iim.mode in ("I;16", "I;16B",
+                                                  "I;16L", "I;16N",
+                                                  "I"):
+                                parent = np.asarray(_pim.convert("I"))
+                                panel = np.asarray(_iim.convert("I"))
+                            elif _pim.mode == "F" or _iim.mode == "F":
+                                parent = np.asarray(_pim.convert("F"))
+                                panel = np.asarray(_iim.convert("F"))
+                            else:
+                                parent = np.asarray(_pim.convert("RGBA"))
+                                panel = np.asarray(_iim.convert("RGBA"))
                     except Exception as e:
                         problems.append(f"{rid}: parent/panel image "
                                         f"unreadable: {e}")
@@ -2724,6 +2746,9 @@ def run_diagnostics(rows, pkg_dir, cfg_diag):
         H, W = gray.shape
         nm_per_px = row["_nm_per_px"]
         roi_doc = _load_json(os.path.join(base, row["roi_file"]))
+        if not isinstance(roi_doc, dict):
+            raise gc.GrainError("bad_roi",
+                                "ROI input must be a JSON object")
         if roi_doc.get("image_sha256") != row["image_sha256"] \
                 or roi_doc.get("image_width") != W or roi_doc.get("image_height") != H:
             raise gc.GrainError("roi_image_mismatch",
@@ -3026,6 +3051,9 @@ def _run_analyze_with_scale(image_path, cal_path, roi_path, cfg, nm_per_px, out_
     else:
         _nm, u, method, bar_px = gc.compute_calibration(cal_doc, image_sha, W, H)
     roi_doc = _load_json(roi_path)
+    if not isinstance(roi_doc, dict):
+        raise gc.GrainError("bad_roi",
+                            "ROI input must be a JSON object")
     if roi_doc.get("image_sha256") != image_sha or roi_doc.get("image_width") != W \
             or roi_doc.get("image_height") != H:
         raise gc.GrainError("roi_image_mismatch",
@@ -5005,6 +5033,21 @@ def _prior_exposure_problems(repo, entries, current_prelim,
 
 
 def cmd_finalize(args):
+    """Spec 2.9/4.4: the verdict record is ALWAYS written (r116) --
+    any unexpected failure inside finalize still refuses by record,
+    never by a bare traceback."""
+    try:
+        return _cmd_finalize_inner(args)
+    except Exception as e:
+        record = {"verdict": None, "status": "DEVELOPMENT",
+                  "refusals": [f"finalize failed unexpectedly: "
+                               f"{type(e).__name__}: {e}"]}
+        _write_json(record, args.out)
+        print(json.dumps(record, ensure_ascii=True))
+        return 1
+
+
+def _cmd_finalize_inner(args):
     pkg = args.registration
     refusals = []
     try:
