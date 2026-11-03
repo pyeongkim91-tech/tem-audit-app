@@ -210,3 +210,22 @@ VM-side harness construction proceeds; the three legs wait
 for the tunnel to return. (The paired MacBook Air device
 channel works and is user-approved as a text-file mirror
 fallback, but the impl legs need SSH.)
+
+## Addendum (2026-11-03, build session)
+- TSA chain re-verified end-to-end on the VM with the CLI's own
+  verifier (helper: grain_validation/repro_tsa.py; bundle asset:
+  grain_validation/repro_assets/tsa_pin_bundle.pem): root fp
+  a6379e7c..., signer fp 32e841a9... (pin = first cert), token
+  verifies, ordering flag True, accuracy unspecified.
+- REMOTE RESOLUTION: the declared remote cannot be a local path
+  or same-host URL (refused by remote_host_problem by design),
+  and the VM's ssh route to the MacBook runs through a
+  ProxyCommand relay, which the same check refuses ("remote ssh
+  config routes through a proxy"). The designated remote for
+  ALL legs and the VM reference run is therefore a private
+  GitHub repo over https (host github.com; no ssh-config
+  involvement; fetch-based reachability works identically from
+  every machine). Creating that repo is a USER action (repo
+  creation is never auto-started); until it exists, the happy
+  path cannot be exercised anywhere. The harness takes
+  remote_url/remote_host as parameters either way.
