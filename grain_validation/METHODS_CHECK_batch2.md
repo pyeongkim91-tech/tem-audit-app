@@ -82,17 +82,51 @@ in the library were calculated from the SEM images in Figure 5 as
 194, 239, 252, 439, and 451 nm from left to right." No software,
 no estimator, no procedure anywhere in the paper. Not primary.
 
-## Access-blocked (checks NOT completed; full-text budget not consumed)
-- A2.5 TAA FASnI3 (Solar RRL, Wiley). Candidate identification by
-  Crossref title match: guanidine thiocyanate tin perovskite,
-  10.1002/solr.202200088 (not yet verified against the screened
-  291/520 nm values). Closed access, no OA copy (OpenAlex:
-  closed). VM fetch routes blocked; the documented MacBook
-  headed-Chrome route was attempted 2026-11-03 and the SSH tunnel
-  was down (two consecutive connection failures). Revisit if that
-  route returns.
-- A5.2 Matter 2023 defect passivators (Cell Press). Identified by
-  title match to the register description: "Molecular design of
-  defect passivators for thermally stable metal-halide perovskite
-  films", 10.1016/j.matt.2023.12.003. OpenAlex: bronze, no OA PDF.
-  Same access situation as A2.5. Check not completed.
+## A3.5 MCF grain regrowth (Mater. Chem. Front. 2024, 8, 3017-3027; 10.1039/D4QM00474D) — UNCONFIRMED → trend/secondary only
+Main text and SI read in full (publisher PDFs supplied by the
+user, 2026-11-03; checks/userdl/mcf_main.pdf, mcf_si.pdf). Sole
+statement: "The average perovskite grain size was calculated and
+is presented in Fig. 1(e)-(h)." No software, no estimator, no
+procedure anywhere in main text or SI. Values: 167 nm (control),
+554 nm (25 mM GuSCN), 952 nm (35 mM); the 15 mM value appears in
+the histogram only. Independently, at 35 mM "some holes were
+observed in the perovskite film", so that condition would fail
+full-coverage eligibility regardless. Not primary.
+
+## A2.5 GASCN tin perovskite (Solar RRL 2022; 10.1002/solr.202200088) — UNCONFIRMED → trend/secondary only
+Identification CONFIRMED (Zhong et al., guanidine thiocyanate,
+FASnI3). Main text and SI read in full (publisher PDFs supplied by
+the user, 2026-11-03; checks/userdl/taa_main.pdf, taa_si.pdf).
+CORRECTION to the screening record: the printed average grain
+sizes are 197 nm (Reference) and 305 nm (30% GASCN-modified) —
+the 291/520 nm pair recorded at screening does not appear in this
+paper and was a screening error. Sole method statement: "The
+average grain size of the perovskite film in the SEM image was
+calculated by software (ImageJ)." No estimator defined in main
+text or SI. The Reference film has "lots of pinholes", so that
+condition would fail full-coverage eligibility regardless.
+Not primary.
+
+## A5.2 Matter 2023 defect passivators (10.1016/j.matt.2023.12.003) — UNCONFIRMED → trend/secondary only
+Identification CONFIRMED: printed values match the screening
+record exactly (160 nm control, 220 nm I, 150 nm IUI, 235 nm
+(IUI)3PO). Main text and both supplemental files read in full
+(publisher PDFs supplied by the user, 2026-11-03;
+checks/userdl/matter_main.pdf, matter_mmc1/mmc2). No grain-size
+measurement method is stated anywhere: no software, no estimator,
+no procedure — the values appear with the SEM figure only.
+Not primary.
+
+## Batch-2 tally (2026-11-03)
+All 11 queued methods checks are now complete (11 of the 25
+budget). Confirmed numeric primaries: ECD 0, intercept 0. No
+further screen-passed candidates remain in the frozen queries
+(every other returned result was excluded or a duplicate at
+screening). The §4.1 closure predicate is NOT met pool-side, so
+no batch-2 preliminary registration is built. Batch 2 therefore
+ends as a documented shortfall at the literature-acquisition
+stage, exactly as batch 1 did; no criterion was relaxed. The
+remaining lever under the frozen design is Strategy B author
+clarification for the three batch-1 near-misses (drafts prepared
+2026-11-03 in ~/workspace/grain-batch2/strategyB_drafts.md; each
+send needs the user's approval).

@@ -22,7 +22,7 @@ candidates. Methods-check budget: 25 (batch 2 protocol).
 | A2.2 | CsPbBr3-xIx Zn-halide (MDPI Solar 2025, 2673-9941/6/4/39) | checked — UNCONFIRMED, trend/secondary only | Intercept named but no procedure detail anywhere; values are prose approximations/charts. See METHODS_CHECK_batch2.md |
 | A2.3 | SCPA Nanomaterials 2022 | duplicate | Batch-1 pool (trend/secondary) |
 | A2.4 | Inkjet FASnPbI3 (ACS AMI 2024) | excluded | Single approximate value (~680 nm); estimator only via citation |
-| A2.5 | TAA FASnI3 (Solar RRL) | access-blocked — check not completed | Values 291 / 520 nm; "calculated from FE-SEM images using the ImageJ software" — estimator unstated at screen. Wiley closed; MacBook headed-Chrome route down 2026-11-03. See METHODS_CHECK_batch2.md |
+| A2.5 | TAA FASnI3 (Solar RRL) | checked — UNCONFIRMED, trend/secondary only | Identification confirmed (Zhong et al., 10.1002/solr.202200088). CORRECTION: printed values are 197 / 305 nm, not the 291/520 recorded at screen (screening error). "Calculated by software (ImageJ)" only; Reference film has many pinholes. See METHODS_CHECK_batch2.md |
 | A2.6 | Dual-interface flexible PSC (NSF PAR 10416352) | checked — EXCLUDED | One approximate value (~310 nm) shared by both conditions; no per-condition numerals. See METHODS_CHECK_batch2.md |
 
 ## Query A3 — figshare SEM (7 results)
@@ -32,7 +32,7 @@ candidates. Methods-check budget: 25 (batch 2 protocol).
 | A3.2 | RSC Adv. 2015 spray | duplicate | Batch-1 pool 4.1 |
 | A3.3 | OABr ResearchGate figure page | excluded | Not the paper; AFM-based mean (Table S2) |
 | A3.4 | SnO2 annealing (Nanomaterials 2025, 15, 807) | excluded | Histogram axis is "Length (nm)" — length-based distribution evident at screen; estimator unstated |
-| A3.5 | MCF grain regrowth GuSCN (D4QM00474D) | methods-check queued | Values 167→952 nm over 4 conditions with histograms; estimator unstated at screen |
+| A3.5 | MCF grain regrowth GuSCN (D4QM00474D) | checked — UNCONFIRMED, trend/secondary only | Main+SI read in full (user-supplied PDFs): "grain size was calculated" only, no method anywhere; 35 mM film has holes. See METHODS_CHECK_batch2.md |
 | A3.6 | Perovskite QD annealing (Crystals 2022) | excluded | Quantum dots, single value 60.2 nm (below 90 nm pre-exclusion) |
 | A3.7 | Freederia MAPbI3 spin-coating | excluded | Content-farm record, not a paper |
 
@@ -46,7 +46,7 @@ Analyze Particles outputs was returned.
 | # | Candidate | Status | Reason |
 |---|-----------|--------|--------|
 | A5.1 | Inkjet PeLED (Adv. Mater.) | excluded | Approximate sizes only (≈5-8 µm cuboids), PEO-filled voids |
-| A5.2 | Matter 2023 defect passivators | access-blocked — check not completed | Values 160 / 220 / 150 / 235 nm over 4 conditions; estimator unstated at screen. Cell Press closed (10.1016/j.matt.2023.12.003, title-matched); no OA PDF. See METHODS_CHECK_batch2.md |
+| A5.2 | Matter 2023 defect passivators | checked — UNCONFIRMED, trend/secondary only | Identification confirmed (10.1016/j.matt.2023.12.003); values match screen (160/220/150/235). Main+supplements read in full (user-supplied PDFs): no measurement method stated anywhere. See METHODS_CHECK_batch2.md |
 | A5.3 | EES 2019 lattice strain | duplicate | Batch-1 pool 6.3 (XRD super-grains) |
 | A5.4 | CVD MAPbSnI3 (Materials 2021) | excluded | Prose range 0.3-1 µm only |
 | A5.5 | STAM 2017 combinatorial MBE | checked — UNCONFIRMED, trend/secondary only | Full text read (PMC5439393): "calculated from the SEM images" only; no software/estimator/procedure. See METHODS_CHECK_batch2.md |
