@@ -32,13 +32,15 @@ from PySide6.QtWidgets import (
     QFileDialog,
 )
 
+from .i18n import TrMixin
+
 MAX_TABLE_ROWS = 5000
 
 
-class _ImageGallery(QWidget):
+class _ImageGallery(TrMixin, QWidget):
     """Thumbnail list (left) + large preview (right) for a PNG directory."""
 
-    def __init__(self, placeholder: str, parent: QWidget | None = None):
+    def __init__(self, placeholder, parent: QWidget | None = None):
         super().__init__(parent)
         layout = QHBoxLayout(self)
         splitter = QSplitter(Qt.Horizontal)
@@ -49,6 +51,7 @@ class _ImageGallery(QWidget):
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.preview = QLabel(placeholder)
+        self.preview.setTextFormat(Qt.TextFormat.PlainText)
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setWordWrap(True)
         self.scroll.setWidget(self.preview)
@@ -60,7 +63,7 @@ class _ImageGallery(QWidget):
     def load_dir(self, directory: Path) -> int:
         self.list.clear()
         self._current_pixmap = None
-        self.preview.setText("항목을 선택하면 크게 표시됩니다.")
+        self.preview.setText(self.trt("Select an item to preview it at full size."))
         if not directory.is_dir():
             return 0
         count = 0
@@ -78,7 +81,7 @@ class _ImageGallery(QWidget):
         path = item.data(Qt.UserRole)
         pixmap = QPixmap(path)
         if pixmap.isNull():
-            self.preview.setText(f"이미지를 열 수 없습니다: {path}")
+            self.preview.setText(self.trt("Cannot open the image: %1", path))
             return
         self._current_pixmap = pixmap
         self._rescale()
@@ -99,7 +102,7 @@ class _ImageGallery(QWidget):
         self._rescale()
 
 
-class ResultsView(QWidget):
+class ResultsView(TrMixin, QWidget):
     """Browses one run output folder (00..03 tree written by the analyzer)."""
 
     def __init__(self, parent: QWidget | None = None):
@@ -108,44 +111,45 @@ class ResultsView(QWidget):
         layout = QVBoxLayout(self)
 
         header = QHBoxLayout()
-        header.addWidget(QLabel("실행 결과 폴더:"))
+        header.addWidget(QLabel(self.trt("Run output folder:")))
         self.out_edit = QLineEdit()
-        self.out_edit.setPlaceholderText("분석 실행의 --out 폴더 (<dataset>_OBJECT_AUDITED_PSD_v1)")
+        self.out_edit.setPlaceholderText(self.trt("The --out folder of an analysis run (<dataset>_OBJECT_AUDITED_PSD_v1)"))
         header.addWidget(self.out_edit, 1)
-        browse = QPushButton("찾기...")
+        browse = QPushButton(self.trt("Browse..."))
         browse.clicked.connect(self._browse)
         header.addWidget(browse)
-        refresh = QPushButton("새로고침")
+        refresh = QPushButton(self.trt("Refresh"))
         refresh.clicked.connect(lambda: self.set_out_dir(self.out_edit.text().strip()))
         header.addWidget(refresh)
         layout.addLayout(header)
 
         self.tabs = QTabWidget()
-        self.qc_gallery = _ImageGallery("QC 오버레이가 없습니다.")
-        self.tabs.addTab(self.qc_gallery, "QC 오버레이")
-        self.figures_gallery = _ImageGallery("Figure가 없습니다.")
+        self.qc_gallery = _ImageGallery(self.trt("No QC overlays."))
+        self.tabs.addTab(self.qc_gallery, self.trt("QC overlays"))
+        self.figures_gallery = _ImageGallery(self.trt("No figures."))
         self.tabs.addTab(self.figures_gallery, "Figures")
 
         csv_tab = QWidget()
         csv_layout = QVBoxLayout(csv_tab)
         csv_row = QHBoxLayout()
-        csv_row.addWidget(QLabel("표 파일:"))
+        csv_row.addWidget(QLabel(self.trt("Table file:")))
         self.csv_combo = QComboBox()
         self.csv_combo.currentTextChanged.connect(self._load_csv)
         csv_row.addWidget(self.csv_combo, 1)
         self.csv_info = QLabel("")
+        self.csv_info.setTextFormat(Qt.TextFormat.PlainText)
         csv_row.addWidget(self.csv_info)
         csv_layout.addLayout(csv_row)
         self.table = QTableWidget()
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
         csv_layout.addWidget(self.table)
-        self.tabs.addTab(csv_tab, "결과 표 (CSV)")
+        self.tabs.addTab(csv_tab, self.trt("Results table (CSV)"))
         layout.addWidget(self.tabs, 1)
 
     # ------------------------------------------------------------------
 
     def _browse(self) -> None:
-        path = QFileDialog.getExistingDirectory(self, "실행 결과 폴더 선택")
+        path = QFileDialog.getExistingDirectory(self, self.trt("Select run output folder"))
         if path:
             self.set_out_dir(path)
 
@@ -170,7 +174,7 @@ class ResultsView(QWidget):
         else:
             self.table.setRowCount(0)
             self.table.setColumnCount(0)
-            self.csv_info.setText("CSV 표가 없습니다.")
+            self.csv_info.setText(self.trt("No CSV tables."))
 
     def _load_csv(self, _name: str) -> None:
         path = self.csv_combo.currentData()
@@ -180,12 +184,12 @@ class ResultsView(QWidget):
             with open(path, newline="", encoding="utf-8-sig") as handle:
                 rows = list(csv.reader(handle))
         except OSError as exc:
-            self.csv_info.setText(f"읽기 실패: {exc}")
+            self.csv_info.setText(self.trt("Read failed: %1", exc))
             return
         if not rows:
             self.table.setRowCount(0)
             self.table.setColumnCount(0)
-            self.csv_info.setText("빈 파일입니다.")
+            self.csv_info.setText(self.trt("The file is empty."))
             return
         header, body = rows[0], rows[1:]
         shown = body[:MAX_TABLE_ROWS]
@@ -195,7 +199,9 @@ class ResultsView(QWidget):
         for r, row in enumerate(shown):
             for c, value in enumerate(row):
                 self.table.setItem(r, c, QTableWidgetItem(value))
-        note = f"{len(body)}행 × {len(header)}열"
         if len(body) > MAX_TABLE_ROWS:
-            note += f" (표시는 처음 {MAX_TABLE_ROWS}행까지)"
+            note = self.trt("%1 rows × %2 columns (showing the first %3 rows)",
+                            len(body), len(header), MAX_TABLE_ROWS)
+        else:
+            note = self.trt("%1 rows × %2 columns", len(body), len(header))
         self.csv_info.setText(note)

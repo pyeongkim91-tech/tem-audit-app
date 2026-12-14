@@ -147,3 +147,13 @@ no criterion was relaxed.
   ef095e88a6bbd47dfb191fc. Root CA fingerprint a6379e7cecc05faa3cbf
   076013d745e327bbbaa38c0b9af22469d4701d18aabc — identical to
   FreeTSA's published cacert.pem.
+
+## Correction (2026-11-03, added during final-report review)
+The header above states "55 results total". The per-query counts
+stated in this file (6, 7, 7, 6, 6, 7, 6, 7) sum to 52, and the
+enumerated entries in this record also total 52 identifiable
+returned results. The origin of the 3-result difference cannot be
+reconstructed from this record. The final validation report
+therefore uses the enumerated figure, 52. The screening outcome is
+unaffected (every enumerated result was screened; confirmed
+primaries remain ECD 0, intercept 0).

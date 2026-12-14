@@ -91,7 +91,7 @@ class AnalyzerRunner(QObject):
         seed: int | None = None,
     ) -> None:
         if self.is_running:
-            raise RuntimeError("이미 분석이 실행 중입니다.")
+            raise RuntimeError("An analysis is already running.")
         cmd = self.build_command(config, dataset_root, out, actions, bootstrap, seed)
         self.log_line.emit("$ " + " ".join(f'"{c}"' if " " in c else c for c in cmd))
         proc = QProcess(self)
@@ -115,7 +115,7 @@ class AnalyzerRunner(QObject):
     def cancel(self) -> None:
         """Ask the child to terminate; force-kill after a short grace period."""
         if self.is_running:
-            self.log_line.emit("[GUI] 취소 요청 — 프로세스 종료 중...")
+            self.log_line.emit(self.tr("[GUI] Cancel requested — terminating the process..."))
             self._proc.terminate()
             self._kill_timer.start(3000)
 
@@ -141,5 +141,5 @@ class AnalyzerRunner(QObject):
 
     def _on_error(self, error) -> None:
         if error == QProcess.FailedToStart:
-            self.log_line.emit("[GUI] 프로세스를 시작하지 못했습니다.")
+            self.log_line.emit(self.tr("[GUI] The process failed to start."))
             self.finished.emit(-1)

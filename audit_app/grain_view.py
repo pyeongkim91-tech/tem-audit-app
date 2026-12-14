@@ -44,6 +44,7 @@ from PySide6.QtWidgets import (
 
 from audit_app import grain_cli as cli
 from audit_app import grain_core as gc
+from audit_app.i18n import TrMixin
 
 ACTIONS_FILENAME = "review_actions_grain.csv"
 ACTION_COLUMNS = ["run_id", "image_key", "grain_label", "action",
@@ -176,7 +177,7 @@ def excluded_labels(actions: list[dict], run_id: str) -> set[int]:
 
 # ----------------------------------------------------------------------
 
-class GrainView(QWidget):
+class GrainView(TrMixin, QWidget):
     """Grain analysis + audit page."""
 
     run_loaded = Signal(str)
@@ -197,43 +198,44 @@ class GrainView(QWidget):
 
         form = QFormLayout()
         self.image_edit = QLineEdit()
-        browse_img = QPushButton("찾기…")
+        browse_img = QPushButton(self.trt("Browse…"))
         browse_img.clicked.connect(self._browse_image)
         row = QHBoxLayout()
         row.addWidget(self.image_edit, 1)
         row.addWidget(browse_img)
-        form.addRow("이미지", row)
+        form.addRow(self.trt("Image"), row)
 
         self.cal_edit = QLineEdit()
-        browse_cal = QPushButton("찾기…")
+        browse_cal = QPushButton(self.trt("Browse…"))
         browse_cal.clicked.connect(self._browse_cal)
         row = QHBoxLayout()
         row.addWidget(self.cal_edit, 1)
         row.addWidget(browse_cal)
-        form.addRow("캘리브레이션 sidecar (.cal.json)", row)
+        form.addRow(self.trt("Calibration sidecar (.cal.json)"), row)
 
         self.roi_edit = QLineEdit()
-        browse_roi = QPushButton("찾기…")
+        browse_roi = QPushButton(self.trt("Browse…"))
         browse_roi.clicked.connect(self._browse_roi)
         row = QHBoxLayout()
         row.addWidget(self.roi_edit, 1)
         row.addWidget(browse_roi)
-        form.addRow("ROI 입력 (.roi.json)", row)
+        form.addRow(self.trt("ROI input (.roi.json)"), row)
 
         self.out_edit = QLineEdit()
-        browse_out = QPushButton("찾기…")
+        browse_out = QPushButton(self.trt("Browse…"))
         browse_out.clicked.connect(self._browse_out)
         row = QHBoxLayout()
         row.addWidget(self.out_edit, 1)
         row.addWidget(browse_out)
-        form.addRow("결과 디렉터리", row)
+        form.addRow(self.trt("Output directory"), row)
         root.addLayout(form)
 
-        self.run_btn = QPushButton("분석 실행")
+        self.run_btn = QPushButton(self.trt("Run analysis"))
         self.run_btn.clicked.connect(self._run_analysis)
         root.addWidget(self.run_btn)
 
-        self.stats_label = QLabel("아직 분석 결과가 없습니다.")
+        self.stats_label = QLabel(self.trt("No analysis results yet."))
+        self.stats_label.setTextFormat(Qt.TextFormat.PlainText)
         self.stats_label.setWordWrap(True)
         root.addWidget(self.stats_label)
 
@@ -242,17 +244,17 @@ class GrainView(QWidget):
         root.addWidget(self.overlay_label, 1)
 
         root.addWidget(QLabel(
-            "감사 목록 (위험도 순 — 플래그: large / small / low_solidity). "
-            "제외는 ECD 통계에만 적용되며 L̄는 재계산하지 않습니다."))
+            self.trt("Audit list (by risk — flags: large / small / low_solidity). Exclusions apply to ECD statistics only; L̄ is not recomputed.")))
         self.table = QTableWidget(0, 7)
         self.table.itemSelectionChanged.connect(
             self._on_table_selection)
         self.table.setHorizontalHeaderLabels(
-            ["grain", "ECD (nm)", "solidity", "flags", "제외", "사유",
-             "검토자"])
+            [self.trt("grain"), self.trt("ECD (nm)"), self.trt("solidity"),
+             self.trt("flags"), self.trt("Exclude"), self.trt("Reason"),
+             self.trt("Reviewer")])
         root.addWidget(self.table, 2)
 
-        self.save_btn = QPushButton("감사 액션 저장 + ECD 재계산")
+        self.save_btn = QPushButton(self.trt("Save audit actions + recompute ECD"))
         self.save_btn.clicked.connect(self._save_actions)
         root.addWidget(self.save_btn)
 
@@ -264,24 +266,70 @@ class GrainView(QWidget):
             edit.setText(path)
 
     def _browse_image(self) -> None:
-        self._browse(self.image_edit, "이미지 선택")
+        self._browse(self.image_edit, self.trt("Select image"))
         img = self.image_edit.text()
         if img and not self.cal_edit.text() \
                 and os.path.isfile(img + ".cal.json"):
             self.cal_edit.setText(img + ".cal.json")
 
     def _browse_cal(self) -> None:
-        self._browse(self.cal_edit, "캘리브레이션 sidecar 선택")
+        self._browse(self.cal_edit, self.trt("Select calibration sidecar"))
 
     def _browse_roi(self) -> None:
-        self._browse(self.roi_edit, "ROI 입력 선택")
+        self._browse(self.roi_edit, self.trt("Select ROI input"))
 
     def _browse_out(self) -> None:
-        path = QFileDialog.getExistingDirectory(self, "결과 디렉터리 선택")
+        path = QFileDialog.getExistingDirectory(self, self.trt("Select output directory"))
         if path:
             self.out_edit.setText(path)
 
     # ----------------------------------------------------------- run --
+
+    def _error_frames(self) -> dict:
+        """Core error code -> display frame (spec 1.4). The core's
+        own message is the %1 detail; the frame text is what the
+        catalog translates. A code with no frame is fail-closed."""
+        return {
+            "bad_calibration": self.trt("Invalid calibration: %1"),
+            "bad_config": self.trt("Invalid analysis config: %1"),
+            "bad_digitization": self.trt("Invalid digitization record: %1"),
+            "bad_json": self.trt("Invalid JSON: %1"),
+            "bad_roi": self.trt("Invalid ROI input: %1"),
+            "bad_run_kind": self.trt("Invalid run kind: %1"),
+            "bad_verbatim": self.trt("Invalid reported value text: %1"),
+            "batch_config_not_frozen": self.trt("Batch config is not the frozen config: %1"),
+            "calibration_image_mismatch": self.trt("Calibration does not match the image: %1"),
+            "float_range": self.trt("Image values out of range: %1"),
+            "git_failed": self.trt("Git operation failed: %1"),
+            "image_load_failed": self.trt("Could not load the image: %1"),
+            "ineligible_image": self.trt("Image is not eligible for analysis: %1"),
+            "input_output_alias": self.trt("Input and output paths overlap: %1"),
+            "missing_input": self.trt("Missing input: %1"),
+            "missing_modality": self.trt("Acquisition modality is not declared: %1"),
+            "modality_mismatch": self.trt("Acquisition modality mismatch: %1"),
+            "output_cleanup_failed": self.trt("Could not clear previous outputs: %1"),
+            "registered_input_changed": self.trt("A registered input changed: %1"),
+            "roi_image_mismatch": self.trt("ROI does not match the image: %1"),
+            "signed_int_image": self.trt("Signed-integer image data is not supported: %1"),
+            "tool_unavailable": self.trt("A required tool is unavailable: %1"),
+            "unsupported_image_format": self.trt("Unsupported image format: %1"),
+            "unsupported_image_mode": self.trt("Unsupported image mode: %1"),
+        }
+
+    def _show_grain_error(self, err) -> None:
+        frame = self._error_frames().get(err.code)
+        if frame is None:
+            # fail-closed (spec 1.4): an unregistered code reaching
+            # the GUI is a gate leak — stop loudly, log the origin.
+            import sys
+            print(f"i18n fail-closed: unknown grain error code "
+                  f"{err.code!r} reached GrainView; core message: "
+                  f"{err.message}", file=sys.stderr)
+            self.critical_box(
+                self.trt("Internal error"),
+                self.trt("Unknown error code %1 from the grain core. The operation was stopped.", err.code))
+            return
+        self.critical_box(self.trt("Analysis refused"), frame.format(err.message))
 
     def _run_analysis(self) -> None:
         image = self.image_edit.text().strip()
@@ -289,9 +337,8 @@ class GrainView(QWidget):
         roi = self.roi_edit.text().strip()
         out = self.out_edit.text().strip()
         if not all([image, cal, roi, out]):
-            QMessageBox.warning(self, "입력 부족",
-                                "이미지·캘리브레이션·ROI·결과 디렉터리를 "
-                                "모두 지정해야 합니다.")
+            QMessageBox.warning(self, self.trt("Missing input"),
+                                self.trt("Specify the image, calibration, ROI and output directory."))
             return
         # a new analysis invalidates the previously loaded review:
         # its artifacts are about to be cleared, so its audit state
@@ -302,7 +349,7 @@ class GrainView(QWidget):
         self._loaded_actions = []
         self._displayed_labels = set()
         self.table.setRowCount(0)
-        self.stats_label.setText("")
+        self.stats_label.clear()
         self.overlay_label.clear()
         try:
             cli._clear_run_artifacts(out, inputs=(image, cal, roi))
@@ -316,17 +363,17 @@ class GrainView(QWidget):
             code, summary, _res = cli._run_analyze_with_scale(
                 image, cal, roi, cfg, nm_per_px, out, primary=True)
         except gc.GrainError as e:
-            QMessageBox.critical(self, "분석 거부",
-                                 f"{e.code}: {e.message}")
+            self._show_grain_error(e)
             return
         except Exception as e:  # hard errors surface, never silently
-            QMessageBox.critical(self, "분석 오류", str(e))
+            self.critical_box(self.trt("Analysis error"),
+                              self.trt("Analysis error: %1", e))
             return
         self.load_run(out)
         if code != 0:
             self.stats_label.setText(
-                self.stats_label.text()
-                + "  [경고: 일부 통계 블록이 무검출/부족 상태입니다]")
+                self.trt("%1  [Warning: some statistic blocks are in a no-detection or insufficient state]",
+                         getattr(self, "_stats_text", "")))
 
     def _note_discarded_ledger(self, path):
         """Record a discarded ledger's hash for the save-time
@@ -345,10 +392,8 @@ class GrainView(QWidget):
         if os.path.isfile(os.path.join(
                 run_dir, "audit_pair_inconsistent.json")):
             QMessageBox.warning(
-                self, "불러오기 실패",
-                "감사 쌍(원장과 감사 요약)이 일치하지 않는 상태입니다. "
-                "audit_pair_inconsistent.json을 확인하고 수동으로 "
-                "맞춘 뒤 다시 시도하세요.")
+                self, self.trt("Load failed"),
+                self.trt("The audit pair (ledger and audited summary) is inconsistent. Check audit_pair_inconsistent.json, reconcile it manually, and try again."))
             return
         self._highlight_label = None
         summary_path = os.path.join(run_dir, "summary.json")
@@ -356,19 +401,19 @@ class GrainView(QWidget):
         labels_path = os.path.join(run_dir, "labels.tif")
         if not os.path.isfile(summary_path) \
                 or not os.path.isfile(grains_path):
-            QMessageBox.warning(self, "불러오기 실패",
-                                "summary.json / grains.csv가 없습니다.")
+            QMessageBox.warning(self, self.trt("Load failed"),
+                                self.trt("summary.json / grains.csv not found."))
             return
         try:
             with open(summary_path, encoding="utf-8") as f:
                 summary = json.load(f)
         except (OSError, ValueError, UnicodeDecodeError):
-            QMessageBox.warning(self, "불러오기 실패",
-                                "summary.json을 읽을 수 없습니다.")
+            QMessageBox.warning(self, self.trt("Load failed"),
+                                self.trt("summary.json cannot be read."))
             return
         if not isinstance(summary, dict):
-            QMessageBox.warning(self, "불러오기 실패",
-                                "summary.json이 객체가 아닙니다.")
+            QMessageBox.warning(self, self.trt("Load failed"),
+                                self.trt("summary.json is not an object."))
             return
         # the summary's own config and calibration values are
         # validated before any comparison consumes them: a NaN
@@ -384,17 +429,14 @@ class GrainView(QWidget):
         except (KeyError, TypeError, ValueError,
                 gc.GrainError):
             QMessageBox.critical(
-                self, "summary 값 범위 오류",
-                "summary의 config·calibration 값이 유효 범위를 "
-                "벗어나 이 실행을 신뢰할 수 없어 불러오지 "
-                "않습니다.")
+                self, self.trt("Summary value out of range"),
+                self.trt("The summary's config/calibration values are outside their valid ranges; this run cannot be trusted and was not loaded."))
             return
         if not expected_run_id(summary) \
                 or expected_run_id(summary) != summary.get("run_id"):
             QMessageBox.critical(
-                self, "stale 실행",
-                "summary의 run_id가 기록된 구성 요소에서 재계산한 값과 "
-                "다릅니다. 이 실행은 신뢰할 수 없어 불러오지 않습니다.")
+                self, self.trt("Stale run"),
+                self.trt("The summary's run_id differs from the value recomputed from its recorded components. This run cannot be trusted and was not loaded."))
             return
         # the identity hashes are recomputed from the VALUES they
         # bind before any of those values are used (spec 2.5, v82):
@@ -412,10 +454,8 @@ class GrainView(QWidget):
                 summary.get("experiment_identity") or {}
                 ).get("config_hash"):
             QMessageBox.critical(
-                self, "정체성 해시 불일치",
-                "summary의 캘리브레이션·config 값이 기록된 정체성 "
-                "해시와 다릅니다. 이 실행은 신뢰할 수 없어 불러오지 "
-                "않습니다.")
+                self, self.trt("Identity hash mismatch"),
+                self.trt("The summary's calibration/config values differ from their recorded identity hashes. This run cannot be trusted and was not loaded."))
             return
         # artifact authentication (spec 2.5): the run_id check above
         # only binds hashes DECLARED in the summary -- the label array
@@ -424,24 +464,22 @@ class GrainView(QWidget):
         # before any ledger action is applied to them
         if not os.path.isfile(labels_path):
             QMessageBox.critical(
-                self, "labels.tif 없음",
-                "labels.tif가 없어 실행 산출물을 인증할 수 없습니다. "
-                "액션을 적용하지 않습니다 (fail-closed).")
+                self, self.trt("labels.tif missing"),
+                self.trt("labels.tif is missing, so the run artifacts cannot be authenticated. No actions are applied (fail-closed)."))
             return
         try:
             import tifffile
             labels_arr = tifffile.imread(labels_path)
         except Exception:
             QMessageBox.critical(
-                self, "labels.tif 손상",
-                "labels.tif를 읽을 수 없어 실행을 불러오지 않습니다.")
+                self, self.trt("labels.tif unreadable"),
+                self.trt("labels.tif cannot be read, so the run was not loaded."))
             return
         if gc.labels_canonical_hash(labels_arr) \
                 != summary.get("labels_sha256"):
             QMessageBox.critical(
-                self, "labels 불일치",
-                "labels.tif의 정본 해시가 summary의 labels_sha256와 "
-                "다릅니다. 이 실행은 신뢰할 수 없어 불러오지 않습니다.")
+                self, self.trt("Labels mismatch"),
+                self.trt("The canonical hash of labels.tif differs from the summary's labels_sha256. This run cannot be trusted and was not loaded."))
             return
         # the groove mask is authenticated the same way (spec 2.5,
         # v81): without it the recorded areas and gate membership
@@ -449,32 +487,26 @@ class GrainView(QWidget):
         groove_path = os.path.join(run_dir, "groove_mask.tif")
         if not os.path.isfile(groove_path):
             QMessageBox.critical(
-                self, "groove_mask.tif 없음",
-                "groove_mask.tif가 없어 면적과 게이트 멤버십을 인증할 "
-                "수 없습니다. 액션을 적용하지 않습니다 (fail-closed).")
+                self, self.trt("groove_mask.tif missing"),
+                self.trt("groove_mask.tif is missing, so areas and gate membership cannot be authenticated. No actions are applied (fail-closed)."))
             return
         try:
             groove_arr = tifffile.imread(groove_path)
         except Exception:
             QMessageBox.critical(
-                self, "groove_mask.tif 손상",
-                "groove_mask.tif를 읽을 수 없어 실행을 불러오지 "
-                "않습니다.")
+                self, self.trt("groove_mask.tif unreadable"),
+                self.trt("groove_mask.tif cannot be read, so the run was not loaded."))
             return
         if gc.labels_canonical_hash(groove_arr) \
                 != summary.get("groove_mask_sha256"):
             QMessageBox.critical(
-                self, "groove mask 불일치",
-                "groove_mask.tif의 정본 해시가 summary의 "
-                "groove_mask_sha256와 다릅니다. 이 실행은 신뢰할 수 "
-                "없어 불러오지 않습니다.")
+                self, self.trt("Groove mask mismatch"),
+                self.trt("The canonical hash of groove_mask.tif differs from the summary's groove_mask_sha256. This run cannot be trusted and was not loaded."))
             return
         if labels_arr.ndim != 2 or groove_arr.shape != labels_arr.shape:
             QMessageBox.critical(
-                self, "마스크 형태 불일치",
-                "labels.tif와 groove_mask.tif의 배열 형태가 서로 달라 "
-                "재인증할 수 없습니다. 이 실행은 신뢰할 수 없어 "
-                "불러오지 않습니다.")
+                self, self.trt("Mask shape mismatch"),
+                self.trt("The label and groove-mask arrays have different shapes and cannot be re-authenticated. This run cannot be trusted and was not loaded."))
             return
         groove_counts = gc.groove_excluded_counts(
             labels_arr, groove_arr.astype(bool))
@@ -497,19 +529,16 @@ class GrainView(QWidget):
         except (KeyError, TypeError, ValueError, OSError,
                 csv.Error):
             QMessageBox.critical(
-                self, "grains.csv 손상",
-                "grains.csv의 행을 해석할 수 없습니다 (불리언 "
-                "토큰 포함). 이 실행은 신뢰할 수 없어 불러오지 "
-                "않습니다.")
+                self, self.trt("grains.csv corrupted"),
+                self.trt("Rows of grains.csv cannot be parsed (including Boolean tokens). This run cannot be trusted and was not loaded."))
             return
         if any(not math.isfinite(r["area_nm2"])
                or not math.isfinite(r["ecd_nm"])
                or (r["solidity"] is not None
                    and not math.isfinite(r["solidity"])) for r in rows):
             QMessageBox.critical(
-                self, "grains.csv 불일치",
-                "grains.csv에 유한하지 않은 측정값이 있습니다. 이 실행은 "
-                "신뢰할 수 없어 불러오지 않습니다.")
+                self, self.trt("grains.csv mismatch"),
+                self.trt("grains.csv contains non-finite measurements. This run cannot be trusted and was not loaded."))
             return
         # the audit rows must agree with the run's own authenticated
         # records (spec 2.5): grains.csv is compared field by field
@@ -571,9 +600,8 @@ class GrainView(QWidget):
                     break
         if bad:
             QMessageBox.critical(
-                self, "grains.csv 불일치",
-                "grains.csv의 측정값이 summary의 입자 목록·labels.tif와 "
-                "다릅니다. 이 실행은 신뢰할 수 없어 불러오지 않습니다.")
+                self, self.trt("grains.csv mismatch"),
+                self.trt("The measurements in grains.csv differ from the summary's grain list and labels.tif. This run cannot be trusted and was not loaded."))
             return
         # risk flags are part of the authenticated record too: they
         # are recomputed here from the verified measurements with
@@ -597,11 +625,8 @@ class GrainView(QWidget):
             if abs(r["area_nm2"] - _exp_area) > 1e-6 * max(
                     1.0, _exp_area) or r["used"] != (_cnt >= _gate_px):
                 QMessageBox.critical(
-                    self, "면적·게이트 멤버십 불일치",
-                    "입자 목록의 면적 또는 게이트 멤버십이 인증된 "
-                    "분할 (labels + groove mask)에서 다시 계산한 값과 "
-                    "다릅니다. 이 실행은 신뢰할 수 없어 불러오지 "
-                    "않습니다.")
+                    self, self.trt("Area / gate membership mismatch"),
+                    self.trt("A grain's area or gate membership differs from the values recomputed from the authenticated segmentation (labels + groove mask). This run cannot be trusted and was not loaded."))
                 return
         _pop = [r for r in rows
                 if r["used"] and not r["touches_border"]]
@@ -670,10 +695,8 @@ class GrainView(QWidget):
                 break
         if not _blocks_ok:
             QMessageBox.critical(
-                self, "summary 모집단 불일치",
-                "summary의 ECD 모집단 통계가 인증된 입자 목록에서 다시 "
-                "계산한 값과 다릅니다. 이 실행은 신뢰할 수 없어 "
-                "불러오지 않습니다.")
+                self, self.trt("Summary population mismatch"),
+                self.trt("The summary's ECD population statistics differ from the values recomputed from the authenticated grain list. This run cannot be trusted and was not loaded."))
             return
         # the remaining displayed quantities are recomputed from
         # the authenticated artifacts too (spec 2.5, v83): the
@@ -685,10 +708,8 @@ class GrainView(QWidget):
         if not _is_finite(_frac) or abs(
                 float(_frac) - float(groove_arr.mean())) > 1e-9:
             QMessageBox.critical(
-                self, "groove 면적 분율 불일치",
-                "summary의 groove 면적 분율이 인증된 groove mask에서 "
-                "다시 계산한 값과 다릅니다. 이 실행은 신뢰할 수 없어 "
-                "불러오지 않습니다.")
+                self, self.trt("Groove area fraction mismatch"),
+                self.trt("The summary's groove area fraction differs from the value recomputed from the authenticated groove mask. This run cannot be trusted and was not loaded."))
             return
         _got_lbar = summary.get("lbar")
         if not isinstance(_got_lbar, dict):
@@ -720,10 +741,8 @@ class GrainView(QWidget):
                         break
         if not _lbar_ok:
             QMessageBox.critical(
-                self, "절편 블록 불일치",
-                "summary의 절편(L̄) 블록이 인증된 labels에서 다시 계산한 "
-                "값과 다릅니다. 이 실행은 신뢰할 수 없어 불러오지 "
-                "않습니다.")
+                self, self.trt("Intercept block mismatch"),
+                self.trt("The summary's intercept (L̄) block differs from the value recomputed from the authenticated labels. This run cannot be trusted and was not loaded."))
             return
         # the ROI rectangle that frames the montage is authenticated
         # against the ROI document the run_id binds (spec 2.5, v83):
@@ -765,10 +784,8 @@ class GrainView(QWidget):
                     self._rect_ok = True
                 else:
                     QMessageBox.critical(
-                        self, "ROI 직사각형 불일치",
-                        "summary의 ROI 직사각형이 인증된 ROI 문서에서 "
-                        "도출되는 값과 다릅니다. 이 실행은 신뢰할 수 "
-                        "없어 불러오지 않습니다.")
+                        self, self.trt("ROI rectangle mismatch"),
+                        self.trt("The summary's ROI rectangle differs from the value derived from the authenticated ROI document. This run cannot be trusted and was not loaded."))
                     return
             except Exception:
                 self._rect_ok = False
@@ -792,10 +809,8 @@ class GrainView(QWidget):
                     _exp.append("low_solidity")
             if sorted(r["flags"]) != sorted(_exp):
                 QMessageBox.critical(
-                    self, "risk flag 불일치",
-                    "grains.csv의 risk_flags가 검증된 측정값에서 다시 "
-                    "계산한 플래그와 다릅니다. 이 실행은 신뢰할 수 "
-                    "없어 불러오지 않습니다.")
+                    self, self.trt("Risk flag mismatch"),
+                    self.trt("The risk_flags in grains.csv differ from the flags recomputed from the verified measurements. This run cannot be trusted and was not loaded."))
                 return
         self.summary = summary
         self.grain_rows = rows
@@ -806,9 +821,8 @@ class GrainView(QWidget):
             actions = load_actions(_ledger_path)
         except LedgerUnreadable:
             QMessageBox.critical(
-                self, "감사 원장 형식 오류",
-                "원장을 읽을 수 없습니다 (복호·해석 실패). 원장을 "
-                "적용하지 않습니다 (fail-closed).")
+                self, self.trt("Audit ledger format error"),
+                self.trt("The ledger cannot be read (decode/parse failure). The ledger is not applied (fail-closed)."))
             _unreadable = True
             actions = []
         self._discarded_ledger_sha = None
@@ -828,9 +842,8 @@ class GrainView(QWidget):
                 _fields = []
             if not set(ACTION_COLUMNS) <= set(_fields):
                 QMessageBox.critical(
-                    self, "감사 원장 형식 오류",
-                    "원장의 머리글이 필수 열을 갖추지 못했습니다. "
-                    "원장을 적용하지 않습니다 (fail-closed).")
+                    self, self.trt("Audit ledger format error"),
+                    self.trt("The ledger header lacks the required columns. The ledger is not applied (fail-closed)."))
                 if os.path.isfile(_ledger_path):
                     self._note_discarded_ledger(_ledger_path)
                 actions = []
@@ -839,9 +852,8 @@ class GrainView(QWidget):
                 # rows) is malformed under the frozen contract: it
                 # would otherwise be overwritten silently at save
                 QMessageBox.critical(
-                    self, "감사 원장 형식 오류",
-                    "원장에 데이터 행이 없습니다 (머리글만 있는 "
-                    "원장). 원장을 적용하지 않습니다 (fail-closed).")
+                    self, self.trt("Audit ledger format error"),
+                    self.trt("The ledger has no data rows (header only). The ledger is not applied (fail-closed)."))
                 if os.path.isfile(_ledger_path):
                     self._note_discarded_ledger(_ledger_path)
                 actions = []
@@ -853,34 +865,30 @@ class GrainView(QWidget):
                    for _k in ("run_id", "grain_label", "action"))
                for a in actions):
             QMessageBox.critical(
-                self, "감사 원장 형식 오류",
-                "원장에 필수 열이 없는 행이 있습니다. 원장을 적용하지 "
-                "않습니다 (fail-closed).")
+                self, self.trt("Audit ledger format error"),
+                self.trt("The ledger has rows missing required columns. The ledger is not applied (fail-closed)."))
             _mark_discarded()
             actions = []
         stale = [a for a in actions
                  if a["run_id"] != summary["run_id"]]
         if stale:
             QMessageBox.critical(
-                self, "stale 감사 원장",
-                "원장에 현재 run_id와 다른 액션이 있습니다. 원장을 "
-                "적용하지 않습니다 (fail-closed).")
+                self, self.trt("Stale audit ledger"),
+                self.trt("The ledger contains actions for a different run_id. The ledger is not applied (fail-closed)."))
             _mark_discarded()
             actions = []
         if any(_action_label(a) not in arr_labels
                for a in actions if a["run_id"] == summary["run_id"]):
             QMessageBox.critical(
-                self, "감사 원장 라벨 불일치",
-                "원장에 이 실행에 존재하지 않는 입자 라벨의 액션이 "
-                "있습니다. 원장을 적용하지 않습니다 (fail-closed).")
+                self, self.trt("Audit ledger label mismatch"),
+                self.trt("The ledger contains actions for grain labels that do not exist in this run. The ledger is not applied (fail-closed)."))
             _mark_discarded()
             actions = []
         if any(a.get("action") != "exclude"
                for a in actions if a["run_id"] == summary["run_id"]):
             QMessageBox.critical(
-                self, "감사 원장 액션 오류",
-                "원장에 지원하지 않는 액션이 있습니다. 원장을 적용하지 "
-                "않습니다 (fail-closed).")
+                self, self.trt("Audit ledger action error"),
+                self.trt("The ledger contains an unsupported action. The ledger is not applied (fail-closed)."))
             _mark_discarded()
             actions = []
         self._loaded_actions = actions
@@ -923,27 +931,29 @@ class GrainView(QWidget):
         blocks = recompute_ecd_blocks(self.grain_rows, excluded)
         def fmt(name, b):
             if b["status"] != "ok":
-                return f"{name}: {b['status']} (N={b['N']})"
-            return (f"{name}: N={b['N']}, mean={b['mean']:.1f} nm, "
-                    f"median={b['median']:.1f} nm, sd={b['sd']:.1f} nm")
+                return self.trt("%1: %2 (N=%3)", name, b["status"], b["N"])
+            return self.trt("%1: N=%2, mean=%3 nm, median=%4 nm, sd=%5 nm",
+                            name, b["N"], f"{b['mean']:.1f}",
+                            f"{b['median']:.1f}", f"{b['sd']:.1f}")
         lines = [
-            f"run_id: {s['run_id'][:16]}…  "
-            f"groove 면적 분율: {s['groove_area_fraction']:.3f}  "
-            f"제외된 grain: {len(excluded)}개",
-            fmt("ECD border_excluded (감사 전)",
+            self.trt("run_id: %1…  groove area fraction: %2  excluded grains: %3",
+                     s["run_id"][:16], f"{s['groove_area_fraction']:.3f}",
+                     len(excluded)),
+            fmt(self.trt("ECD border_excluded (before audit)"),
                 blocks["border_excluded"]["pre"]),
-            fmt("ECD border_excluded (감사 후)",
+            fmt(self.trt("ECD border_excluded (after audit)"),
                 blocks["border_excluded"]["post"]),
-            fmt("ECD border_included (감사 후)",
+            fmt(self.trt("ECD border_included (after audit)"),
                 blocks["border_included"]["post"]),
         ]
         lb = s["lbar"]
         if lb["status"] == "ok":
-            lines.append(f"L̄ (재계산하지 않음): {lb['lbar_nm']:.1f} nm "
-                         f"(segments {lb['segment_total']})")
+            lines.append(self.trt("L̄ (not recomputed): %1 nm (segments %2)",
+                                  f"{lb['lbar_nm']:.1f}", lb["segment_total"]))
         else:
-            lines.append(f"L̄: {lb['status']}")
-        self.stats_label.setText("\n".join(lines))
+            lines.append(self.trt("L̄: %1", lb["status"]))
+        self._stats_text = "\n".join(lines)
+        self.stats_label.setText(self._stats_text)
 
     def _on_table_selection(self) -> None:
         rows = {i.row() for i in self.table.selectedIndexes()}
@@ -1021,10 +1031,9 @@ class GrainView(QWidget):
             # or crop is not the declared fallback situation: the
             # audit must not proceed on a silently degraded montage
             # (r76)
-            QMessageBox.warning(
-                self, "underlay 표시 실패",
-                f"원본 SEM underlay를 표시하지 못했습니다: {_e}. "
-                f"라벨만으로 표시합니다.")
+            self.warn_box(
+                self.trt("Underlay display failed"),
+                self.trt("Could not display the original SEM underlay: %1. Showing labels only.", _e))
         # row-to-region correspondence (spec 2.5, r98): the label
         # selected in the table is painted pure yellow over the
         # montage, so the operator sees exactly which region a
@@ -1204,8 +1213,8 @@ class GrainView(QWidget):
 
     def _save_actions(self) -> None:
         if not self.summary or not self.run_dir:
-            QMessageBox.warning(self, "저장 불가",
-                                "먼저 분석 결과를 불러오세요.")
+            QMessageBox.warning(self, self.trt("Cannot save"),
+                                self.trt("Load an analysis run first."))
             return
         # loaded exclusions for grains NOT shown in the table (the
         # table shows flagged grains only) survive a save verbatim:
@@ -1244,10 +1253,8 @@ class GrainView(QWidget):
                 or (self._discarded_ledger_sha
                     and _cur_sha != self._discarded_ledger_sha)):
             QMessageBox.critical(
-                self, "저장 거부",
-                "폐기된 원장을 인증할 수 없거나 원장이 불러온 뒤 "
-                "바뀌어, 보존 없이 덮어쓸 수 없습니다. 원장 파일을 "
-                "확인한 뒤 다시 시도하세요.")
+                self, self.trt("Save refused"),
+                self.trt("The discarded ledger cannot be authenticated, or the ledger changed after loading, so it cannot be overwritten without preservation. Check the ledger file and try again."))
             return
         if not actions:
             # zero exclusions are represented by NO ledger file:
@@ -1271,22 +1278,21 @@ class GrainView(QWidget):
                     self._preserve_discarded(path)
                 self._commit_audit_pair(path, None, _audited)
             except Exception as _e_save:
-                QMessageBox.critical(
-                    self, "저장 실패",
-                    f"감사 쌍을 저장하지 못했습니다: {_e_save}")
+                self.critical_box(
+                    self.trt("Save failed"),
+                    self.trt("Could not save the audit pair: %1", _e_save))
                 return
             self._discarded_ledger_sha = None
             try:
                 self._refresh_stats(set())
             except Exception as _e_ref:
-                QMessageBox.critical(
-                    self, "표시 갱신 실패",
-                    f"감사 쌍은 저장됐지만 결과 표시를 갱신하지 "
-                    f"못했습니다: {_e_ref}")
+                self.critical_box(
+                    self.trt("Display refresh failed"),
+                    self.trt("The audit pair was saved, but the results display could not be refreshed: %1", _e_ref))
                 return
             QMessageBox.information(
-                self, "저장 완료",
-                "제외 0건으로 저장했습니다 (원장 파일 없음).")
+                self, self.trt("Saved"),
+                self.trt("Saved with zero exclusions (no ledger file)."))
             return
         _preserve = bool(
             self._discarded_ledger_sha and os.path.isfile(path)
@@ -1316,20 +1322,18 @@ class GrainView(QWidget):
             self._commit_audit_pair(
                 path, _buf.getvalue().encode("utf-8"), audited)
         except Exception as _e_save:
-            QMessageBox.critical(
-                self, "저장 실패",
-                f"감사 쌍을 저장하지 못했습니다: {_e_save}")
+            self.critical_box(
+                self.trt("Save failed"),
+                self.trt("Could not save the audit pair: %1", _e_save))
             return
         self._discarded_ledger_sha = None
         try:
             self._refresh_stats(excluded)
         except Exception as _e_ref:
-            QMessageBox.critical(
-                self, "표시 갱신 실패",
-                f"감사 쌍은 저장됐지만 결과 표시를 갱신하지 "
-                f"못했습니다: {_e_ref}")
+            self.critical_box(
+                self.trt("Display refresh failed"),
+                self.trt("The audit pair was saved, but the results display could not be refreshed: %1", _e_ref))
             return
-        QMessageBox.information(
-            self, "저장 완료",
-            f"감사 액션 {len(actions)}건을 저장하고 ECD를 재계산했습니다 "
-            f"(원본 summary.json은 보존됩니다).")
+        self.info_box(
+            self.trt("Saved"),
+            self.trt("Saved %1 audit actions and recomputed ECD (the original summary.json is preserved).", len(actions)))

@@ -1600,7 +1600,7 @@ def cmd_fixture(args):
                         "the gate requires a tracked, committed baseline "
                         "(spec 2.6)")
     _top = _bt.stdout.strip()
-    _rel = os.path.relpath(baseline_path, _top)
+    _rel = os.path.relpath(baseline_path, _top).replace(os.sep, "/")
     _ls = subprocess.run(["git", "-C", _top, "ls-files", "--error-unmatch",
                           "--", _rel], capture_output=True, text=True)
     _st = subprocess.run(["git", "-C", _top, "status", "--porcelain", "--",
@@ -2681,7 +2681,8 @@ def verify_g1_report(manifest, pkg_dir):
                               capture_output=True, text=True)
         _blob = None
         if _top.returncode == 0:
-            _rel = os.path.relpath(BASELINE_PATH, _top.stdout.strip())
+            _rel = os.path.relpath(BASELINE_PATH,
+                                   _top.stdout.strip()).replace(os.sep, "/")
             _r = subprocess.run(["git", "-C", _top.stdout.strip(),
                                  "cat-file", "blob",
                                  f"{_bcommit}:{_rel}"],
@@ -3100,7 +3101,7 @@ def _run_variants(row, pkg_dir, out_root):
             "labels_sha256": summary["labels_sha256"],
             "config_hash": gc.config_hash(cfg),
             "calibration_source": cal_source,
-            "dir": os.path.relpath(out_dir, out_root),
+            "dir": os.path.relpath(out_dir, out_root).replace(os.sep, "/"),
             "measured": _condition_panel_value(summary, row),
         })
     return entries
@@ -5401,7 +5402,8 @@ def cmd_finalize(args):
                             "the results tree whose committed bytes "
                             "were checked (spec 4.2)")
             continue
-        e["dir"] = os.path.relpath(_rd, os.path.realpath(results_dir))
+        e["dir"] = os.path.relpath(_rd, os.path.realpath(
+            results_dir)).replace(os.sep, "/")
         _entries_ok.append(e)
     entries = _entries_ok
     by_key = {}

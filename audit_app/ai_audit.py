@@ -217,7 +217,7 @@ class OpenAIClient(AIAuditClient):
 
     def __init__(self, api_key: str, model: str = "gpt-4o", timeout: float = 120.0):
         if not api_key:
-            raise ValueError("OpenAI API 키가 비어 있습니다.")
+            raise ValueError("OpenAI API key is empty.")
         self.api_key = api_key
         self.model = model or "gpt-4o"
         self.timeout = timeout
@@ -255,13 +255,13 @@ class OpenAIClient(AIAuditClient):
                 body = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "replace")[:300]
-            raise RuntimeError(f"OpenAI API 오류 (HTTP {exc.code}): {detail}") from exc
+            raise RuntimeError(f"OpenAI API error (HTTP {exc.code}): {detail}") from exc
         except urllib.error.URLError as exc:
-            raise RuntimeError(f"OpenAI API 연결 실패: {exc.reason}") from exc
+            raise RuntimeError(f"OpenAI API connection failed: {exc.reason}") from exc
         try:
             text = body["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:
-            raise RuntimeError(f"OpenAI 응답 형식이 예상과 다릅니다: {str(body)[:300]}") from exc
+            raise RuntimeError(f"Unexpected OpenAI response shape: {str(body)[:300]}") from exc
         return parse_verdict(text)
 
 
@@ -276,7 +276,7 @@ class AnthropicClient(AIAuditClient):
         self, api_key: str, model: str = "claude-sonnet-4-5", timeout: float = 120.0
     ):
         if not api_key:
-            raise ValueError("Anthropic API 키가 비어 있습니다.")
+            raise ValueError("Anthropic API key is empty.")
         self.api_key = api_key
         self.model = model or "claude-sonnet-4-5"
         self.timeout = timeout
@@ -321,16 +321,16 @@ class AnthropicClient(AIAuditClient):
                 body = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "replace")[:300]
-            raise RuntimeError(f"Anthropic API 오류 (HTTP {exc.code}): {detail}") from exc
+            raise RuntimeError(f"Anthropic API error (HTTP {exc.code}): {detail}") from exc
         except urllib.error.URLError as exc:
-            raise RuntimeError(f"Anthropic API 연결 실패: {exc.reason}") from exc
+            raise RuntimeError(f"Anthropic API connection failed: {exc.reason}") from exc
         texts = [
             block.get("text", "")
             for block in body.get("content", [])
             if isinstance(block, dict) and block.get("type") == "text"
         ]
         if not texts:
-            raise RuntimeError(f"Anthropic 응답에 텍스트가 없습니다: {str(body)[:300]}")
+            raise RuntimeError(f"No text in the Anthropic response: {str(body)[:300]}")
         return parse_verdict("\n".join(texts))
 
 
@@ -369,11 +369,11 @@ class CLIClient(AIAuditClient):
         timeout: float = 300.0,
     ):
         if kind not in ("claude", "codex"):
-            raise ValueError(f"지원하지 않는 CLI 종류: {kind}")
+            raise ValueError(f"Unsupported CLI kind: {kind}")
         self.kind = kind
         self.executable = executable or shutil.which(kind)
         if not self.executable:
-            raise ValueError(f"{kind} CLI를 PATH에서 찾을 수 없습니다.")
+            raise ValueError(f"{kind} CLI not found on PATH.")
         self.model = model or None
         self.timeout = timeout
 
@@ -415,14 +415,14 @@ class CLIClient(AIAuditClient):
             )
         except subprocess.TimeoutExpired as exc:
             raise RuntimeError(
-                f"{self.kind} CLI 시간 초과 ({self.timeout:.0f}s)"
+                f"{self.kind} CLI timed out ({self.timeout:.0f}s)"
             ) from exc
         except OSError as exc:
-            raise RuntimeError(f"{self.kind} CLI 실행 실패: {exc}") from exc
+            raise RuntimeError(f"{self.kind} CLI execution failed: {exc}") from exc
         if proc.returncode != 0:
             detail = (proc.stderr or proc.stdout or "")[:300]
             raise RuntimeError(
-                f"{self.kind} CLI 종료 코드 {proc.returncode}: {detail}"
+                f"{self.kind} CLI exit code {proc.returncode}: {detail}"
             )
         return parse_verdict(proc.stdout)
 
@@ -442,6 +442,9 @@ _SETTINGS_DEFAULTS = {
     "model": "",
     "cli_choice": "claude",
     "auto_apply": False,
+    # i18n spec section 1: "" means unset — the first run falls back
+    # to the normalized system locale, then en.
+    "locale": "",
 }
 
 
@@ -461,9 +464,25 @@ def load_settings() -> dict:
 
 
 def save_settings(settings: dict) -> Path:
-    """Persist the AI settings subset to the per-user settings file."""
-    subset = {k: settings.get(k, _SETTINGS_DEFAULTS[k]) for k in _SETTINGS_DEFAULTS}
+    """Persist the settings subset to the per-user settings file.
+
+    Co-existence contract (i18n spec section 1): the file is shared
+    between writers (AI panel, language combo). A key missing from
+    the caller's dict keeps its CURRENT on-disk value, so no writer
+    can erase another writer's key."""
     path = settings_write_path()
+    disk: dict = {}
+    try:
+        if path.exists():
+            stored = json.loads(path.read_text(encoding="utf-8-sig"))
+            if isinstance(stored, dict):
+                disk = stored
+    except (OSError, json.JSONDecodeError):
+        pass
+    subset = {
+        k: settings.get(k, disk.get(k, _SETTINGS_DEFAULTS[k]))
+        for k in _SETTINGS_DEFAULTS
+    }
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         json.dumps(subset, indent=2, ensure_ascii=False), encoding="utf-8"

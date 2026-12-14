@@ -31,7 +31,14 @@ a = Analysis(
     [os.path.join(ROOT, "run_app.py")],
     pathex=[ROOT],
     binaries=[],
-    datas=[(os.path.join(ROOT, "vendor"), "vendor")],
+    datas=[
+        (os.path.join(ROOT, "vendor"), "vendor"),
+        # i18n catalogs (spec v132 section 1): the compiled .qm
+        # files must sit next to the audit_app package modules,
+        # where audit_app.i18n.TRANSLATIONS_DIR looks for them.
+        (os.path.join(ROOT, "audit_app", "translations"),
+         "audit_app/translations"),
+    ],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

@@ -42,7 +42,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QMessageBox,
     QProgressBar,
     QPushButton,
     QRadioButton,
@@ -53,6 +52,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import actions_io, ai_audit
+from .i18n import TrMixin, TranslatedText
 
 CROP_HALF_PX = 52  # half-window in data pixels (~ the analyzer's 88 px atlas crop)
 CROP_DISPLAY_PX = 312
@@ -99,7 +99,7 @@ def _truthy(series: pd.Series) -> pd.Series:
 # ---------------------------------------------------------------------------
 
 
-class ReviewCard(QWidget):
+class ReviewCard(TrMixin, QWidget):
     changed = Signal()
 
     def __init__(self, item: ReviewItem, pixmap: QPixmap | None, parent=None):
@@ -114,30 +114,39 @@ class ReviewCard(QWidget):
                 pixmap.scaled(200, 200, Qt.KeepAspectRatio, Qt.SmoothTransformation)
             )
         else:
-            self.image_label.setText("crop 없음")
+            self.image_label.setText(self.trt("No crop"))
         layout.addWidget(self.image_label)
 
         right = QVBoxLayout()
+        # rich-text title: the bold markup is the template's; the
+        # data arguments are HTML-escaped before substitution
+        # (recorded rich-text exception, I18N_NOTES)
+        import html as _html
+
         title = QLabel(
-            f"<b>{item.image_key}</b> · {item.condition} · label {item.label_id}"
+            self.trt("<b>%1</b> · %2 · label %3",
+                     _html.escape(item.image_key),
+                     _html.escape(item.condition), item.label_id)
         )
         right.addWidget(title)
         metrics = QLabel(
-            f"ECD {item.ecd:.2f} nm · AR {item.ar:.2f} · solidity {item.solidity:.3f} "
-            f"· circularity {item.circularity:.3f} · risk {item.risk_score:.0f} "
-            f"· centroid (y={item.y:.0f}, x={item.x:.0f})"
+            self.trt("ECD %1 nm · AR %2 · solidity %3 · circularity %4 · risk %5 · centroid (y=%6, x=%7)",
+                     f"{item.ecd:.2f}", f"{item.ar:.2f}", f"{item.solidity:.3f}",
+                     f"{item.circularity:.3f}", f"{item.risk_score:.0f}",
+                     f"{item.y:.0f}", f"{item.x:.0f}")
         )
         metrics.setWordWrap(True)
         right.addWidget(metrics)
 
         self.suggestion_label = QLabel("")
+        self.suggestion_label.setTextFormat(Qt.TextFormat.PlainText)
         self.suggestion_label.setWordWrap(True)
         self.suggestion_label.setStyleSheet("color: #1a5fb4;")
         right.addWidget(self.suggestion_label)
         sugg_row = QHBoxLayout()
-        self.apply_sugg_btn = QPushButton("AI 제안 적용")
+        self.apply_sugg_btn = QPushButton(self.trt("Apply AI suggestion"))
         self.apply_sugg_btn.clicked.connect(self._apply_suggestion)
-        self.dismiss_sugg_btn = QPushButton("제안 무시")
+        self.dismiss_sugg_btn = QPushButton(self.trt("Dismiss suggestion"))
         self.dismiss_sugg_btn.clicked.connect(self._dismiss_suggestion)
         sugg_row.addWidget(self.apply_sugg_btn)
         sugg_row.addWidget(self.dismiss_sugg_btn)
@@ -146,16 +155,16 @@ class ReviewCard(QWidget):
 
         self.reason_edit = QLineEdit(item.reason)
         self.reason_edit.setPlaceholderText(
-            "사유 (예: two bright cores with neck — merged doublet)"
+            self.trt("Reason (e.g. two bright cores with neck — merged doublet)")
         )
         self.reason_edit.textChanged.connect(self._reason_changed)
         right.addWidget(self.reason_edit)
 
         btn_row = QHBoxLayout()
-        self.keep_btn = QPushButton("유지 (keep)")
+        self.keep_btn = QPushButton(self.trt("Keep"))
         self.keep_btn.setCheckable(True)
         self.keep_btn.clicked.connect(lambda: self._set_decision("keep", "manual"))
-        self.reject_btn = QPushButton("force_reject")
+        self.reject_btn = QPushButton(self.trt("force_reject"))
         self.reject_btn.setCheckable(True)
         self.reject_btn.clicked.connect(
             lambda: self._set_decision("force_reject", "manual")
@@ -163,6 +172,7 @@ class ReviewCard(QWidget):
         btn_row.addWidget(self.keep_btn)
         btn_row.addWidget(self.reject_btn)
         self.state_label = QLabel("")
+        self.state_label.setTextFormat(Qt.TextFormat.PlainText)
         btn_row.addWidget(self.state_label)
         btn_row.addStretch(1)
         right.addLayout(btn_row)
@@ -229,18 +239,20 @@ class ReviewCard(QWidget):
         )
         if item.decision:
             src = {
-                "manual": "수동",
-                "ai-api": "AI (API)",
-                "ai-cli": "AI (CLI)",
-                "previous": "기존 ledger",
+                "manual": self.trt("manual"),
+                "ai-api": self.trt("AI (API)"),
+                "ai-cli": self.trt("AI (CLI)"),
+                "previous": self.trt("previous ledger"),
             }.get(item.source, item.source)
-            self.state_label.setText(f"결정: {item.decision} ({src})")
+            self.state_label.setText(
+                self.trt("Decision: %1 (%2)", item.decision, src))
         else:
-            self.state_label.setText("미결정")
+            self.state_label.setText(self.trt("Undecided"))
         if item.suggestion:
             sugg = item.suggestion
             self.suggestion_label.setText(
-                f"AI 제안: {sugg['decision']} — {sugg.get('reason', '')}"
+                self.trt("AI suggestion: %1 — %2",
+                         sugg['decision'], sugg.get('reason', ''))
             )
             self.apply_sugg_btn.setVisible(True)
             self.dismiss_sugg_btn.setVisible(True)
@@ -290,7 +302,7 @@ class _AIWorker(QThread):
 # ---------------------------------------------------------------------------
 
 
-class AuditView(QWidget):
+class AuditView(TrMixin, QWidget):
     """Stage-4 audit: review cards + manual / AI modes + ledger saving."""
 
     actions_saved = Signal(str)  # path of the written review_actions.csv
@@ -322,54 +334,55 @@ class AuditView(QWidget):
         layout = QVBoxLayout(self)
 
         header = QHBoxLayout()
-        header.addWidget(QLabel("실행 결과 폴더:"))
+        header.addWidget(QLabel(self.trt("Run output folder:")))
         self.out_edit = QLineEdit()
-        self.out_edit.setPlaceholderText("분석 실행의 --out 폴더")
+        self.out_edit.setPlaceholderText(self.trt("The --out folder of an analysis run"))
         header.addWidget(self.out_edit, 1)
-        browse = QPushButton("찾기...")
+        browse = QPushButton(self.trt("Browse..."))
         browse.clicked.connect(self._browse_out)
         header.addWidget(browse)
-        load_btn = QPushButton("불러오기")
+        load_btn = QPushButton(self.trt("Load"))
         load_btn.clicked.connect(lambda: self.load_run(self.out_edit.text().strip()))
         header.addWidget(load_btn)
         layout.addLayout(header)
 
         filter_row = QHBoxLayout()
-        filter_row.addWidget(QLabel("표시 개수 (위험도 순):"))
+        filter_row.addWidget(QLabel(self.trt("Show (by risk):")))
         self.limit_spin = QSpinBox()
         self.limit_spin.setRange(1, 2000)
         self.limit_spin.setValue(60)
         self.limit_spin.valueChanged.connect(self._rebuild_cards)
         filter_row.addWidget(self.limit_spin)
-        filter_row.addWidget(QLabel("조건:"))
+        filter_row.addWidget(QLabel(self.trt("Condition:")))
         self.condition_combo = QComboBox()
-        self.condition_combo.addItem("전체")
+        self.condition_combo.addItem(self.trt("All"), "")
         self.condition_combo.currentTextChanged.connect(self._rebuild_cards)
         filter_row.addWidget(self.condition_combo)
-        self.load_info = QLabel("결과 폴더를 불러오세요.")
+        self.load_info = QLabel(self.trt("Load a run output folder."))
+        self.load_info.setTextFormat(Qt.TextFormat.PlainText)
         filter_row.addWidget(self.load_info, 1)
         layout.addLayout(filter_row)
 
         # --- mode group ------------------------------------------------
-        mode_group = QGroupBox("감사 모드 (Stage-4 audit)")
+        mode_group = QGroupBox(self.trt("Audit mode (Stage-4)"))
         mode_layout = QVBoxLayout(mode_group)
         radio_row = QHBoxLayout()
-        self.manual_radio = QRadioButton("수동")
-        self.api_radio = QRadioButton("AI 자동감사 (API)")
-        self.cli_radio = QRadioButton("AI 자동감사 (CLI 계정)")
+        self.manual_radio = QRadioButton(self.trt("Manual"))
+        self.api_radio = QRadioButton(self.trt("AI audit (API)"))
+        self.cli_radio = QRadioButton(self.trt("AI audit (CLI account)"))
         self.manual_radio.setChecked(True)
         for radio in (self.manual_radio, self.api_radio, self.cli_radio):
             radio.toggled.connect(self._mode_changed)
             radio_row.addWidget(radio)
         radio_row.addStretch(1)
-        self.auto_apply_check = QCheckBox("제안 자동 적용 (끄면 카드마다 확인)")
+        self.auto_apply_check = QCheckBox(self.trt("Auto-apply suggestions (off = confirm per card)"))
         self.auto_apply_check.setChecked(bool(self._settings.get("auto_apply")))
         self.auto_apply_check.toggled.connect(self._save_settings)
         radio_row.addWidget(self.auto_apply_check)
         mode_layout.addLayout(radio_row)
 
         # API panel
-        self.api_panel = QGroupBox("AI 설정 — API")
+        self.api_panel = QGroupBox(self.trt("AI settings — API"))
         api_layout = QVBoxLayout(self.api_panel)
         api_row = QHBoxLayout()
         api_row.addWidget(QLabel("provider:"))
@@ -380,7 +393,7 @@ class AuditView(QWidget):
         api_row.addWidget(self.provider_combo)
         api_row.addWidget(QLabel("model:"))
         self.model_edit = QLineEdit(self._settings.get("model", ""))
-        self.model_edit.setPlaceholderText("예: gpt-4o / claude-sonnet-4-5")
+        self.model_edit.setPlaceholderText(self.trt("e.g. gpt-4o / claude-sonnet-4-5"))
         self.model_edit.editingFinished.connect(self._save_settings)
         api_row.addWidget(self.model_edit, 1)
         api_layout.addLayout(api_row)
@@ -393,14 +406,13 @@ class AuditView(QWidget):
         api_layout.addLayout(key_row)
         api_layout.addWidget(
             QLabel(
-                "API 키는 이 PC의 사용자 앱 데이터 폴더 (설정 파일)에만 저장됩니다 — 로컬 전용. "
-                "선택한 provider의 API로만 전송됩니다."
+                self.trt("The API key is stored only in this PC's per-user app data folder (the settings file) — local only. It is sent only to the selected provider's API.")
             )
         )
         mode_layout.addWidget(self.api_panel)
 
         # CLI panel
-        self.cli_panel = QGroupBox("AI 설정 — 로컬 CLI (로그인된 계정 사용)")
+        self.cli_panel = QGroupBox(self.trt("AI settings — local CLI (uses your signed-in account)"))
         cli_layout = QVBoxLayout(self.cli_panel)
         cli_row = QHBoxLayout()
         cli_row.addWidget(QLabel("CLI:"))
@@ -408,24 +420,24 @@ class AuditView(QWidget):
         self.cli_combo.currentTextChanged.connect(self._save_settings)
         cli_row.addWidget(self.cli_combo)
         self.cli_status = QLabel("")
+        self.cli_status.setTextFormat(Qt.TextFormat.PlainText)
         cli_row.addWidget(self.cli_status, 1)
-        detect_btn = QPushButton("CLI 다시 검색")
+        detect_btn = QPushButton(self.trt("Re-detect CLI"))
         detect_btn.clicked.connect(self._refresh_cli_status)
         cli_row.addWidget(detect_btn)
         cli_layout.addLayout(cli_row)
         cli_layout.addWidget(
             QLabel(
-                "로컬에 설치·로그인된 claude / codex CLI를 통해 감사합니다. "
-                "API 키는 필요 없지만, CLI 사용량/요금 정책은 해당 계정을 따릅니다."
+                self.trt("Audits run through the locally installed, signed-in claude / codex CLI. No API key is needed; CLI usage and billing follow that account.")
             )
         )
         mode_layout.addWidget(self.cli_panel)
 
         run_row = QHBoxLayout()
-        self.ai_run_btn = QPushButton("AI 감사 실행 (미결정 카드 대상)")
+        self.ai_run_btn = QPushButton(self.trt("Run AI audit (undecided cards)"))
         self.ai_run_btn.clicked.connect(self._start_ai_audit)
         run_row.addWidget(self.ai_run_btn)
-        self.ai_cancel_btn = QPushButton("중단")
+        self.ai_cancel_btn = QPushButton(self.trt("Stop"))
         self.ai_cancel_btn.setEnabled(False)
         self.ai_cancel_btn.clicked.connect(self._cancel_ai_audit)
         run_row.addWidget(self.ai_cancel_btn)
@@ -433,6 +445,7 @@ class AuditView(QWidget):
         self.ai_progress.setVisible(False)
         run_row.addWidget(self.ai_progress, 1)
         self.ai_status = QLabel("")
+        self.ai_status.setTextFormat(Qt.TextFormat.PlainText)
         run_row.addWidget(self.ai_status)
         mode_layout.addLayout(run_row)
         layout.addWidget(mode_group)
@@ -448,12 +461,12 @@ class AuditView(QWidget):
 
         # --- footer ------------------------------------------------------
         footer = QHBoxLayout()
-        self.progress_label = QLabel("검토 0 / 0 · force_reject 0건")
+        self.progress_label = QLabel(self.trt("Reviewed %1 / %2 · force_reject %3", 0, 0, 0))
         footer.addWidget(self.progress_label, 1)
-        rerun_btn = QPushButton("저장하고 실행 탭에서 감사 반영 재실행")
+        rerun_btn = QPushButton(self.trt("Save and re-run with audit actions (Run tab)"))
         rerun_btn.clicked.connect(self._save_and_rerun)
         footer.addWidget(rerun_btn)
-        save_btn = QPushButton("review_actions.csv 저장")
+        save_btn = QPushButton(self.trt("Save review_actions.csv"))
         save_btn.clicked.connect(self._save_actions)
         footer.addWidget(save_btn)
         layout.addLayout(footer)
@@ -491,12 +504,11 @@ class AuditView(QWidget):
             details = ", ".join(
                 f"{k}: {v}" for k, v in found.items() if v
             )
-            self.cli_status.setText(f"발견됨 — {details}")
+            self.cli_status.setText(self.trt("Found — %1", details))
             self.cli_radio.setEnabled(True)
         else:
             self.cli_status.setText(
-                "claude / codex CLI가 PATH에서 발견되지 않았습니다. "
-                "CLI를 설치·로그인한 뒤 'CLI 다시 검색'을 누르세요."
+                self.trt("No claude / codex CLI found on PATH. Install and sign in to a CLI, then press 'Re-detect CLI'.")
             )
             self.cli_radio.setEnabled(False)
             if self.cli_radio.isChecked():
@@ -511,7 +523,7 @@ class AuditView(QWidget):
     # -------------------------------------------------------------- loading
 
     def _browse_out(self) -> None:
-        path = QFileDialog.getExistingDirectory(self, "실행 결과 폴더 선택")
+        path = QFileDialog.getExistingDirectory(self, self.trt("Select run output folder"))
         if path:
             self.out_edit.setText(path)
             self.load_run(path)
@@ -525,7 +537,7 @@ class AuditView(QWidget):
         self._items = []
         self._cards = {}
         if out_dir is None or not out_dir.is_dir():
-            self.load_info.setText("폴더가 없습니다. 분석 실행 결과 폴더를 지정하세요.")
+            self.load_info.setText(self.trt("Folder not found. Specify an analysis run output folder."))
             self._rebuild_cards()
             return
         self._out_dir = out_dir
@@ -536,14 +548,14 @@ class AuditView(QWidget):
         source = next((p for p in (risk_csv, fallback_csv, plain_csv) if p.exists()), None)
         if source is None:
             self.load_info.setText(
-                "accepted 객체 표를 찾지 못했습니다 (risk ranking / accepted_particles)."
+                self.trt("No accepted-object table found (risk ranking / accepted_particles).")
             )
             self._rebuild_cards()
             return
         try:
             df = pd.read_csv(source, encoding="utf-8")
         except Exception as exc:
-            self.load_info.setText(f"표 읽기 실패: {exc}")
+            self.load_info.setText(self.trt("Table read failed: %1", exc))
             self._rebuild_cards()
             return
         if "accepted" in df.columns:
@@ -551,7 +563,7 @@ class AuditView(QWidget):
         if "analysis_included" in df.columns:
             df = df.loc[_truthy(df["analysis_included"])]
         if df.empty:
-            self.load_info.setText("수용된(accepted) 객체가 없습니다.")
+            self.load_info.setText(self.trt("No accepted objects."))
             self._rebuild_cards()
             return
         if "risk_score" not in df.columns:
@@ -589,13 +601,19 @@ class AuditView(QWidget):
         conditions = sorted({item.condition for item in self._items})
         self.condition_combo.blockSignals(True)
         self.condition_combo.clear()
-        self.condition_combo.addItem("전체")
-        self.condition_combo.addItems(conditions)
+        self.condition_combo.addItem(self.trt("All"), "")
+        for cond in conditions:
+            self.condition_combo.addItem(cond, cond)
         self.condition_combo.blockSignals(False)
-        self.load_info.setText(
-            f"{source.name}: accepted {len(self._items)}개 로드"
-            + (f" · 기존 ledger force_reject {applied}건 반영됨" if applied else "")
-        )
+        if applied:
+            self.load_info.setText(
+                self.trt("%1: %2 accepted objects loaded · %3 existing ledger force_reject decisions applied",
+                         source.name, len(self._items), applied)
+            )
+        else:
+            self.load_info.setText(
+                self.trt("%1: %2 accepted objects loaded", source.name, len(self._items))
+            )
         self._rebuild_cards()
         self._update_progress()
 
@@ -638,11 +656,11 @@ class AuditView(QWidget):
                 widget.setParent(None)
                 widget.deleteLater()
         self._cards = {}
-        condition = self.condition_combo.currentText()
+        condition = self.condition_combo.currentData() or ""
         limit = self.limit_spin.value()
         indices = []
         for idx, item in enumerate(self._items):
-            if condition != "전체" and item.condition != condition:
+            if condition and item.condition != condition:
                 continue
             indices.append(idx)
             if len(indices) >= limit:
@@ -756,9 +774,9 @@ class AuditView(QWidget):
         if self.cli_radio.isChecked():
             kind = self.cli_combo.currentText()
             if not kind:
-                raise ValueError("사용 가능한 CLI가 없습니다.")
+                raise ValueError("no_cli")
             return ai_audit.CLIClient(kind), "ai-cli"
-        raise ValueError("AI 감사 모드가 선택되지 않았습니다.")
+        raise ValueError("no_mode")
 
     def _start_ai_audit(self) -> None:
         if self._worker is not None:
@@ -766,7 +784,11 @@ class AuditView(QWidget):
         try:
             client, source = self._current_client()
         except ValueError as exc:
-            QMessageBox.warning(self, "AI 감사", str(exc))
+            body = {
+                "no_cli": self.trt("No usable CLI is available."),
+                "no_mode": self.trt("No AI audit mode is selected."),
+            }.get(str(exc), self.trt("No AI audit mode is selected."))
+            self.warn_box(self.trt("AI audit"), body)
             return
         self._save_settings()
         jobs = []
@@ -785,9 +807,9 @@ class AuditView(QWidget):
                 }
             )
         if not jobs:
-            QMessageBox.information(
-                self, "AI 감사", "감사할 미결정 카드가 없습니다 (표시 범위 기준)."
-            )
+            self.info_box(
+                self.trt("AI audit"),
+                self.trt("No undecided cards to audit (within the displayed range)."))
             return
         self._ai_source = source
         self._worker = _AIWorker(client, jobs, self)
@@ -798,7 +820,7 @@ class AuditView(QWidget):
         self.ai_progress.setVisible(True)
         self.ai_progress.setRange(0, len(jobs))
         self.ai_progress.setValue(0)
-        self.ai_status.setText(f"AI 감사 중... 0/{len(jobs)}")
+        self.ai_status.setText(self.trt("AI audit running... %1/%2", 0, len(jobs)))
         self.ai_run_btn.setEnabled(False)
         self.ai_cancel_btn.setEnabled(True)
         self._worker.start()
@@ -806,11 +828,11 @@ class AuditView(QWidget):
     def _cancel_ai_audit(self) -> None:
         if self._worker is not None:
             self._worker.cancel()
-            self.ai_status.setText("중단 요청됨 — 현재 객체까지만 처리합니다.")
+            self.ai_status.setText(self.trt("Stop requested — finishing the current object only."))
 
     def _on_ai_progress(self, done: int, total: int, key: str) -> None:
         self.ai_progress.setValue(done)
-        self.ai_status.setText(f"AI 감사 중... {done}/{total} ({key})")
+        self.ai_status.setText(self.trt("AI audit running... %1/%2 (%3)", done, total, key))
 
     def _on_ai_verdict(self, index: int, verdict: dict) -> None:
         self.ai_progress.setValue(self.ai_progress.value() + 1)
@@ -830,14 +852,14 @@ class AuditView(QWidget):
 
     def _on_ai_failed(self, index: int, error: str) -> None:
         item = self._items[index]
-        self.ai_status.setText(f"{item.image_key}: AI 실패 — {error[:120]}")
+        self.ai_status.setText(self.trt("%1: AI failed — %2", item.image_key, error[:120]))
 
     def _on_ai_completed(self) -> None:
         self.ai_progress.setVisible(False)
         self.ai_cancel_btn.setEnabled(False)
         self._worker = None
         self._mode_changed()
-        self.ai_status.setText("AI 감사 완료.")
+        self.ai_status.setText(self.trt("AI audit complete."))
         self._update_progress()
 
     # ---------------------------------------------------------------- saving
@@ -846,7 +868,8 @@ class AuditView(QWidget):
         reviewed = sum(1 for item in self._items if item.decision is not None)
         rejected = sum(1 for item in self._items if item.decision == "force_reject")
         self.progress_label.setText(
-            f"검토 {reviewed} / 전체 {len(self._items)} · force_reject {rejected}건"
+            self.trt("Reviewed %1 / %2 · force_reject %3",
+                     reviewed, len(self._items), rejected)
         )
 
     def _collect_action_rows(self) -> list[dict]:
@@ -875,20 +898,21 @@ class AuditView(QWidget):
 
     def _save_actions(self) -> str | None:
         if self._out_dir is None:
-            QMessageBox.warning(self, "저장", "먼저 실행 결과 폴더를 불러오세요.")
+            self.warn_box(self.trt("Save"),
+                          self.trt("Load a run output folder first."))
             return None
         rows = self._collect_action_rows()
         target = self._out_dir / "01_OBJECT_AUDIT" / "review_actions.csv"
         try:
             actions_io.write_actions(target, rows)
         except OSError as exc:
-            QMessageBox.warning(self, "저장 실패", f"ledger를 쓰지 못했습니다:\n{exc}")
+            self.warn_box(self.trt("Save failed"),
+                          self.trt("Could not write the ledger:\n%1", exc))
             return None
-        QMessageBox.information(
-            self,
-            "저장 완료",
-            f"force_reject {len(rows)}건을 저장했습니다:\n{target}\n\n"
-            "실행 탭에서 '감사 반영 재실행'으로 분석기를 다시 실행하면 반영됩니다.",
+        self.info_box(
+            self.trt("Saved"),
+            self.trt("Saved %1 force_reject decisions:\n%2\n\nRe-run the analyzer from the Run tab with 'Re-run with audit actions applied' to apply them.",
+                     len(rows), target),
         )
         self.actions_saved.emit(str(target))
         return str(target)

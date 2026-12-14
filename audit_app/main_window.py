@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QMainWindow,
-    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
@@ -32,11 +31,12 @@ from PySide6.QtWidgets import (
 from .audit_view import AuditView
 from .config_editor import ConfigEditor
 from .grain_view import GrainView
+from .i18n import TrMixin
 from .results_view import ResultsView
 from .runner import AnalyzerRunner
 
 
-class RunPanel(QWidget):
+class RunPanel(TrMixin, QWidget):
     """실행 탭: analyzer command 구성, QProcess 실행, 로그 표시."""
 
     run_finished = Signal(str, int)  # out_dir, exit_code
@@ -46,7 +46,7 @@ class RunPanel(QWidget):
         self.runner = AnalyzerRunner(self)
         self.runner.log_line.connect(self._append_log)
         self.runner.started.connect(
-            lambda: self.status_label.setText("실행 중...")
+            lambda: self.status_label.setText(self.trt("Running..."))
         )
         self.runner.finished.connect(self._on_finished)
 
@@ -57,28 +57,28 @@ class RunPanel(QWidget):
             h = QHBoxLayout()
             h.addWidget(QLabel(label_text))
             h.addWidget(edit, 1)
-            btn = QPushButton("찾기...")
+            btn = QPushButton(self.trt("Browse..."))
             btn.clicked.connect(browse_slot)
             h.addWidget(btn)
             form_rows.append(h)
             return h
 
         self.config_edit = QLineEdit()
-        self.config_edit.setPlaceholderText("데이터셋 identity config JSON")
+        self.config_edit.setPlaceholderText(self.trt("Dataset identity config JSON"))
         layout.addLayout(
             row("config JSON:", self.config_edit, lambda: self._browse_file(self.config_edit, "JSON (*.json)"))
         )
         self.dataset_edit = QLineEdit()
-        self.dataset_edit.setPlaceholderText("STEM 하위 폴더를 포함하는 데이터셋 폴더")
+        self.dataset_edit.setPlaceholderText(self.trt("Dataset folder containing STEM subfolders"))
         layout.addLayout(
-            row("데이터셋 폴더:", self.dataset_edit, lambda: self._browse_dir(self.dataset_edit))
+            row(self.trt("Dataset folder:"), self.dataset_edit, lambda: self._browse_dir(self.dataset_edit))
         )
         self.out_edit = QLineEdit()
-        self.out_edit.setPlaceholderText("결과를 쓸 폴더 (<dataset>_OBJECT_AUDITED_PSD_v1)")
+        self.out_edit.setPlaceholderText(self.trt("Folder to write results to (<dataset>_OBJECT_AUDITED_PSD_v1)"))
         layout.addLayout(
-            row("출력 폴더 (--out):", self.out_edit, lambda: self._browse_dir(self.out_edit))
+            row(self.trt("Output folder (--out):"), self.out_edit, lambda: self._browse_dir(self.out_edit))
         )
-        default_out = QPushButton("출력 폴더 기본값 채우기")
+        default_out = QPushButton(self.trt("Fill in the default output folder"))
         default_out.clicked.connect(self._fill_default_out)
         layout.addWidget(default_out)
 
@@ -97,7 +97,7 @@ class RunPanel(QWidget):
         layout.addLayout(opts)
 
         self.actions_check = QCheckBox(
-            "감사 반영 재실행 — review_actions.csv 적용 (--actions)"
+            self.trt("Re-run with audit actions applied — review_actions.csv (--actions)")
         )
         self.actions_check.toggled.connect(self._actions_toggled)
         layout.addWidget(self.actions_check)
@@ -109,14 +109,14 @@ class RunPanel(QWidget):
         )
 
         buttons = QHBoxLayout()
-        self.run_btn = QPushButton("분석 실행")
+        self.run_btn = QPushButton(self.trt("Run analysis"))
         self.run_btn.clicked.connect(self._start)
         buttons.addWidget(self.run_btn)
-        self.cancel_btn = QPushButton("취소")
+        self.cancel_btn = QPushButton(self.trt("Cancel"))
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.clicked.connect(self.runner.cancel)
         buttons.addWidget(self.cancel_btn)
-        self.status_label = QLabel("대기 중")
+        self.status_label = QLabel(self.trt("Idle"))
         buttons.addWidget(self.status_label, 1)
         layout.addLayout(buttons)
 
@@ -131,19 +131,20 @@ class RunPanel(QWidget):
     # -------------------------------------------------------------- helpers
 
     def _browse_file(self, edit: QLineEdit, pattern: str) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "파일 선택", "", pattern)
+        path, _ = QFileDialog.getOpenFileName(self, self.trt("Select file"), "", pattern)
         if path:
             edit.setText(path)
 
     def _browse_dir(self, edit: QLineEdit) -> None:
-        path = QFileDialog.getExistingDirectory(self, "폴더 선택")
+        path = QFileDialog.getExistingDirectory(self, self.trt("Select folder"))
         if path:
             edit.setText(path)
 
     def _fill_default_out(self) -> None:
         root = self.dataset_edit.text().strip()
         if not root:
-            QMessageBox.information(self, "출력 폴더", "먼저 데이터셋 폴더를 지정하세요.")
+            self.info_box(self.trt("Output folder"),
+                          self.trt("Specify the dataset folder first."))
             return
         root_path = Path(root)
         self.out_edit.setText(
@@ -175,7 +176,7 @@ class RunPanel(QWidget):
         if out:
             self.out_edit.setText(out)
         self.status_label.setText(
-            "감사 반영 재실행 준비됨 — '분석 실행'을 누르면 ledger가 적용됩니다."
+            self.trt("Audit re-run ready — press 'Run analysis' to apply the ledger.")
         )
 
     # ----------------------------------------------------------------- run
@@ -189,18 +190,19 @@ class RunPanel(QWidget):
         out = self.out_edit.text().strip()
         problems = []
         if not config or not Path(config).is_file():
-            problems.append("config JSON 파일이 필요합니다.")
+            problems.append(self.trt("A config JSON file is required."))
         if not dataset or not Path(dataset).is_dir():
-            problems.append("데이터셋 폴더가 필요합니다.")
+            problems.append(self.trt("A dataset folder is required."))
         if not out:
-            problems.append("출력 폴더를 지정하세요.")
+            problems.append(self.trt("Specify an output folder."))
         actions = None
         if self.actions_check.isChecked():
             actions = self.actions_edit.text().strip()
             if not actions or not Path(actions).is_file():
-                problems.append("감사 반영 재실행에는 review_actions.csv가 필요합니다.")
+                problems.append(self.trt("An audit re-run requires review_actions.csv."))
         if problems:
-            QMessageBox.warning(self, "실행할 수 없음", "\n".join(problems))
+            self.warn_box(self.trt("Cannot run"),
+                          "\n".join(problems))  # type: ignore[arg-type]
             return
         self.log.clear()
         try:
@@ -213,7 +215,8 @@ class RunPanel(QWidget):
                 seed=self.seed_spin.value(),
             )
         except RuntimeError as exc:
-            QMessageBox.warning(self, "실행 실패", str(exc))
+            self.warn_box(self.trt("Run failed"),
+                          self.trt("Run failed: %1", exc))
             return
         self.run_btn.setEnabled(False)
         self.cancel_btn.setEnabled(True)
@@ -222,13 +225,14 @@ class RunPanel(QWidget):
         self.run_btn.setEnabled(True)
         self.cancel_btn.setEnabled(False)
         if exit_code == 0:
-            self.status_label.setText("완료 — 결과/감사 탭에 불러왔습니다.")
+            self.status_label.setText(self.trt("Done — loaded into the Results and Audit tabs."))
         else:
-            self.status_label.setText(f"종료됨 (exit code {exit_code}) — 로그를 확인하세요.")
+            self.status_label.setText(
+                self.trt("Finished (exit code %1) — check the log.", exit_code))
         self.run_finished.emit(self.out_edit.text().strip(), exit_code)
 
 
-class MainWindow(QMainWindow):
+class MainWindow(TrMixin, QMainWindow):
     """TEM Object Audit — main window."""
 
     def __init__(self, parent: QWidget | None = None):
@@ -239,7 +243,9 @@ class MainWindow(QMainWindow):
         central = QWidget()
         root = QHBoxLayout(central)
         self.nav = QListWidget()
-        self.nav.addItems(["데이터셋 / 설정", "실행", "결과", "감사", "Grain 크기"])
+        self.nav.addItems([self.trt("Dataset"), self.trt("Run"),
+                           self.trt("Results"), self.trt("Audit"),
+                           self.trt("Grain")])
         self.nav.setFixedWidth(170)
         root.addWidget(self.nav)
         self.stack = QStackedWidget()
@@ -274,11 +280,11 @@ class MainWindow(QMainWindow):
         self.audit_view.rerun_requested.connect(self._on_rerun_requested)
         self.audit_view.actions_saved.connect(
             lambda path: self.statusBar().showMessage(
-                f"review_actions.csv 저장됨: {path}", 8000
+                self.trt("review_actions.csv saved: %1", path), 8000
             )
         )
         self.statusBar().showMessage(
-            "방법은 frozen입니다 — 설정 탭에서는 데이터셋 identity만 편집합니다."
+            self.trt("The method is frozen — the Dataset tab edits dataset identity only.")
         )
 
     # ------------------------------------------------------------------
@@ -288,7 +294,7 @@ class MainWindow(QMainWindow):
             return
         self.results_view.set_out_dir(out_dir)
         self.audit_view.set_out_dir(out_dir)
-        self.statusBar().showMessage(f"결과를 불러왔습니다: {out_dir}", 8000)
+        self.statusBar().showMessage(self.trt("Results loaded: %1", out_dir), 8000)
 
     def _on_rerun_requested(self, actions_path: str) -> None:
         self.run_panel.prepare_actions_rerun(actions_path)

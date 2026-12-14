@@ -106,3 +106,14 @@ not SE-SEM, groove-confined), LaBaK manganite powder. No screen-pass.
 9. C2.4 Nano Convergence chelation — estimator
 10. C2.6 6H polytype SI — intersection-counting confirmation
 11. C4.4 JMI 2024 ML — printed-value estimator + convention
+
+## Correction (2026-11-03, added during final-report review)
+Two query headers do not match their enumerations in this register:
+C3 states 7 results but 6 are identifiable in the entry below it,
+and C4 states 6 results but only 5 are identifiable (C4.1-3, C4.4,
+C4.5). The header sum for batch 2 is therefore 102 returned results
+(62 web + 40 Zenodo), of which 100 are identifiable in this
+register. The identity and disposition of the 2 unenumerated
+results cannot be reconstructed from this record. No methods-check
+queue entry is affected: the queue was built from identifiable
+screen-passed candidates only, and all 11 queued checks completed.

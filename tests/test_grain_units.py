@@ -2931,11 +2931,19 @@ check("v101 the same core and env lock expose nothing",
       _pro101d == [])
 
 # grain_view summary load is fail-closed (source-level; the GUI
-# behaviour itself is exercised by the Mac E2E)
+# behaviour itself is exercised by the Mac E2E). v133: the dialog
+# string moved to the i18n catalog in the section-1 migration, so
+# the check follows it there -- the view must route the unreadable
+# summary through the trt() source string and the ko catalog must
+# carry its translation.
 _gv_src101 = open(os.path.join(os.path.dirname(cli.__file__),
                                "grain_view.py"), encoding="utf-8").read()
+_gv_ko101 = open(os.path.join(os.path.dirname(cli.__file__),
+                              "translations", "app_ko.ts"),
+                 encoding="utf-8").read()
 check("v101 grain_view refuses an unreadable summary with a dialog",
-      "summary.json을 읽을 수 없습니다" in _gv_src101)
+      'self.trt("summary.json cannot be read.")' in _gv_src101
+      and "summary.json을 읽을 수 없습니다" in _gv_ko101)
 
 
 
@@ -3902,8 +3910,14 @@ except Exception as ex:
 finally:
     os.chmod(_pre121, 0o644)
 _is_root121 = hasattr(os, "geteuid") and os.geteuid() == 0
-if _is_root121:
-    print("SKIP v121 unreadable preliminary (root ignores chmod)")
+if _is_root121 or os.name == "nt":
+    # capability carve-out (v133 gram diagnosis, Codex CLOSED):
+    # root ignores chmod on POSIX, and Windows chmod cannot make a
+    # file unreadable to its owner, so the unreadable-preliminary
+    # scenario is not constructible on either; it stays exercised
+    # on ordinary POSIX runs
+    print("SKIP v121 unreadable preliminary (chmod cannot deny "
+          "reads here)")
 else:
     check("v121 unreadable preliminary is a closing problem",
           _e121b is None and any(
@@ -4387,7 +4401,8 @@ _hits131 = cli._registered_inputs_under(
     ["/registered/pkg/P1%2FC1%2Fa",
      "/registered/pkg/results_manifest.json"])
 check("v131 batch overlap check finds an input inside a row dir",
-      _hits131 == ["/registered/pkg/P1%2FC1%2Fa/source.png"])
+      _hits131 == [os.path.join("/registered/pkg",
+                                "P1%2FC1%2Fa/source.png")])
 check("v131 batch overlap check is silent for disjoint outputs",
       cli._registered_inputs_under(
           [{"image_path": "img.png", "calibration_file": "c.json",
@@ -4407,7 +4422,7 @@ _hits132 = cli._registered_inputs_under(
       "roi_file": "", "second_calibration_file": "sub/cal2.json"}],
     "/pkg132", ["/pkg132/sub"])
 check("v132 second calibration is inside the protected set",
-      _hits132 == ["/pkg132/sub/cal2.json"])
+      _hits132 == [os.path.join("/pkg132", "sub/cal2.json")])
 _hits132b = cli._registered_inputs_under(
     [], "/pkg132", ["/pkg132/rowdir"],
     extra_paths=["/pkg132/rowdir/parent.png"])

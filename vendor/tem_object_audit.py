@@ -5,6 +5,15 @@ The raw JEOL BMP files contain a 512 px-high STEM image followed by a 56 px
 annotation band. Pixel calibration is recovered independently from the 20 nm
 scale bar embedded in each BMP. The two 1.5M images are retained as
 cross-magnification checks and excluded from the primary 1.2M pooled PSD.
+
+v134 (2026-12-03) adds a second input contract, selected per dataset with the
+config key ``input_format``: ``"dm"`` reads Gatan DM4/DM3 files natively.
+Pixel calibration then comes from the DM tag pixel size (x direction; the
+y size is recorded in the manifest and a >1% x/y mismatch aborts), and the
+intensity mapping is a fixed full-range min-max linear map to the 0-255
+float scale with no clipping and no quantization — all clipping decisions
+remain inside the frozen ``preprocess``. The measurement method
+(preprocess/segment/accept thresholds) is unchanged for both contracts.
 """
 
 from __future__ import annotations
@@ -46,6 +55,7 @@ EXPECTED_COUNT: int | None = None                 # optional sanity count of BMP
 BMP_SHAPE: tuple[int, int] | None = None          # optional exact (rows, cols) guard
 REPRESENTATIVES: dict[str, str] = {}              # code -> image_key for Figure 1
 CROSS_MAG: list[str] | None = None                # [primary_key, technical_key] for Figure 3, or None
+INPUT_FORMAT = "bmp"                              # "bmp" (JEOL BMP+sidecar) or "dm" (DM4/DM3 native, v134)
 
 _DEFAULT_COLORS = ["#777777", "#2589D9", "#1F9D45", "#F28500", "#EA3636",
                    "#8E44AD", "#16A085", "#D35400", "#2C3E50", "#C0392B"]
@@ -56,8 +66,11 @@ def load_config(path: Path) -> dict:
     are NOT taken from config — they are frozen in code."""
     global CONDITION_MAP, CONDITIONS, COLORS, DATA_HEIGHT, SCALE_NM
     global FIELD_EXCLUSIONS, PRIMARY_MAG, EXPECTED_COUNT, BMP_SHAPE
-    global REPRESENTATIVES, CROSS_MAG
+    global REPRESENTATIVES, CROSS_MAG, INPUT_FORMAT
     cfg = json.loads(Path(path).read_text(encoding="utf-8"))
+    INPUT_FORMAT = str(cfg.get("input_format", "bmp")).strip().lower()
+    if INPUT_FORMAT not in ("bmp", "dm"):
+        raise ValueError(f"Unknown input_format {INPUT_FORMAT!r} (expected 'bmp' or 'dm')")
     conds = cfg["conditions"]  # list of {prefix, code, label, [color]}
     CONDITION_MAP = {str(c["prefix"]): (c["code"], c["label"]) for c in conds}
     CONDITIONS = [c["code"] for c in conds]
@@ -175,7 +188,197 @@ def detect_scale_bar(full: np.ndarray) -> tuple[float, dict]:
     }
 
 
+_DM_UNIT_TO_NM = {"pm": 1e-3, "nm": 1.0, "µm": 1e3, "μm": 1e3, "um": 1e3, "mm": 1e6}
+
+
+def _dm_axis_scale_nm(axis, path: Path) -> float:
+    unit = str(axis.units).strip()
+    if unit not in _DM_UNIT_TO_NM:
+        raise RuntimeError(f"Unsupported DM axis unit {unit!r} in {path}")
+    scale = float(axis.scale) * _DM_UNIT_TO_NM[unit]
+    if not np.isfinite(scale) or scale <= 0:
+        raise RuntimeError(f"Invalid DM pixel size in {path}")
+    return scale
+
+
+def read_dm_field(path: Path) -> dict:
+    """Read one DM4/DM3 file (v134 ingest). Returns the raw 2D array plus the
+    tag-derived calibration. Pixel size is the measurement basis: a missing
+    or unknown-unit axis calibration, >1% x/y anisotropy, a missing 2D
+    signal, or non-finite data all abort with an explicit error — there is
+    no fallback. Magnification/voltage default like the BMP sidecar path
+    (0 / NaN) when the tags are absent."""
+    import hyperspy.api as hs
+
+    loaded = hs.load(str(path))
+    signals = loaded if isinstance(loaded, list) else [loaded]
+    chosen = None
+    chosen_index = -1
+    for index, sig in enumerate(signals):
+        if sig.axes_manager.signal_dimension == 2:
+            chosen = sig
+            chosen_index = index
+            break
+    if chosen is None:
+        raise RuntimeError(f"No 2D signal in DM file: {path}")
+    data = np.asarray(chosen.data)
+    if data.ndim != 2:
+        raise RuntimeError(f"DM signal is not a 2D array in {path}: shape {data.shape}")
+    if not np.all(np.isfinite(data.astype(np.float64))):
+        raise RuntimeError(f"DM image contains non-finite values: {path}")
+    signal_axes = list(chosen.axes_manager.signal_axes)
+
+    def _pick(name: str, size: int):
+        for axis in signal_axes:
+            if str(axis.name).strip().lower() == name:
+                return axis
+        for axis in signal_axes:
+            if axis.size == size:
+                return axis
+        return None
+
+    x_axis = _pick("x", data.shape[1])
+    y_axis = _pick("y", data.shape[0])
+    if x_axis is None or y_axis is None:
+        raise RuntimeError(f"DM file lacks calibrated x/y axes: {path}")
+    pixel_x_nm = _dm_axis_scale_nm(x_axis, path)
+    pixel_y_nm = _dm_axis_scale_nm(y_axis, path)
+    if abs(pixel_y_nm - pixel_x_nm) / pixel_x_nm > 0.01:
+        raise RuntimeError(
+            f"Anisotropic DM pixel size in {path}: x={pixel_x_nm} nm, y={pixel_y_nm} nm"
+        )
+    try:
+        magnification = int(
+            round(float(chosen.metadata.Acquisition_instrument.TEM.magnification))
+        )
+    except (AttributeError, KeyError, TypeError, ValueError):
+        magnification = 0
+    if magnification <= 0:
+        magnification = 0
+    try:
+        voltage_kv = float(chosen.metadata.Acquisition_instrument.TEM.beam_energy)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        voltage_kv = float("nan")
+    try:
+        signal_name = str(chosen.metadata.General.title)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        signal_name = ""
+    return {
+        "data": data,
+        "pixel_size_x_nm": pixel_x_nm,
+        "pixel_size_y_nm": pixel_y_nm,
+        "magnification": magnification,
+        "voltage_kv": voltage_kv,
+        "signal_name": signal_name,
+        "signal_index": chosen_index,
+        "n_signals": len(signals),
+        "dtype": str(data.dtype),
+        "shape": data.shape,
+    }
+
+
+def linear_map_dm(array: np.ndarray) -> np.ndarray:
+    """The fixed v134 DM intensity mapping: full-range min-max linear map to
+    the 0-255 float scale. No percentile cut, no clipping, no quantization —
+    the frozen preprocess owns every clipping decision downstream."""
+    x = np.asarray(array, dtype=np.float64)
+    if not np.all(np.isfinite(x)):
+        raise RuntimeError("DM image contains non-finite values")
+    x_min = float(x.min())
+    x_max = float(x.max())
+    if x_max <= x_min:
+        raise RuntimeError("DM image is constant (max == min); linear mapping undefined")
+    return ((x - x_min) * (255.0 / (x_max - x_min))).astype(np.float32)
+
+
+def load_field_array(row: pd.Series) -> np.ndarray:
+    """Load one field's data array (annotation band removed). BMP behaviour
+    is byte-identical to the frozen pipeline; DM returns the linearly
+    mapped float array."""
+    if INPUT_FORMAT == "dm":
+        return linear_map_dm(read_dm_field(Path(row.bmp_path))["data"])
+    full = np.asarray(Image.open(row.bmp_path).convert("L"))
+    return full[:DATA_HEIGHT]
+
+
+def _finalize_inventory(rows: list[dict], dm_fields: dict[str, dict]) -> pd.DataFrame:
+    """Guarantee the shared manifest schema (v134 column contract): BMP and
+    DM inventories carry the same columns in the same order; the seven
+    ingest columns are appended here for both."""
+    for row in rows:
+        field = dm_fields.get(row["image_key"])
+        row["scale_source"] = "dm_tag" if field is not None else "scale_bar"
+        row["dm_pixel_size_x_nm"] = (
+            field["pixel_size_x_nm"] if field is not None else float("nan")
+        )
+        row["dm_pixel_size_y_nm"] = (
+            field["pixel_size_y_nm"] if field is not None else float("nan")
+        )
+        row["dm_signal_index"] = field["signal_index"] if field is not None else float("nan")
+        row["dm_n_signals"] = field["n_signals"] if field is not None else float("nan")
+        row["dm_dtype"] = field["dtype"] if field is not None else ""
+        row["dm_shape"] = (
+            f"{field['shape'][0]}x{field['shape'][1]}" if field is not None else ""
+        )
+    return pd.DataFrame(rows)
+
+
+def _inventory_dm(dataset_root: Path) -> pd.DataFrame:
+    stem_dir = dataset_root / "STEM"
+    paths = [
+        p
+        for p in (
+            *stem_dir.glob("*.dm4"),
+            *stem_dir.glob("*.dm3"),
+            *stem_dir.glob("*.DM4"),
+            *stem_dir.glob("*.DM3"),
+        )
+        if re.fullmatch(r"\d+-\d+", p.stem) and p.stem.split("-")[0] in CONDITION_MAP
+    ]
+    paths.sort(key=lambda p: tuple(int(x) for x in p.stem.split("-")))
+    rows = []
+    dm_fields: dict[str, dict] = {}
+    for path in paths:
+        match = re.fullmatch(r"(\d+)-(\d+)", path.stem)
+        condition_no, field_no = match.groups()
+        condition, label = CONDITION_MAP[condition_no]
+        field = read_dm_field(path)
+        dm_fields[path.stem] = field
+        mag = field["magnification"]
+        rows.append(
+            {
+                "image_key": path.stem,
+                "condition_no": int(condition_no),
+                "condition": condition,
+                "condition_label": label,
+                "field_no": int(field_no),
+                "bmp_path": str(path.resolve()),
+                "txt_path": "",
+                "bmp_sha256": sha256_file(path),
+                "txt_sha256": "",
+                "magnification": mag,
+                "accelerating_voltage_kV": field["voltage_kv"],
+                "signal": field["signal_name"],
+                "pixel_size_nm": field["pixel_size_x_nm"],
+                "primary_1p2M": mag == PRIMARY_MAG,
+                "analysis_included": mag == PRIMARY_MAG and path.stem not in FIELD_EXCLUSIONS,
+                "field_qc_reason": FIELD_EXCLUSIONS.get(
+                    path.stem,
+                    "" if mag == PRIMARY_MAG else "off-primary-magnification cross-check",
+                ),
+                "scale_bar_x0": float("nan"),
+                "scale_bar_x1": float("nan"),
+                "scale_bar_y0_full": float("nan"),
+                "scale_bar_y1_full": float("nan"),
+                "scale_bar_width_px": float("nan"),
+            }
+        )
+    return _finalize_inventory(rows, dm_fields)
+
+
 def inventory(dataset_root: Path) -> pd.DataFrame:
+    if INPUT_FORMAT == "dm":
+        return _inventory_dm(dataset_root)
     stem_dir = dataset_root / "STEM"
     rows = []
     for bmp in sorted(stem_dir.glob("*.bmp"), key=lambda p: tuple(int(x) for x in p.stem.split("-"))):
@@ -215,7 +418,7 @@ def inventory(dataset_root: Path) -> pd.DataFrame:
                 **scale,
             }
         )
-    return pd.DataFrame(rows)
+    return _finalize_inventory(rows, {})
 
 
 def preprocess(image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -320,6 +523,24 @@ def local_ring_stats(
     return contrast, noise, snr
 
 
+_PARTICLE_DTYPES = {
+    "image_key": object, "condition": object, "condition_label": object,
+    "field_no": "int64", "magnification": "int64",
+    "primary_1p2M": bool, "analysis_included": bool, "field_qc_reason": object,
+    "candidate_mask_label": "int64", "centroid_y_px": "float64",
+    "centroid_x_px": "float64", "area_px": "int64", "area_nm2": "float64",
+    "equivalent_diameter_nm": "float64", "square_equivalent_edge_nm": "float64",
+    "feret_diameter_max_nm": "float64", "major_axis_nm": "float64",
+    "minor_axis_nm": "float64", "feret_aspect_ratio": "float64",
+    "eccentricity": "float64", "solidity": "float64", "circularity": "float64",
+    "mean_intensity": "float64", "local_contrast": "float64",
+    "local_noise_sd": "float64", "local_snr": "float64",
+    "border_touching": bool, "accepted": bool, "rejection_reasons": object,
+    "acceptance_override": object, "acceptance_override_reason": object,
+}
+_PARTICLE_COLUMNS = list(_PARTICLE_DTYPES)
+
+
 def measure_particles(labels: np.ndarray, image: np.ndarray, pixel_nm: float, row: pd.Series) -> pd.DataFrame:
     rows = []
     area_factor = pixel_nm**2
@@ -388,6 +609,14 @@ def measure_particles(labels: np.ndarray, image: np.ndarray, pixel_nm: float, ro
                 "acceptance_override": "",
                 "acceptance_override_reason": "",
             }
+        )
+    if not rows:
+        # v134 (C7): an empty candidate set still carries the full schema —
+        # names, order AND dtypes — so downstream consumers (overlay,
+        # concat, summaries) do not fail on a columnless frame or on
+        # object-dtype boolean columns. Non-empty behaviour is unchanged.
+        return pd.DataFrame(
+            {name: pd.Series(dtype=dtype) for name, dtype in _PARTICLE_DTYPES.items()}
         )
     return pd.DataFrame(rows)
 
@@ -780,7 +1009,7 @@ def plot_representatives(
     fig, axes = plt.subplots(1, len(conditions), figsize=(1.8 * len(conditions), 1.95))
     for ax, selected_row, condition in zip(axes, selected, conditions):
         inv = inventory_df.loc[inventory_df["image_key"] == selected_row.image_key].iloc[0]
-        image = np.asarray(Image.open(inv.bmp_path).convert("L"))[:DATA_HEIGHT]
+        image = load_field_array(inv)
         low, high = np.percentile(image, [1.0, 99.5])
         display = np.clip((image.astype(float) - low) / max(high - low, 1.0), 0, 1)
         ax.imshow(display, cmap="gray", vmin=0, vmax=1)
@@ -960,8 +1189,7 @@ def main() -> None:
 
     particle_frames = []
     for index, row in inv.iterrows():
-        full = np.asarray(Image.open(row.bmp_path).convert("L"))
-        raw = full[:DATA_HEIGHT]
+        raw = load_field_array(row)
         preprocessed, display = preprocess(raw)
         segmented = segment_image(preprocessed, row.pixel_size_nm)
         particles = measure_particles(
@@ -1024,6 +1252,13 @@ def main() -> None:
     params = {
         "dataset_root": str(args.dataset_root.resolve()),
         "output_root": str(args.out.resolve()),
+        "ingest": {
+            "input_format": INPUT_FORMAT,
+            "dm_intensity_mapping": (
+                "linear_minmax_full_range_float_0_255" if INPUT_FORMAT == "dm" else None
+            ),
+            "scale_source": "dm_tag" if INPUT_FORMAT == "dm" else "scale_bar",
+        },
         "raw_data_height_px": DATA_HEIGHT,
         "scale_bar_nm": SCALE_NM,
         "primary_magnification": PRIMARY_MAG,
